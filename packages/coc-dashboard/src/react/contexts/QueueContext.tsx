@@ -11,6 +11,9 @@ export interface QueueStats {
     queued: number;
     running: number;
     total: number;
+    completed?: number;
+    failed?: number;
+    cancelled?: number;
     isPaused: boolean;
     pausedUntil?: number;
     isAutopilotPaused?: boolean;

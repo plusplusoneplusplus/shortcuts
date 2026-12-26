@@ -1,13 +1,10 @@
 /** `sandboxes.changed`: a host's chat changes reach the server its sandboxes were made for. */
 
-import * as http from 'http';
 import { ServerChangeFeed } from '@plusplusoneplusplus/coc-api';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
-import { registerPeerService } from '../../../src/server/rpc/peer-service';
-import { PeerChannel } from '../../../src/server/peers/peer-channel';
 import { registerSandboxChanges, SANDBOXES_CHANGED, signalSandboxOrigins, startSandboxChangeSignals } from '../../../src/server/peers/sandbox-changes';
 import type { PeerHandler } from '../../../src/server/peers/peer-channel';
+import { openPeer } from '../../helpers/peers';
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
@@ -76,19 +73,15 @@ describe('sandboxes.changed', () => {
     });
 
     it('keeps one signal waiting while home is away, and a new one once the last was handed over', async () => {
-        const remote = new PeerChannel('arm-id', null);
-        const home = new PeerChannel('home-id', null);
-        cleanups.push(() => remote.close(), () => home.close());
+        const [arm, { channel: home, close }] = await Promise.all([openPeer('arm-id'), openPeer('home-id')]);
+        cleanups.push(arm.close, close);
+        const remote = arm.channel;
         let reports = 0;
         registerSandboxChanges({ channel: home, feed: { notify: () => undefined }, hostChanged: async () => { reports++; } });
-        const handler = createRpcHandler(router => registerPeerService(router, remote));
-        const server = http.createServer((req, res) => { if (!handler(req, res)) { res.writeHead(404); res.end(); } });
-        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-        cleanups.push(() => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }));
 
         const signal = () => remote.send('home-id', SANDBOXES_CHANGED, {}, { coalesceKey: SANDBOXES_CHANGED });
         expect(await signal()).toBe(await signal());
-        home.setPeers([{ identity: 'arm-id', url: `http://127.0.0.1:${(server.address() as { port: number }).port}` }]);
+        home.setPeers([{ identity: 'arm-id', url: arm.url }]);
         await until(() => reports === 1);
         signal();
         await until(() => reports === 2);

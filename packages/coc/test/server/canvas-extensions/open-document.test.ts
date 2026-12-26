@@ -1,18 +1,15 @@
 import { createServer, type Server } from 'node:http';
 import { once } from 'node:events';
-import { setTimeout as delay } from 'node:timers/promises';
 import fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { CanvasStore } from '../../../src/server/canvas/canvas-store';
+import type { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import type { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import { createCanvasUpdateNotifier } from '../../../src/server/canvas/canvas-update-notifier';
-import { CanvasExtensionHost } from '../../../src/server/canvas-extensions/extension-host';
-import { CanvasExtensionHostRegistry } from '../../../src/server/canvas-extensions/host-registry';
-import { loadCanvasExtensionInstances, readCanvasExtensionInstance } from '@plusplusoneplusplus/coc-native';
-import { createCanvasExtensionOps } from '../../../src/server/canvas-extensions/canvas-extension-ops';
-import { createCanvasExtensionTools } from '../../../src/server/llm-tools/canvas-extension-tools';
+import { notingCounter, startCanvasExtensions, type NotingExtension, type RunningCanvasExtensions } from '../../helpers/canvas-extensions';
+import { readCanvasExtensionInstance } from '@plusplusoneplusplus/coc-native';
+import { createCanvasExtensionOps, type CanvasExtensionOps } from '../../../src/server/canvas-extensions/canvas-extension-ops';
 import { parseDocumentId, recordDocumentId } from '@plusplusoneplusplus/coc-api';
 import { openExtensionCanvas } from '../../../src/server/rpc/open-extension-canvas';
 import { FileService } from '@plusplusoneplusplus/coc-api';
@@ -43,25 +40,13 @@ async function rpc(url: string, body: unknown, signal?: AbortSignal) {
 
 describe('persisted canvas extension reopening over FileService.RunCanvas', () => {
     let root: string, repo: string, enabled: boolean, baseUrl: string;
-    let processStore: SqliteProcessStore, canvasStore: CanvasStore, hosts: CanvasExtensionHostRegistry, server: Server;
-    let startHost: ReturnType<typeof vi.fn<typeof CanvasExtensionHost.start>>;
-    let emit: ReturnType<typeof vi.fn>;
-    const config = () => ({ canvasExtensions: { enabled } });
-    const runtime = () => ({
-        config, hosts, canvasStore, notifier: createCanvasUpdateNotifier({ processStore }),
-    });
-    const deps = () => ({ ...runtime(), ...owner, processStore, dataDir: root });
-    function registry() {
-        return new CanvasExtensionHostRegistry({
-            config, dataDir: root, store: processStore, log: vi.fn(), startHost,
-            loadInstances: (scope, key) => loadCanvasExtensionInstances(canvasStore, scope, key),
-        });
-    }
+    let processStore: SqliteProcessStore, canvasStore: CanvasStore, running: RunningCanvasExtensions, server: Server;
+    let counter: NotingExtension;
+    let emit: ReturnType<typeof vi.spyOn>;
+    const starts = () => counter.noted('start');
+    const closeByAgent = () => running.hosts.tools(owner).find(tool => tool.name === 'manage_canvas')!.handler({ action: 'close', instanceId: 'saved-instance' }, {} as never);
     async function addConversation(scope = owner) {
-        await processStore.addProcess({
-            id: scope.processId, type: 'chat', status: 'completed', promptPreview: 'Canvas',
-            fullPrompt: 'Canvas', startTime: new Date(), metadata: { workspaceId: scope.workspaceId },
-        });
+        await running.addChat(scope.processId, scope.workspaceId);
     }
     function saved(scope = owner, extensionKey = 'repo-a:counter') {
         return canvasStore.createCanvas({
@@ -85,23 +70,25 @@ describe('persisted canvas extension reopening over FileService.RunCanvas', () =
     }
     beforeEach(async () => {
         enabled = true;
-        root = fs.mkdtempSync(path.join(os.tmpdir(), 'canvas-reopen-'));
+        root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'canvas-reopen-')));
         repo = path.join(root, 'repo');
         const folder = path.join(repo, '.github', 'extensions', 'counter');
         fs.mkdirSync(folder, { recursive: true });
-        fs.copyFileSync(path.resolve('test/fixtures/canvas-extensions/minimal/extension.mjs'), path.join(folder, 'extension.mjs'));
+        counter = notingCounter(root);
+        fs.writeFileSync(path.join(folder, 'extension.mjs'), counter.source);
         vi.mocked(os.homedir).mockReturnValue(path.join(root, 'home'));
-        processStore = new SqliteProcessStore({ dbPath: path.join(root, 'processes.db') });
-        await processStore.registerWorkspace({ id: owner.workspaceId, rootPath: repo, name: 'Repo A' });
+        running = await startCanvasExtensions({
+            dataDir: root, enabled: () => enabled, workspaces: [{ id: owner.workspaceId, rootPath: repo }],
+            notifier: { canvasUpdated: (...update) => createCanvasUpdateNotifier({ processStore }).canvasUpdated(...update) },
+        });
+        processStore = running.store;
+        canvasStore = running.runtime.canvasStore;
         await addConversation();
         emit = vi.spyOn(processStore, 'emitProcessEvent');
-        canvasStore = new CanvasStore(root);
-        startHost = vi.fn(CanvasExtensionHost.start);
-        hosts = registry();
-        // The accessor resolves the replacement registry in the restart test.
-        const canvasExtensions = createCanvasExtensionOps({
-            dataDir: root, processStore, runtime: { ...runtime(), get hosts() { return hosts; } },
-        });
+        const canvasExtensions = {
+            reopen: (...args) => createCanvasExtensionOps(running.runtime).reopen(...args),
+            openByKey: (...args) => createCanvasExtensionOps(running.runtime).openByKey(...args),
+        } satisfies Pick<CanvasExtensionOps, 'reopen' | 'openByKey'>;
         const handler = createRpcHandler(router => {
             const runCanvas = openExtensionCanvas({ store: processStore, canvasExtensions });
             router.service(FileService, { runCanvas: async (req, context) => (await runCanvas(req, context))! });
@@ -112,14 +99,13 @@ describe('persisted canvas extension reopening over FileService.RunCanvas', () =
         const address = server.address();
         if (!address || typeof address === 'string') throw new Error('Server did not bind');
         baseUrl = `http://127.0.0.1:${address.port}`;
-    });
+    }, 60_000);
     afterEach(async () => {
-        await hosts.dispose();
         await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
-        processStore.close();
+        await running.close();
         vi.restoreAllMocks();
-        fs.rmSync(root, { recursive: true, force: true });
-    });
+        fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    }, 60_000);
 
     it('reopens the stored identity/input, returns a fresh URL and emits a durable update', async () => {
         const canvas = saved();
@@ -138,7 +124,7 @@ describe('persisted canvas extension reopening over FileService.RunCanvas', () =
         expect(emit).toHaveBeenCalledExactlyOnceWith(owner.processId, expect.objectContaining({ type: 'canvas-updated' }));
         const second = await (await post(canvas.id)).json();
         expect(second.url).toBe(opened.url);
-        expect(startHost).toHaveBeenCalledOnce();
+        expect(starts()).toHaveLength(1);
     });
 
     it('reloads imported local code in a fresh runtime while normal reopen reuses it', async () => {
@@ -160,7 +146,7 @@ describe('persisted canvas extension reopening over FileService.RunCanvas', () =
         expect(reloaded).toMatchObject({ canvasId: canvas.id, instanceId: 'saved-instance', success: true });
         expect(await (await fetch(reloaded.url)).json()).toEqual({ count: 17 });
         await expect(fetch(first.url)).rejects.toThrow();
-        expect(startHost).toHaveBeenCalledTimes(2);
+        expect(starts()).toHaveLength(2);
         expect(canvasStore.listCanvases(owner.workspaceId)).toHaveLength(1);
         expect(readCanvasExtensionInstance(canvasStore.getCanvas(owner.workspaceId, canvas.id)!).input).toEqual({ count: 7 });
     });
@@ -192,34 +178,21 @@ describe('persisted canvas extension reopening over FileService.RunCanvas', () =
         const canvas = saved();
         await post(canvas.id);
         const before = canvasStore.getCanvas(owner.workspaceId, canvas.id)!;
-        let release!: () => void;
-        const held = new Promise<void>(resolve => { release = resolve; });
-        const original = hosts.open.bind(hosts);
-        const opening = vi.spyOn(hosts, 'open').mockImplementationOnce(async (...args) => {
-            const result = await original(...args);
-            await held;
-            return result;
-        });
+        const opened = counter.noted('open').length;
+        fs.writeFileSync(counter.hold, '');
         let closed!: () => void;
         const disconnected = new Promise<void>(resolve => { closed = resolve; });
         server.once('request', (_req, res) => res.once('close', closed));
         const controller = new AbortController();
-        const request = post(canvas.id, owner.workspaceId, undefined, 'reload', controller.signal);
-        const outcome = request.catch(error => error);
-        try {
-            await vi.waitFor(() => expect(opening).toHaveBeenCalledOnce());
-            controller.abort();
-            await outcome;
-            await disconnected;
-            release();
-            // This next owner operation drains behind the disconnected request.
-            expect((await post(canvas.id)).status).toBe(200);
-            expect(canvasStore.getCanvas(owner.workspaceId, canvas.id)!.revision).toBe(before.revision + 1);
-        } finally {
-            release();
-            controller.abort();
-            await outcome;
-        }
+        const outcome = post(canvas.id, owner.workspaceId, undefined, 'reload', controller.signal).catch(error => error);
+        await vi.waitFor(() => expect(counter.noted('open')).toHaveLength(opened + 1), 10_000);
+        controller.abort();
+        await outcome;
+        await disconnected;
+        fs.rmSync(counter.hold);
+        // This next owner operation drains behind the disconnected request.
+        expect((await post(canvas.id)).status).toBe(200);
+        expect(canvasStore.getCanvas(owner.workspaceId, canvas.id)!.revision).toBe(before.revision + 1);
     });
 
     it('reloads only the selected conversation and workspace runtime', async () => {
@@ -240,20 +213,18 @@ describe('persisted canvas extension reopening over FileService.RunCanvas', () =
     it('restores persisted instances through a replacement registry without saving runtime URLs', async () => {
         const canvas = saved();
         const first = await (await post(canvas.id)).json();
-        await hosts.dispose();
+        await running.restart();
         await expect(fetch(first.url)).rejects.toThrow();
-        hosts = registry();
         const reopened = await (await post(canvas.id)).json();
         expect(reopened).toMatchObject({ success: true, canvasId: canvas.id, instanceId: 'saved-instance' });
         expect(await (await fetch(reopened.url)).json()).toEqual({ count: 7 });
-        expect(startHost).toHaveBeenCalledTimes(2);
+        expect(starts()).toHaveLength(2);
     });
 
     it('reopens a tool-closed instance with its original input and serializes with agent operations', async () => {
         const canvas = saved();
         await post(canvas.id);
-        const close = createCanvasExtensionTools(deps()).find(tool => tool.name === 'manage_canvas')!;
-        await close.handler({ action: 'close', instanceId: 'saved-instance' });
+        await closeByAgent();
         expect(readCanvasExtensionInstance(canvasStore.getCanvas(owner.workspaceId, canvas.id)!).closed).toBe(true);
         const responses = await Promise.all([post(canvas.id), post(canvas.id)]);
         expect(responses.map(response => response.status)).toEqual([200, 200]);
@@ -272,84 +243,47 @@ describe('persisted canvas extension reopening over FileService.RunCanvas', () =
         expect((await post(canvas.id)).status).toBe(404);
         expect(read).not.toHaveBeenCalled();
         expect(discover).not.toHaveBeenCalled();
-        expect(startHost).not.toHaveBeenCalled();
+        expect(starts()).toEqual([]);
         enabled = true;
         expect((await post(canvas.id)).status).toBe(200);
         enabled = false;
-        await hosts.syncConfig();
+        await running.hosts.syncConfig();
         read.mockClear(); discover.mockClear();
         expect((await post(canvas.id)).status).toBe(404);
         expect(read).not.toHaveBeenCalled();
         expect(discover).not.toHaveBeenCalled();
-        expect(startHost).toHaveBeenCalledOnce();
+        expect(starts()).toHaveLength(1);
     });
 
     it.each([0, 1100])('serializes tab reopening with a concurrent agent close after %i ms startup', async startupDelay => {
         const canvas = saved();
-        startHost.mockImplementationOnce(async options => {
-            await delay(startupDelay);
-            return CanvasExtensionHost.start(options);
-        });
-        const original = hosts.open.bind(hosts);
-        let release!: () => void;
-        const held = new Promise<void>(resolve => { release = resolve; });
-        let entered!: () => void;
-        const opening = new Promise<void>(resolve => { entered = resolve; });
-        const open = vi.spyOn(hosts, 'open').mockImplementationOnce(async (...args) => {
-            entered();
-            await held;
-            return original(...args);
-        });
+        const entry = path.join(repo, '.github', 'extensions', 'counter', 'extension.mjs');
+        fs.writeFileSync(entry, `${counter.source}\n`.replace("note('start');", `note('start'); await new Promise(resolve => setTimeout(resolve, ${startupDelay}));`));
+        fs.writeFileSync(counter.hold, '');
         const pending = post(canvas.id);
-        let closed: Promise<unknown> | undefined;
-        try {
-            await Promise.race([
-                opening,
-                pending.then(response => {
-                    throw new Error(`Reopen returned HTTP ${response.status} before entering hosts.open`);
-                }),
-            ]);
-            expect(open).toHaveBeenCalledOnce();
-            const close = createCanvasExtensionTools(deps()).find(tool => tool.name === 'manage_canvas')!;
-            closed = close.handler({ action: 'close', instanceId: 'saved-instance' });
-            release();
-            expect((await pending).status).toBe(200);
-            expect(await closed).toEqual({ success: true, instanceId: 'saved-instance' });
-            expect(readCanvasExtensionInstance(canvasStore.getCanvas(owner.workspaceId, canvas.id)!).closed).toBe(true);
-            expect(canvasStore.getCanvas(owner.workspaceId, canvas.id)!.revision).toBe(3);
-        } finally {
-            release();
-            await pending;
-            await closed;
-        }
+        await vi.waitFor(() => expect(counter.noted('open')).toHaveLength(1), 10_000);
+        const closed = closeByAgent();
+        fs.rmSync(counter.hold);
+        expect((await pending).status).toBe(200);
+        expect(await closed).toEqual({ success: true, instanceId: 'saved-instance' });
+        expect(readCanvasExtensionInstance(canvasStore.getCanvas(owner.workspaceId, canvas.id)!).closed).toBe(true);
+        expect(canvasStore.getCanvas(owner.workspaceId, canvas.id)!.revision).toBe(3);
     });
 
     it('revokes an already queued reopen when the flag is disabled', async () => {
         const canvas = saved();
-        let release!: () => void;
-        const held = new Promise<void>(resolve => { release = resolve; });
-        const read = vi.spyOn(processStore, 'getProcess').mockImplementationOnce(async () => {
-            await held;
-            return undefined;
-        });
+        fs.writeFileSync(counter.hold, '');
         const canvasReads = vi.spyOn(canvasStore, 'getCanvas');
         const first = post(canvas.id);
-        let second: ReturnType<typeof post> | undefined;
-        try {
-            await vi.waitFor(() => expect(read).toHaveBeenCalledOnce());
-            second = post(canvas.id);
-            await vi.waitFor(() => expect(canvasReads).toHaveBeenCalledTimes(2));
-            enabled = false;
-            release();
-            expect((await first).status).toBe(422);
-            expect((await second).status).toBe(422);
-            expect(startHost).not.toHaveBeenCalled();
-            expect(emit).not.toHaveBeenCalled();
-        } finally {
-            release();
-            await first;
-            await second;
-        }
+        await vi.waitFor(() => expect(counter.noted('open')).toHaveLength(1), 10_000);
+        const second = post(canvas.id);
+        await vi.waitFor(() => expect(canvasReads).toHaveBeenCalledTimes(2));
+        enabled = false;
+        await running.hosts.syncConfig();
+        expect((await first).status).toBe(422);
+        expect((await second).status).toBe(422);
+        expect(counter.noted('open')).toHaveLength(1);
+        expect(emit).not.toHaveBeenCalled();
     });
 
     it('rejects invalid IDs, unknown/cross-workspace records and non-extension canvases without startup', async () => {
@@ -360,7 +294,7 @@ describe('persisted canvas extension reopening over FileService.RunCanvas', () =
         expect((await post('missing')).status).toBe(404);
         expect((await post(canvas.id, 'repo-b')).status).toBe(404);
         expect((await post(markdown.id)).status).toBe(404);
-        expect(startHost).not.toHaveBeenCalled();
+        expect(starts()).toEqual([]);
     });
 
     it.each(['missing', 'archived', 'foreign'] as const)('rejects a %s owning conversation without startup', async state => {
@@ -373,7 +307,7 @@ describe('persisted canvas extension reopening over FileService.RunCanvas', () =
         expect(await response.json()).toMatchObject({ success: false, error: {
             message: expect.stringContaining('conversation'),
         } });
-        expect(startHost).not.toHaveBeenCalled();
+        expect(starts()).toEqual([]);
     });
 
     it('rejects corrupt records and removed extensions without startup or record mutations', async () => {
@@ -382,7 +316,7 @@ describe('persisted canvas extension reopening over FileService.RunCanvas', () =
         expect((await post(canvas.id)).status).toBe(422);
         const missing = saved(owner, 'repo-a:removed');
         expect((await post(missing.id)).status).toBe(422);
-        expect(startHost).not.toHaveBeenCalled();
+        expect(starts()).toEqual([]);
         expect(emit).not.toHaveBeenCalled();
     });
 
@@ -390,7 +324,7 @@ describe('persisted canvas extension reopening over FileService.RunCanvas', () =
         const canvas = canvasStore.createCanvas({ workspaceId: owner.workspaceId,
             type: 'copilot-extension', title: 'Unowned', content: '{}' });
         expect((await post(canvas.id)).status).toBe(422);
-        expect(startHost).not.toHaveBeenCalled();
+        expect(starts()).toEqual([]);
     });
 
     it('uses the group conversation owner and the member repository cwd', async () => {
@@ -402,17 +336,15 @@ describe('persisted canvas extension reopening over FileService.RunCanvas', () =
         expect(response.status).toBe(200);
         const opened = await response.json();
         expect(await (await fetch(opened.url)).json()).toEqual({ count: 7 });
-        expect(startHost).toHaveBeenCalledWith(expect.objectContaining({
-            processId: groupOwner.processId,
-            extension: expect.objectContaining({ extensionKey: 'repo-a:counter', cwd: repo }),
-        }));
+        expect(starts().map(({ cwd }) => cwd)).toEqual([repo]);
         expect(canvasStore.getCanvas(group.id, canvas.id)!.processId).toBe(groupOwner.processId);
         expect(canvasStore.getCanvas(owner.workspaceId, canvas.id)).toBeNull();
     });
 
     it('passes a structured CanvasError message through as FailedPrecondition', async () => {
         const canvas = saved();
-        vi.spyOn(hosts, 'open').mockRejectedValue({ data: { code: 'open_failed', message: 'Cannot open counter' } });
+        fs.writeFileSync(path.join(repo, '.github', 'extensions', 'counter', 'extension.mjs'),
+            counter.source.replace("await held('open');", "throw new CanvasError('open_failed', 'Cannot open counter');"));
         const response = await post(canvas.id);
         expect(response.status).toBe(422);
         expect(await response.json()).toEqual({ success: false, error: { message: 'Cannot open counter' } });
@@ -441,13 +373,12 @@ describe('persisted canvas extension reopening over FileService.RunCanvas', () =
             const again = await (await openByKey({ processId: owner.processId, extensionKey: 'repo-a:counter' })).json();
             expect(again).toMatchObject({ canvasId: opened.canvasId, instanceId: opened.instanceId, url: opened.url });
             expect(canvasStore.listCanvases(owner.workspaceId)).toHaveLength(1);
-            expect(startHost).toHaveBeenCalledOnce();
+            expect(starts()).toHaveLength(1);
         });
 
         it('reopens a closed instance instead of creating another record', async () => {
             const canvas = saved();
-            const close = createCanvasExtensionTools(deps()).find(tool => tool.name === 'manage_canvas')!;
-            await close.handler({ action: 'close', instanceId: 'saved-instance' });
+            await closeByAgent();
             const opened = await (await openByKey({ processId: owner.processId, extensionKey: 'repo-a:counter' })).json();
             expect(opened).toMatchObject({ canvasId: canvas.id, instanceId: 'saved-instance' });
             expect(await (await fetch(opened.url)).json()).toEqual({ count: 7 });
@@ -461,7 +392,7 @@ describe('persisted canvas extension reopening over FileService.RunCanvas', () =
             expect(unknown.status).toBe(422);
             expect(await unknown.json()).toMatchObject({ success: false, error: { message: expect.stringContaining('unavailable') } });
             expect((await openByKey({ processId: 'no-such-chat', extensionKey: 'repo-a:counter' })).status).toBe(404);
-            expect(startHost).not.toHaveBeenCalled();
+            expect(starts()).toEqual([]);
             enabled = false;
             expect((await openByKey({ processId: owner.processId, extensionKey: 'repo-a:counter' })).status).toBe(404);
             expect(canvasStore.listCanvases(owner.workspaceId)).toHaveLength(0);

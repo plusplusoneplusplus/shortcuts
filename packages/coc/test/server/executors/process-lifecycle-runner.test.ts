@@ -1598,23 +1598,21 @@ describe('ProcessLifecycleRunner — follow-up lifecycle status ordering', () =>
         });
         const reason = status === 'failed' ? 'Provider usage limit reached' : 'Task cancelled';
         const hook = vi.fn();
-        const cron = vi.fn();
         const trigger = vi.fn();
         const drain = vi.fn(async () => { await store.updateProcess(processId, { status: 'completed', error: undefined }); });
         const task = makeTask({ payload: {
             kind: 'chat', processId, prompt: 'Follow-up', workspaceId: 'ws-abc',
-            context: { source: 'trigger', triggerId: 'trigger', cronId: 'cron' },
+            context: { source: 'trigger', triggerId: 'trigger' },
         } });
         const result = await runner.run(task, makeOpts({
             executeFollowUpFn: async () => { await store.updateProcess(processId, { status, error: reason }); },
             onResponseCompleted: hook, onDrainPendingMessages: drain,
-            onCronTickComplete: cron, onTriggerActionComplete: trigger,
+            onTriggerActionComplete: trigger,
         }));
         expect(result).toMatchObject({ success: false, error: new Error(reason) });
         expect(drain).toHaveBeenCalledOnce();
         expect(hook).not.toHaveBeenCalled();
         expect(trigger).toHaveBeenCalledWith('trigger', false);
-        expect(cron).not.toHaveBeenCalled();
     });
 
     it.each(['teams', 'whatsapp'])('persists a queued %s image turn once before execution, including after retry', async platform => {

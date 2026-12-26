@@ -82,6 +82,8 @@ pub mod plugins;
 pub mod postgres;
 pub mod preferences;
 pub mod private_folder;
+#[cfg(windows)]
+pub mod process_job;
 pub mod process_tree;
 pub mod processes;
 pub mod project_activity;

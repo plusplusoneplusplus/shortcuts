@@ -1,27 +1,13 @@
 /**
- * Scheduled-wakeup command wiring.
- *
- * A `scheduleWakeup` tool call now creates a **durable** wakeup: the command
- * persists a `WakeupEntry` (status `pending`, absolute `firesAt`) and asks the
- * {@link WakeupExecutor} to arm its one-shot timer. Persisting before arming is
- * what makes wakeups recoverable — a server restart re-arms every pending
- * wakeup from the store (overdue ones fire immediately), instead of silently
- * dropping in-memory timers.
- *
- * The timer is keyed `wakeup:<wakeupId>` in the shared
- * `BackgroundScheduler` — deliberately NOT keyed by processId and NOT
- * owned by the per-turn executor session. That decoupling is what lets a wakeup
- * survive turn-end teardown (`BaseExecutor.cleanupSession`, the executor
- * `finally` blocks): the executor never touches the scheduler, so a wakeup
- * scheduled mid-turn still fires after the turn completes.
+ * A `scheduleWakeup` tool call creates a **durable** wakeup: the command
+ * persists a `WakeupEntry` (status `pending`, absolute `firesAt`) and names it
+ * to coc-server, which keeps its one-shot timer. Persisting first is what makes
+ * wakeups recoverable: a restart arms every pending wakeup from the store
+ * (overdue ones fire immediately). The end of a turn does not touch them.
  */
 
 import { wakeupTimes } from '@plusplusoneplusplus/coc-native';
-import type { WakeupTimers } from './wakeup-executor';
-import type { WakeupEntry, WakeupStore } from './wakeup-types';
-
-// Re-exported for callers/tests that reference the timer key helpers.
-export { WAKEUP_TIMER_KEY_PREFIX, wakeupTimerKey } from './wakeup-executor';
+import type { WakeupEntry, WakeupStore, WakeupTimers } from './wakeup-types';
 
 /** Options passed when scheduling a durable wakeup. */
 export interface WakeupEnqueueOptions {

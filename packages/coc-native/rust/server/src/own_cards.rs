@@ -1,5 +1,5 @@
-//! The approval cards that calls wait for when no Node server runs, for
-//! [`crate::own_turn_tools`]: what coc's `askApproval`
+//! The cards that calls wait for when no Node server runs, for
+//! [`crate::own_turn_tools`]: what coc's `askApproval` and `emitAndWait`
 //! (`server/llm-tools/ask-user-tool.ts`) and the wiring in its
 //! `chat-base-executor.ts` do.
 //!
@@ -8,7 +8,13 @@
 //! user picked one of the two approvals: a skip, any other answer, the end of
 //! the turn and every failure refuse it. The cards of an earlier process hold
 //! nothing any more: answering one is [`crate::own_questions`]'.
+//!
+//! A card with a `sensitive-input` question waits for the receipt of the
+//! page that took the secret. What an answer to it may carry is fixed
+//! ([`carries_more`]): the server never sees the value, and a client that
+//! sends one anyway is refused with a text that says nothing of it.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use coc_native_core::llm_tools::run_ready;
@@ -27,6 +33,8 @@ pub struct Cards {
     changes: Arc<OwnChanges>,
     /// The oldest first.
     held: Arc<Mutex<Vec<Held>>>,
+    /// The server is stopping: no card of questions is made any more.
+    stopped: Arc<AtomicBool>,
 }
 
 /// A card that a call of `turn` waits for.
@@ -34,8 +42,34 @@ struct Held {
     turn: String,
     chat: String,
     batch: String,
-    question: Js,
-    said: oneshot::Sender<Decision>,
+    questions: Vec<Js>,
+    said: Waiter,
+}
+
+enum Waiter {
+    Approval(oneshot::Sender<Decision>),
+    /// The checked answers of a batch.
+    Answers(oneshot::Sender<Vec<Js>>),
+}
+
+/// What became of an answer to a card that a call waits for.
+pub enum Settle {
+    Taken,
+    /// Not an answer to the card, which still waits.
+    NotAnswer,
+    /// A secret's card, and the answer is not one that may be given to it.
+    SecretRefused,
+}
+
+/// The fixed text of [`Settle::SecretRefused`]. It repeats nothing of the
+/// answer.
+pub const SECRET_REFUSED: &str = "A sensitive-input question takes only a receipt, a skip or a request for more context. The answer was refused and not kept.";
+
+/// A card of questions that was made and not shown yet, for [`Cards::wait`].
+pub struct Questions {
+    chat: String,
+    batch: String,
+    said: oneshot::Receiver<Vec<Js>>,
 }
 
 /// A card that was made and not shown yet, for [`Cards::answer`].
@@ -53,7 +87,7 @@ fn event(kind: &str, question: Option<&Js>) -> Js {
 
 impl Cards {
     pub fn new(chats: Option<ChatDatabase>, changes: Arc<OwnChanges>) -> Self {
-        Self { chats, changes, held: Arc::default() }
+        Self { chats, changes, held: Arc::default(), stopped: Arc::default() }
     }
 
     fn held(&self) -> MutexGuard<'_, Vec<Held>> {
@@ -74,49 +108,90 @@ impl Cards {
             .map_err(|error| error.message)?;
         let batch = question.prop("batchId").js_string();
         let (said, answer) = oneshot::channel();
+        let (questions, said) = (vec![question], Waiter::Approval(said));
         self.held().push(Held {
             turn: turn.to_owned(),
             chat: chat.to_owned(),
             batch: batch.clone(),
-            question,
+            questions,
             said,
         });
         Ok(Card { chat: chat.to_owned(), batch, said: answer })
     }
 
+    /// Make the card for the questions of one batch (`emitAndWait`).
+    pub fn hold_questions(&self, turn: &str, chat: &str, questions: Vec<Js>) -> Questions {
+        let batch = questions.first().map(|first| first.prop("batchId").js_string());
+        let batch = batch.unwrap_or_default();
+        let (said, answers) = oneshot::channel();
+        let mut held = self.held();
+        if !self.stopped.load(Ordering::SeqCst) {
+            held.push(Held {
+                turn: turn.to_owned(),
+                chat: chat.to_owned(),
+                batch: batch.clone(),
+                questions,
+                said: Waiter::Answers(said),
+            });
+        }
+        Questions { chat: chat.to_owned(), batch, said: answers }
+    }
+
     /// Show the card, and wait until the user has answered it or its turn is
     /// over.
     pub async fn answer(&self, card: Card) -> Decision {
-        match self.store(&card.chat).await {
-            Ok(_) => self.show(&card),
-            Err(error) => {
-                eprintln!("[coc-server] an approval card was not kept with its chat: {error}");
-                self.held().retain(|held| held.batch != card.batch);
-            }
-        }
+        self.open(&card.chat, &card.batch).await;
         card.said.await.unwrap_or(Decision::Deny)
     }
 
-    /// Unless the turn ended meanwhile, which took the card away.
-    fn show(&self, card: &Card) {
-        let held = self.held();
-        if let Some(held) = held.iter().find(|held| held.batch == card.batch) {
-            self.publish(&card.chat, event("ask-user", Some(&held.question)));
+    /// Show the card, and wait for the checked answers of all its questions.
+    /// `None`: the turn is over, or the card could not be kept.
+    pub async fn wait(&self, card: Questions) -> Option<Vec<Js>> {
+        self.open(&card.chat, &card.batch).await;
+        card.said.await.ok()
+    }
+
+    async fn open(&self, chat: &str, batch: &str) {
+        match self.store(chat).await {
+            Ok(_) => self.show(chat, batch),
+            Err(error) => {
+                eprintln!("[coc-server] a card was not kept with its chat: {error}");
+                self.held().retain(|held| held.batch != batch);
+            }
         }
     }
 
-    /// Hand in the user's answers; `false` if they don't answer the card, which
-    /// then still waits. `None`: no call waits for this card.
-    pub async fn settle(&self, chat: &str, batch: &str, answers: &Value) -> Option<bool> {
+    /// Unless the turn ended meanwhile, which took the card away.
+    fn show(&self, chat: &str, batch: &str) {
+        let held = self.held();
+        if let Some(held) = held.iter().find(|held| held.batch == batch) {
+            for question in &held.questions {
+                self.publish(chat, event("ask-user", Some(question)));
+            }
+        }
+    }
+
+    /// Hand in the user's answers. An answer that is none leaves the card
+    /// waiting. `None`: no call waits for this card.
+    pub async fn settle(&self, chat: &str, batch: &str, answers: &Value) -> Option<Settle> {
         let is_it = |held: &Held| held.chat == chat && held.batch == batch;
-        let question = self.held().iter().find(|held| is_it(held))?.question.clone();
-        let given =
-            vec![("questions", Js::Arr(vec![question])), ("answers", Js::from_value(answers))];
+        let questions = self.held().iter().find(|held| is_it(held))?.questions.clone();
+        let answers = Js::from_value(answers);
+        let secret = questions.iter().any(is_secret);
+        if secret && carries_more(&questions, &answers) {
+            return Some(Settle::SecretRefused);
+        }
+        // The rule reads the domain beside the sink.
+        let flat = |question: &Js| {
+            question.spread(vec![("domain", question.prop("sinkArgs").prop("domain"))])
+        };
+        let flat = questions.iter().map(flat).collect();
+        let given = vec![("questions", Js::Arr(flat)), ("answers", answers)];
         let read = rule("askUser.validate", given).unwrap_or(Js::Undef);
         if !read.prop("valid").truthy() {
-            return Some(false);
+            return Some(if secret { Settle::SecretRefused } else { Settle::NotAnswer });
         }
-        let decision = decided(&list(read.prop("answers")));
+        let answers = list(read.prop("answers"));
         let held = {
             let mut cards = self.held();
             let at = cards.iter().position(is_it)?;
@@ -124,8 +199,15 @@ impl Cards {
         };
         self.changed(chat).await;
         // An error means that nothing waits any more.
-        let _ = held.said.send(decision);
-        Some(true)
+        match held.said {
+            Waiter::Approval(said) => {
+                let _ = said.send(decided(&answers));
+            }
+            Waiter::Answers(said) => {
+                let _ = said.send(answers);
+            }
+        }
+        Some(Settle::Taken)
     }
 
     /// The turn is over: its cards go away, and their calls are refused.
@@ -138,6 +220,31 @@ impl Cards {
         };
         if gone {
             self.changed(chat).await;
+        }
+    }
+
+    /// The server is stopping: the cards of questions go away and the calls
+    /// that wait for them are cancelled, and no such card is made after this.
+    /// Approval cards are left as they were.
+    pub async fn end_all(&self) {
+        let chats: Vec<String> = {
+            let mut cards = self.held();
+            self.stopped.store(true, Ordering::SeqCst);
+            let chats = cards
+                .iter()
+                .filter(|held| matches!(held.said, Waiter::Answers(_)))
+                .map(|held| held.chat.clone())
+                .collect();
+            cards.retain(|held| !matches!(held.said, Waiter::Answers(_)));
+            chats
+        };
+        let mut seen = Vec::new();
+        for chat in chats.into_iter().filter(|chat| {
+            let new = !seen.contains(chat);
+            seen.push(chat.clone());
+            new
+        }) {
+            self.changed(&chat).await;
         }
     }
 
@@ -184,7 +291,7 @@ impl Cards {
             let of_chat = || {
                 let held = held.lock().unwrap_or_else(PoisonError::into_inner);
                 let of_chat = held.iter().filter(|held| held.chat == id);
-                of_chat.map(|held| held.question.clone()).collect()
+                of_chat.flat_map(|held| held.questions.clone()).collect()
             };
             keep_held(&database, &id, of_chat)
         };
@@ -211,4 +318,31 @@ fn decided(answers: &[Js]) -> Decision {
         },
         _ => Decision::Deny,
     }
+}
+
+fn is_secret(question: &Js) -> bool {
+    question.prop("type") == Js::str("sensitive-input")
+}
+
+/// Whether `answers` give a `sensitive-input` question of `questions` more than
+/// a receipt, a skip or a request for more context: any other field, such as
+/// the value or its options, or a reason that is none of those two. A note is
+/// for the agent, and only with a request for more context, which is no
+/// receipt and no skip.
+fn carries_more(questions: &[Js], answers: &Js) -> bool {
+    const FIELDS: [&str; 5] = ["questionId", "skipped", "deferred", "reason", "receipt"];
+    list(answers.clone()).iter().any(|answer| {
+        let id = answer.prop("questionId");
+        let secret =
+            questions.iter().any(|asked| is_secret(asked) && asked.prop("questionId") == id);
+        let reason = answer.prop("reason");
+        let reasons = [Js::Undef, Js::str("unavailable"), Js::str("needs-context")];
+        let asks_context = answer.prop("deferred") == Js::Bool(true)
+            && answer.prop("skipped") != Js::Bool(true)
+            && answer.prop("receipt") == Js::Undef;
+        let allowed = |key: &str| FIELDS.contains(&key) || (key == "note" && asks_context);
+        secret
+            && (answer.spread_entries().iter().any(|(key, _)| !allowed(key))
+                || !reasons.contains(&reason))
+    })
 }

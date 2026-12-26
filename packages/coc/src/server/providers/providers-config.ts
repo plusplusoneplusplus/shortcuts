@@ -1,6 +1,6 @@
 /**
- * Read/write ~/.coc/providers.json for storing provider credentials.
- * Atomic write pattern: write to .tmp then rename.
+ * Reads ~/.coc/providers.json, the stored provider credentials. coc-server
+ * writes it (`rust/server/src/services/setting_keys.rs` in coc-native).
  */
 
 import * as fs from 'fs/promises';
@@ -40,18 +40,4 @@ export async function readProvidersConfig(dataDir: string): Promise<ProvidersFil
     } catch {
         return { providers: {} };
     }
-}
-
-/**
- * Atomically write providers config to <dataDir>/providers.json.
- * Writes to a .tmp file first, then renames to avoid partial writes.
- */
-export async function writeProvidersConfig(
-    config: ProvidersFileConfig,
-    dataDir: string,
-): Promise<void> {
-    const filePath = path.join(dataDir, PROVIDERS_FILE);
-    const tmpPath = filePath + '.tmp';
-    await fs.writeFile(tmpPath, JSON.stringify(config, null, 2), 'utf8');
-    await fs.rename(tmpPath, filePath);
 }

@@ -980,74 +980,6 @@ export declare class NativeNoteSearchScopes {
   refreshed(scope: number, failed: boolean): NoteSearchRefresh | null
 }
 
-/** This server's end of the event channel. */
-export declare class NativePeerChannel {
-  /**
-   * Open the channel's store at `path` (`null` keeps it in memory) and
-   * start it. `onEvent` gets every received event; `onGivenUp` gets
-   * events this server stopped trying to deliver.
-   */
-  constructor(path: string | undefined | null, identity: string, onEvent: (arg: NativePeerInbound) => void, onGivenUp: (arg: Array<NativeDeadPeerEvent>) => void)
-  /**
-   * Answer received event `token`: handled with an optional `result`, or
-   * failed with `error` (it is sent again later).
-   */
-  complete(token: number, result?: string | undefined | null, error?: string | undefined | null): void
-  /**
-   * Queue an event for `peer`; returns its id. Sending again with the same
-   * `id` is the same event.
-   */
-  send(peer: string, eventType: string, payloadJson: string, coalesceKey?: string | undefined | null, id?: string | undefined | null): Promise<string>
-  /**
-   * Send one event straight to a dialed peer and resolve with its
-   * handler's result (`null` when it gave none).
-   */
-  request(peer: string, eventType: string, payloadJson: string, timeoutMs: number): Promise<string | null>
-  /** The peers this server can dial. */
-  setPeers(peers: Array<NativePeer>): void
-  /**
-   * Share the file at `path` with `peer` as data of `dataType`; returns
-   * its id. The file is copied first.
-   */
-  share(peer: string, path: string, dataType: string, metaJson: string): Promise<string>
-  /**
-   * `PeerService.Fetch`: a piece of data shared with `peer`; `null` when
-   * this server no longer has it.
-   */
-  fetchChunk(peer: string, id: string, offset: number): Promise<Buffer | null>
-  /** `PeerService.Put`: write a piece of data `from` shares here. */
-  putChunk(from: string, id: string, offset: number, chunk: Buffer): Promise<NativePeerPut>
-  /** This open database's epoch. */
-  get epoch(): string
-  /** Whether this server can dial `peer`. */
-  dials(peer: string): boolean
-  /**
-   * Whether the stream `peer` holds here carries this server's events (not
-   * while this server delivers them itself).
-   */
-  streamCarriesEvents(peer: string): boolean
-  /**
-   * Handle `sender`'s event (from Deliver or as the answer path of a
-   * request): run once, one at a time per sender; a repeat resolves with
-   * the first run's result. Rejects when it was not handled.
-   */
-  receive(sender: string, event: NativePeerEvent): Promise<string | null>
-  /** Events queued for `peer` after `afterSeq` of `epoch`, oldest first. */
-  pending(peer: string, afterSeq: number, epoch: string, limit: number): Promise<Array<NativePeerEvent>>
-  /**
-   * Refuses (with why) a call named for another identity; an empty `to`
-   * (an older sender) is accepted.
-   */
-  addressed(to: string): void
-  ack(peer: string, upToSeq: number): Promise<void>
-  /** Events given up on, newest first. */
-  dead(limit: number): Promise<Array<NativeDeadPeerEvent>>
-  /** Give up on expired events now. */
-  expire(): Promise<Array<NativeDeadPeerEvent>>
-  status(): Array<NativePeerLink>
-  close(): Promise<void>
-}
-
 /** One connection's batches of images waiting for instructions. */
 export declare class NativePendingImages {
   constructor()
@@ -1856,15 +1788,6 @@ export declare class NativeThreadResolveRequests {
   request(processId: string, at: string): void
   cancel(processId: string): boolean
   list(): Array<ThreadResolveRequest>
-}
-
-/** Holds and posts the finished runs of project threads (`core::sandboxes::run_reports`). */
-export declare class NativeThreadRunReporter {
-  constructor()
-  /** Hands one finished run to the chat that started the thread. */
-  report(reportJson: string, contextJson: string, host: (request: string) => Promise<string>): Promise<string>
-  /** Posts the held results that are ready. */
-  endPass(contextJson: string, host: (request: string) => Promise<string>): Promise<string>
 }
 
 /** Each chat's latest tool inventory; creating it creates the table. */
@@ -6601,14 +6524,6 @@ export interface NativeDatabaseOptions {
   readonly?: boolean
 }
 
-export interface NativeDeadPeerEvent {
-  peer: string
-  id: string
-  type: string
-  createdAt: string
-  reason: string
-}
-
 /** The receipt a desktop result part names. */
 export interface NativeDesktopResultMarker {
   receipt: string
@@ -6760,48 +6675,6 @@ export interface NativePageWindow {
   end: number
   /** The token of the next page; empty on the last page. */
   nextPageToken: string
-}
-
-export interface NativePeer {
-  identity: string
-  url: string
-}
-
-export interface NativePeerEvent {
-  id: string
-  type: string
-  payloadJson: string
-  from: string
-  createdAt: string
-  /** The sender's queue order; 0 for a request. */
-  seq: number
-  /** The sending database's epoch; empty for a request. */
-  epoch: string
-}
-
-/** A received event for JS to handle; answer with `complete(token, ...)`. */
-export interface NativePeerInbound {
-  token: number
-  /** The peer it came from (the link's identity). */
-  sender: string
-  event: NativePeerEvent
-}
-
-export interface NativePeerLink {
-  peer: string
-  url: string
-  connected: boolean
-  supported: boolean
-  /** This server delivers its events to the peer itself. */
-  delivering: boolean
-  lastError?: string
-}
-
-/** Where this server's copy of shared data stands after a `Put`. */
-export interface NativePeerPut {
-  next: number
-  done: boolean
-  known: boolean
 }
 
 export interface NativePendingAskUserCount {
@@ -10773,9 +10646,6 @@ export interface ToolCallLike {
   result?: unknown
   status?: string
 }
-
-/** The program a `run_tool_script` script runs inside, for a worker thread. */
-export declare function toolScriptWorkerSource(): string
 
 export declare function toWslUncPath(p: string, distro?: string | undefined | null): string
 

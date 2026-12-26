@@ -103,8 +103,8 @@ test("Windows consumers are separate jobs gated on the Windows addon alone, and 
     assert.match(jobOf("coc-test-windows").if, /needs\.changes\.outputs\.coc_test_windows == 'true'/);
     assert.deepEqual(jobOf("coc-test-windows").strategy.matrix.shard, jobOf("coc-test").strategy.matrix.shard);
     assert.deepEqual(needsOf("wsl-sandbox-test"), ["coc-native", "coc-server", "changes"]);
-    assert.deepEqual(needsOf("everything-in-rust"), ["coc-native-linux", "coc-server-linux", "build-server"]);
-    assert.deepEqual(needsOf("e2e-without-node"), needsOf("everything-in-rust"));
+    assert.deepEqual(needsOf("everything-in-rust"), ["coc-native-linux", "coc-server-linux", "build-server", "changes"]);
+    assert.deepEqual(needsOf("e2e-without-node"), ["coc-native-linux", "coc-server-linux", "build-server"]);
     assert.deepEqual(jobOf("e2e-without-node").steps, jobOf("e2e").steps);
 });
 
@@ -158,6 +158,18 @@ test("the coc-server artifact carries the symbols language server, and every con
         "the upload must list the symbols server beside coc-server");
     const names = loadAction("native-artifact").runs.steps.filter((step) => step.uses === "actions/download-artifact@v4").map((step) => step.with.name);
     assert.deepEqual(names, ["coc-native-${{ inputs.os }}", "coc-server-${{ inputs.os }}"]);
+});
+
+// Dec 26: forge-test's coc-tool-bridge test began to start coc-server and
+// failed with EACCES, since a download drops the executable bit and only
+// some jobs named it. Every job that downloads coc-server can run it.
+test("every job that downloads coc-server can run it", () => {
+    const steps = loadAction("native-artifact").runs.steps;
+    const chmod = steps.find((step) => /^chmod \+x /.test(step.run ?? ""));
+    assert.ok(chmod, "the action marks binaries executable");
+    assert.equal(chmod.if, "runner.os != 'Windows'", "not only when a job names extra binaries");
+    assert.match(chmod.run, /^chmod \+x coc-server\.\* /);
+    assert.ok(steps.indexOf(chmod) > steps.findLastIndex((step) => step.uses === "actions/download-artifact@v4"));
 });
 
 // `if-no-files-found: error` only fires when every pattern misses, so an upload
@@ -282,6 +294,39 @@ test("node_modules is saved from main only, and every push warms it", () => {
     assert.equal(warm.if, "inputs.warm == true");
     assert.deepEqual(warm.strategy.matrix.os, ["ubuntu-latest", "macos-15", "windows-latest"]);
     assert.ok(jobOf("node-modules-warm").steps.some((step) => step.uses === "./.github/actions/node-deps"));
+});
+
+// Dec 26: `wsl --install` failed on a 503 from Microsoft's distribution list,
+// and hung 35 minutes once. Main keeps one checked file; the suites import it.
+test("the WSL suites import one distribution main keeps, checked by its hash", () => {
+    const warm = jobOf("wsl-distro-warm");
+    const suites = jobOf("wsl-sandbox-test");
+    assert.equal(warm.if, "inputs.warm == true", "only main saves it");
+    for (const key of ["WSL_DISTRO_URL", "WSL_DISTRO_SHA256"]) {
+        assert.equal(suites.env[key], warm.env[key], `${key} is the same in both jobs`);
+    }
+    assert.match(warm.env.WSL_DISTRO_SHA256, /^[0-9a-f]{64}$/);
+    assert.match(warm.env.WSL_DISTRO_URL, /^https:\/\/releases\.ubuntu\.com\/[\d.]+\/ubuntu-[\d.]+-wsl-amd64\.wsl$/, "a fixed version");
+    const cached = (steps) => steps.filter((step) => /^actions\/cache\/(restore|save)@/.test(step.uses ?? ""));
+    for (const step of [...cached(warm.steps), ...cached(suites.steps)]) {
+        assert.deepEqual(
+            { path: step.with.path, key: step.with.key, crossOs: step.with.enableCrossOsArchive },
+            { path: ".wsl/distro.wsl", key: "wsl-distro-${{ env.WSL_DISTRO_SHA256 }}", crossOs: true },
+        );
+    }
+    assert.ok(!cached(suites.steps).some((step) => step.uses.startsWith("actions/cache/save@")), "a test run never saves it");
+    const downloads = [...warm.steps, ...suites.steps].filter((step) => step.name === "Download the distribution");
+    assert.equal(downloads.length, 2);
+    for (const step of downloads) {
+        assert.ok(step["timeout-minutes"] <= 5, "a missing file fails in minutes");
+        assert.match(step.run, /--max-time 240/);
+    }
+    assert.match(downloads[0].run, /sha256sum --check --strict/);
+    const install = suites.steps.find((step) => step.name === "Install the distribution with an ordinary user");
+    assert.ok(install["timeout-minutes"] <= 10);
+    assert.match(install.run, /Get-FileHash .*\n[\s\S]*-ne \$env:WSL_DISTRO_SHA256/);
+    assert.match(install.run, /wsl --import \$env:COC_WSL_DISTRO /);
+    assert.doesNotMatch(install.run, /wsl --install/, "nothing is fetched from Microsoft");
 });
 
 test("the Rust target cache is saved from main only", () => {
@@ -1514,7 +1559,7 @@ test("a macOS leg GitHub never found a runner for drops out instead of blocking"
 
 // Drafts get the fast Linux tier; marking a pull request ready runs the rest.
 // Drafts cannot merge, so the gate lets the full-tier jobs skip on them.
-const FULL_TIER = ["e2e", "coc-serve-smoke", "coc-serve-smoke-windows", "coc-desktop-test", "coc-desktop-test-windows", "coc-desktop-test-macos", "docker-build-smoke"];
+const FULL_TIER = ["e2e", "everything-in-rust", "coc-serve-smoke", "coc-serve-smoke-windows", "coc-desktop-test", "coc-desktop-test-windows", "coc-desktop-test-macos", "docker-build-smoke"];
 
 test("draft pull requests skip the full-tier jobs, and marking one ready runs them", () => {
     assert.deepEqual(ciWorkflow.on.pull_request.types, ["opened", "synchronize", "reopened", "ready_for_review"]);
@@ -1548,7 +1593,7 @@ test("a new push to a pull request cancels its superseded run without waiting fo
     // for the macOS queue; a started job is never cancelled and always saves.
     const pushJobs = Object.entries(ciWorkflow.jobs).filter(([name, job]) =>
         !["changes", "ci", "coc-coverage", "macos-go", "redispatch"].includes(name) && !/inputs\.warm != true|github\.event_name == 'schedule'/.test(job.if ?? ""));
-    assert.deepEqual(pushJobs.map(([name]) => name).sort(), ["coc-native", "coc-native-linux", "coc-native-macos", "native-rust-warm", "node-modules-warm"]);
+    assert.deepEqual(pushJobs.map(([name]) => name).sort(), ["coc-native", "coc-native-linux", "coc-native-macos", "native-rust-warm", "node-modules-warm", "wsl-distro-warm"]);
     for (const [name, job] of pushJobs) {
         assert.deepEqual(job.concurrency, {
             // The job's id is written out: github.job is empty in a job's concurrency
@@ -1588,7 +1633,7 @@ test("main runs the full suite nightly, and a push only refreshes the native cac
     assert.ok("workflow_dispatch" in on);
     for (const [name, job] of Object.entries(ciWorkflow.jobs)) {
         const pushSkipped = /(^|\$\{\{ .*&& )inputs\.warm != true( && | \}\}|$)/.test(job.if ?? "");
-        if (["changes", "coc-native", "coc-native-linux", "coc-native-macos", "macos-go", "node-modules-warm", "native-rust-warm", "ci", "redispatch"].includes(name)) {
+        if (["changes", "coc-native", "coc-native-linux", "coc-native-macos", "macos-go", "node-modules-warm", "native-rust-warm", "wsl-distro-warm", "ci", "redispatch"].includes(name)) {
             assert.ok(!pushSkipped, `${name} must run on a warm run on main`);
         } else if (name !== "coc-coverage") {
             const nightlyOnly = / && (github\.event_name == 'schedule'|\(github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_dispatch'\)) \}\}$/.test(job.if ?? "");

@@ -3,27 +3,29 @@
  * test REST router, and call Run over HTTP with the Connect JSON protocol.
  */
 
-import type * as http from 'http';
+import * as http from 'http';
 import { fromJson, type JsonObject } from '@bufbuild/protobuf';
 import { RunResponseSchema, type RunResponse } from '@plusplusoneplusplus/coc-api';
-import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
-import { registerGitService } from '../../../src/server/rpc/git-service';
+import { gitServer, type GitServerDeps } from './git-server';
 
-export interface GitRpcDeps {
-    store: ProcessStore;
-    dataDir?: string;
-    getWsServer?: () => { broadcastGitChanged(workspaceId: string, reason: string): void } | undefined;
-}
-
-/** A request listener that answers `/rpc/coc.v1.GitService/*` and hands the rest to `rest`. */
+/** A request listener that lets coc-server answer `/rpc/coc.v1.GitService/*` and hands the rest to `rest`. */
 export function withGitRpc(
     rest: (req: http.IncomingMessage, res: http.ServerResponse) => void,
-    deps: GitRpcDeps,
+    deps: GitServerDeps,
 ): (req: http.IncomingMessage, res: http.ServerResponse) => void {
-    const rpc = createRpcHandler(router => registerGitService(router, deps));
     return (req, res) => {
-        if (!rpc(req, res)) {rest(req, res);}
+        if (!req.url?.startsWith('/rpc/coc.v1.GitService/')) {return rest(req, res);}
+        void gitServer(deps).then(({ url }) => {
+            const { host: _, ...headers } = req.headers;
+            const passed = http.request(url + req.url, { method: req.method, headers }, answer => {
+                res.writeHead(answer.statusCode ?? 502, answer.headers);
+                answer.pipe(res);
+            });
+            passed.on('error', error => { res.destroy(error); });
+            // A client that goes away stops the call.
+            res.on('close', () => { passed.destroy(); });
+            req.pipe(passed);
+        }, (error: Error) => { res.destroy(error); });
     };
 }
 

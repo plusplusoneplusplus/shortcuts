@@ -1,9 +1,6 @@
-//! Work that goes on after nobody waits for it, when this front looks after it
-//! (`COC_STORE_OWNER_RUNNING_WORK=server`, which needs the chat database and the
-//! queue): commands a chat's agent left running when its turn ended, tasks that
-//! hang, and tasks marked failed from outside. For `node` they are coc's
-//! `BackgroundCommandsTracker`, `stale-task-detector.ts` and
-//! `end-force-failed.ts`.
+//! Work that goes on after nobody waits for it: commands a chat's agent left
+//! running when its turn ended, tasks that hang, and tasks marked failed from
+//! outside. Needs the chat database and the queue.
 //!
 //! - **Commands** are known by the PID their provider gave, from the end of the
 //!   turn until the process exits; one without a PID can't be followed. Only

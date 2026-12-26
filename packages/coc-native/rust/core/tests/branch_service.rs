@@ -579,7 +579,7 @@ mod wsl {
             .unwrap()
             .success());
         std::fs::write(temp.path().join(".git/MERGE_HEAD"), "x").unwrap();
-        let recorder = Recorder::new(vec![Ok("a.txt\n")]);
+        let recorder = Recorder::new(vec![Ok("a.txt\0")]);
         let service = BranchService::new(&repo, Route::Host, &recorder, None, vec![], 0);
         let state = service.call("getRepoState", &Json::parse("{}").unwrap()).unwrap().stringify();
         assert!(state.contains(r#""conflictFiles":["a.txt"]"#), "{state}");
@@ -604,4 +604,129 @@ mod wsl {
         assert_eq!(result, r#"{"success":false,"error":"git stash pop failed: "}"#);
         assert!(recorder.calls.lock().unwrap().is_empty());
     }
+}
+
+fn repo_service(root: &str) -> BranchService<'_> {
+    BranchService::new(root, Route::Host, &ProcessSpawner, None, Vec::new(), 0)
+}
+
+fn call(root: &str, op: &str, input: &str) -> Json {
+    repo_service(root).call(op, &Json::parse(input).unwrap()).unwrap()
+}
+
+fn sh(root: &str, args: &[&str]) -> String {
+    let args: Vec<String> = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+        .into_iter()
+        .chain(args.iter().copied())
+        .map(str::to_owned)
+        .collect();
+    git(root, &args, false)
+}
+
+/// A repo whose `main` and `side` both changed `file`.
+fn conflicting_repo(temp: &Path, file: &str) -> String {
+    let root = temp.join("repo");
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    let root = root.to_str().unwrap().to_owned();
+    sh(&root, &["init", "-q", "-b", "main"]);
+    sh(&root, &["config", "user.name", "Test"]);
+    sh(&root, &["config", "user.email", "test@example.com"]);
+    std::fs::write(Path::new(&root).join(file), "base\n").unwrap();
+    sh(&root, &["add", "."]);
+    sh(&root, &["commit", "-q", "-m", "base"]);
+    sh(&root, &["checkout", "-q", "-b", "side"]);
+    std::fs::write(Path::new(&root).join(file), "side\n").unwrap();
+    sh(&root, &["commit", "-q", "-am", "side"]);
+    sh(&root, &["checkout", "-q", "main"]);
+    std::fs::write(Path::new(&root).join(file), "main\n").unwrap();
+    sh(&root, &["commit", "-q", "-am", "main"]);
+    root
+}
+
+#[test]
+fn a_conflict_in_a_file_with_a_space_and_an_umlaut_keeps_its_real_path() {
+    let temp = tempfile::tempdir().unwrap();
+    let file = "src/umbenannt ä.txt";
+    let root = conflicting_repo(temp.path(), file);
+
+    let merged = call(&root, "mergeBranch", r#"{"branchName":"side"}"#);
+    assert_eq!(merged.get("success"), Some(&Json::Bool(false)));
+    let state = call(&root, "getRepoState", "{}").stringify();
+    assert!(state.contains(r#""conflictFiles":["src/umbenannt ä.txt"]"#), "{state}");
+
+    std::fs::write(Path::new(&root).join(file), "resolved\n").unwrap();
+    sh(&root, &["add", "--", file]);
+    let done = call(&root, "mergeContinue", "{}");
+    assert_eq!(done.get("success"), Some(&Json::Bool(true)), "{}", done.stringify());
+    assert_eq!(sh(&root, &["status", "--porcelain"]), "");
+}
+
+#[test]
+fn a_merge_that_ends_in_a_conflict_says_why() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = conflicting_repo(temp.path(), "a.txt");
+    let merged = call(&root, "mergeBranch", r#"{"branchName":"side"}"#);
+    assert_eq!(merged.get("success"), Some(&Json::Bool(false)));
+    assert_eq!(merged.get("conflicts").unwrap().stringify(), r#"["a.txt"]"#);
+    let error = merged.get("error").and_then(Json::as_str).unwrap();
+    assert!(error.contains("CONFLICT (content)"), "{error}");
+}
+
+#[test]
+fn a_stash_pop_that_ends_in_a_conflict_says_why_and_keeps_the_stash() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = conflicting_repo(temp.path(), "a.txt");
+    std::fs::write(Path::new(&root).join("a.txt"), "stashed\n").unwrap();
+    sh(&root, &["stash", "push"]);
+    std::fs::write(Path::new(&root).join("a.txt"), "other\n").unwrap();
+    sh(&root, &["commit", "-q", "-am", "other"]);
+
+    let popped = call(&root, "popStash", "{}");
+    assert_eq!(popped.get("success"), Some(&Json::Bool(false)));
+    assert_eq!(popped.get("conflicts").unwrap().stringify(), r#"["a.txt"]"#);
+    let error = popped.get("error").and_then(Json::as_str).unwrap();
+    assert!(error.contains("CONFLICT (content)"), "{error}");
+    assert!(error.ends_with("The stash was kept."), "{error}");
+    assert!(sh(&root, &["stash", "list"]).contains("stash@{0}"));
+}
+
+#[test]
+fn a_name_that_starts_with_a_dash_is_refused_before_git_runs() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = conflicting_repo(temp.path(), "a.txt");
+    sh(&root, &["remote", "add", "origin", &root]);
+    sh(&root, &["fetch", "-q", "origin"]);
+    sh(&root, &["branch", "--set-upstream-to=origin/main", "main"]);
+    let upstream = || sh(&root, &["config", "branch.main.remote"]);
+    assert_eq!(upstream().trim(), "origin");
+    let branches = sh(&root, &["branch", "--list"]);
+
+    let name = "--unset-upstream";
+    let refused = "A branch name can't start with -";
+    for (op, input) in [
+        ("createBranch", format!(r#"{{"branchName":"{name}"}}"#)),
+        ("createBranch", format!(r#"{{"branchName":"{name}","checkout":false}}"#)),
+        ("renameBranch", format!(r#"{{"oldName":"{name}","newName":"x"}}"#)),
+        ("renameBranch", format!(r#"{{"oldName":"side","newName":"{name}"}}"#)),
+        ("deleteBranch", format!(r#"{{"branchName":"{name}"}}"#)),
+        ("switchBranch", format!(r#"{{"branchName":"{name}"}}"#)),
+    ] {
+        let result = call(&root, op, &input);
+        assert_eq!(result.get("success"), Some(&Json::Bool(false)), "{op}");
+        assert_eq!(result.get("error").and_then(Json::as_str), Some(refused), "{op}");
+    }
+    let merged = call(&root, "mergeBranch", &format!(r#"{{"branchName":"{name}"}}"#));
+    assert_eq!(
+        merged.get("error").and_then(Json::as_str),
+        Some("A merge source can't start with -")
+    );
+    let picked = call(
+        &root,
+        "cherryPick",
+        &format!(r#"{{"hash":"","options":{{"targetBranch":"{name}","hashes":["HEAD"]}}}}"#),
+    );
+    assert_eq!(picked.get("message").and_then(Json::as_str), Some(refused));
+
+    assert_eq!(upstream().trim(), "origin");
+    assert_eq!(sh(&root, &["branch", "--list"]), branches);
 }

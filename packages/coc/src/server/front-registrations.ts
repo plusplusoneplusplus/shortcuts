@@ -23,7 +23,7 @@ import { turnFrontRegistration, type FrontTurnDeps } from './executors/front-tur
 import { turnToolsFrontRegistration, type FrontTurnToolsDeps } from './executors/front-turn-tools';
 import type { FrontRegistration } from './front-events';
 import { gitFrontRegistration } from './git/front-registration';
-import { peerChannelFrontRegistration, type FrontPeerChannel } from './peers/front-peer-channel';
+import { peerChannelFrontRegistration, type PeerChannel } from './peers/peer-channel';
 import { languageServerContextFrontRegistration } from './language-servers/front-language-servers';
 import { kustoFrontRegistration } from './kusto/front-registration';
 import { languageServersFrontRegistration } from './language-servers/front-registration';
@@ -152,20 +152,20 @@ export interface FrontRegistrationDeps {
     /** The pull request watches when `coc-server` owns them. */
     prWatches: FrontPrWatches | undefined;
     /** The server's own browser when `coc-server` runs it. */
-    serverBrowser: FrontServerBrowser | undefined;
+    serverBrowser: FrontServerBrowser;
     /** The artifact and canvas records. */
     canvases: Pick<CanvasSaves, 'announceSaved' | 'kustoOwnerRefusal'>;
     /** The canvas extensions of the chats. */
     canvasExtensions: Pick<CanvasExtensionOps, 'runCommand'>;
     /** The canvas extensions when `coc-server` runs them. */
-    frontCanvasExtensions: FrontCanvasExtensions | undefined;
+    canvasExtensionHosts: FrontCanvasExtensions;
     /** The agent of a chat that names none. */
     defaultAgent: () => Promise<ResumeProvider>;
     /** The remote servers when `coc-server` owns them, and how the pages hear of a change. */
     remoteServers: FrontRemoteServers;
     onRemoteServerChanged: (serverId: string, action: RemoteServerTopologyAction) => void;
     /** The event channel to other servers when `coc-server` keeps it. */
-    peerChannel: FrontPeerChannel | undefined;
+    peerChannel: PeerChannel;
     /** What a chat turn that `coc-server` runs needs of this process. */
     turns: Omit<FrontTurnDeps, 'dataDir' | 'store' | 'config'> & FrontTurnToolsDeps;
     /** The ways in for a phone that pairs. */
@@ -183,7 +183,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         agentToolsFrontRegistration(),
         artifactsFrontRegistration(deps),
         canvasExtensionsFrontRegistration(deps),
-        deps.frontCanvasExtensions?.registration() ?? {},
+        deps.canvasExtensionHosts.registration(),
         changesFrontRegistration(deps.changes),
         chatActivityFrontRegistration({ store }),
         chatActsFrontRegistration(deps),

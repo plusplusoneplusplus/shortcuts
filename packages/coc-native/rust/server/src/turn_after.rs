@@ -17,9 +17,9 @@
 //!   then, whatever its status, 3. the plan file: a chat in `ask` mode that
 //!   wrote a `.plan.md` keeps its path (`metadata.planFilePath`).
 //! - A later turn: 1. the compaction, when it completed and nobody stopped
-//!   it; 2. the messages that waited, unless the chat was stopped; 3. the cron
-//!   or the pull request watch that sent the message hears whether the turn
-//!   went well (`chat_timers/cron_done`, `pr_watches/done`). A turn that failed
+//!   it; 2. the messages that waited, unless the chat was stopped; 3. the pull
+//!   request watch that sent the message hears whether the turn went well
+//!   (`pr_watches/done`). A turn that failed
 //!   before it was stored skips 1 and 2. A Ralph check's repair that did not
 //!   complete tells nobody.
 //!
@@ -59,7 +59,6 @@ use serde_json::{json, Value};
 
 use crate::chat_database::ChatDatabase;
 use crate::chat_delivery::{ChatDelivery, ChatLocks};
-use crate::chat_timers::ChatTimers;
 use crate::pr_watches::PrWatches;
 use crate::rpc::{self, Upstream};
 use crate::task_queues::TaskQueues;
@@ -81,7 +80,6 @@ struct Inner {
     chats: ChatDatabase,
     queues: TaskQueues,
     locks: ChatLocks,
-    timers: ChatTimers,
     watches: PrWatches,
     /// Reads a pull request again for a fix that waited; made with the first turn.
     checks: OnceLock<WatchChecks>,
@@ -104,12 +102,11 @@ impl TurnAfter {
         chats: ChatDatabase,
         queues: TaskQueues,
         delivery: &ChatDelivery,
-        timers: ChatTimers,
         watches: PrWatches,
     ) -> Self {
         let locks = delivery.locks();
         let (checks, naming) = (OnceLock::new(), title::Busy::default());
-        Self(Arc::new(Inner { chats, queues, locks, timers, watches, checks, naming }))
+        Self(Arc::new(Inner { chats, queues, locks, watches, checks, naming }))
     }
 
     /// Do what follows the turn of `task` that ended as `ended`, in Node's order.
@@ -153,8 +150,8 @@ impl TurnAfter {
         }
     }
 
-    /// A later message of a chat failed before its turn began: the cron or the
-    /// watch that sent it hears so.
+    /// A later message of a chat failed before its turn began: the watch
+    /// that sent it hears so.
     pub(crate) async fn never_ran(&self, payload: &Js) {
         self.0.tell(&payload.prop("context"), false).await;
     }
@@ -169,35 +166,21 @@ impl TurnAfter {
 }
 
 impl Inner {
-    /// `notifyCronTickComplete` and `notifyTriggerActionComplete`.
+    /// Tell the watch that sent the message how its turn went.
     async fn tell(&self, context: &Js, success: bool) {
         let id = |key: &str| match context.prop(key) {
             Js::Str(id) if !id.is_empty() => Some(id),
             _ => None,
         };
-        match context.prop("source") {
-            Js::Str(source) if source == "cron" => {
-                let Some(cron) = id("cronId") else { return };
-                if let Err(error) = self.timers.turn_done(cron.clone(), success).await {
-                    eprintln!(
-                        "[coc-server] onCronTickComplete({cron}, success={success}) failed: {error}"
-                    );
-                }
-            }
-            Js::Str(source) if source == "trigger" => {
-                let Some(watch) = id("triggerId") else { return };
-                let delivery = match context.prop("deliveryId") {
-                    Js::Str(delivery) => Some(delivery),
-                    _ => None,
-                };
-                let done = self.watches.action_done(watch.clone(), success, delivery).await;
-                if let Err(error) = done {
-                    eprintln!(
-                        "[coc-server] onTriggerActionComplete({watch}, success={success}) failed: {error}"
-                    );
-                }
-            }
-            _ => {}
+        if context.prop("source") != Js::str("trigger") {
+            return;
+        }
+        let Some(watch) = id("triggerId") else { return };
+        let done = self.watches.action_done(watch.clone(), success, id("deliveryId")).await;
+        if let Err(error) = done {
+            eprintln!(
+                "[coc-server] onTriggerActionComplete({watch}, success={success}) failed: {error}"
+            );
         }
     }
 }
@@ -832,7 +815,7 @@ pub(crate) fn waiting(chat: &Js) -> Vec<Js> {
 /// `pendingMessageTask`: the task of a waiting message, without a repo, which
 /// the queue the turn ran in gives it.
 pub(crate) fn pending_message_task(chat: &Js, message: &Js) -> Js {
-    let mut task = waiting_message::task(chat, message, "", None);
+    let mut task = waiting_message::task(chat, message, "");
     task.remove("repoId");
     task
 }

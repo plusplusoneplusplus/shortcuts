@@ -1,12 +1,7 @@
-//! `rpc.call` received while `coc-server` keeps the event channel
-//! (`COC_STORE_OWNER_PEER_CHANNEL=server`): one Connect call from another CoC
-//! server, carried by the channel. The rules are coc's `peers/peer-rpc.ts`,
-//! which serves the call while Node keeps the channel: only a server that
-//! dialed this one may call it, and only the shared allowlist's methods, some
-//! only with the bodies [`body_allowed`] lets through.
-//!
-//! A method this front answers itself runs its handler here; any other goes
-//! to Node's router with the `peer-rpc` query, already checked.
+//! `rpc.call`: one Connect call from another CoC server, carried by the event
+//! channel (coc's `peers/peer-rpc.ts` makes them). Only a server that dialed
+//! this one may call it, and only the shared allowlist's methods, some only
+//! with the bodies [`body_allowed`] lets through.
 
 use std::time::Duration;
 
@@ -16,7 +11,6 @@ use coc_native_core::peer_channel::rpc as policy;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
-use crate::rpc::{self, RpcError, Upstream};
 use coc_api::v1::GetServerResponse;
 
 use crate::services::{self, Answer, Codec, Registry};
@@ -40,9 +34,6 @@ pub struct Call {
     /// The request body, base64.
     pub body: String,
 }
-
-/// The request headers carried along (the rest are the transport's own).
-const HEADERS: [&str; 3] = ["content-type", "connect-protocol-version", "connect-timeout-ms"];
 
 fn header<'a>(call: &'a Call, name: &str) -> Option<&'a str> {
     call.header.iter().find(|(key, _)| key.eq_ignore_ascii_case(name))?.1.as_str()
@@ -128,14 +119,8 @@ fn for_peer(method: &str, codec: Codec, answer: Bytes) -> Bytes {
     services::encode(codec, &response)
 }
 
-/// Runs a checked call: with this front's handler when it has one, otherwise
-/// with Node's router. Answers `PeerRpcAnswer` JSON.
-pub async fn run(
-    from: &str,
-    call: Call,
-    local: Option<&Registry>,
-    node: &Upstream,
-) -> Result<String, String> {
+/// Runs a checked call. Answers `PeerRpcAnswer` JSON.
+pub async fn run(call: Call, local: Option<&Registry>) -> Result<String, String> {
     let method = call.path.trim_start_matches('/');
     let codec = header(&call, "content-type").and_then(Codec::of);
     if let (Some(handler), Some(codec)) = (local.and_then(|local| local.handler(method)), codec) {
@@ -165,25 +150,7 @@ pub async fn run(
             Answer::Decline => {}
         }
     }
-    let mut header = Map::new();
-    for (name, value) in &call.header {
-        if HEADERS.contains(&name.to_ascii_lowercase().as_str()) {
-            header.insert(name.to_ascii_lowercase(), value.clone());
-        }
-    }
-    let body =
-        json!({ "from": from, "call": { "path": call.path, "header": header, "body": call.body } });
-    match rpc::query_within(node, "peer-rpc", &body, CALL_TIMEOUT).await {
-        Ok(answer) => serde_json::to_string(&answer).map_err(|error| error.to_string()),
-        Err(RpcError::Status(_, body)) => {
-            let body: Value = serde_json::from_str(&body).unwrap_or_default();
-            Err(body["error"]["message"]
-                .as_str()
-                .unwrap_or("the Node server failed the call")
-                .to_owned())
-        }
-        Err(error) => Err(format!("the Node server did not run {}: {error}", call.path)),
-    }
+    Err(format!("{} is not answered here", call.path))
 }
 
 #[cfg(test)]

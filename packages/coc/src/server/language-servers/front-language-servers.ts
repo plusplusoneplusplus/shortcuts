@@ -1,6 +1,5 @@
 /**
- * Language servers when `coc-server` owns them
- * (`COC_STORE_OWNER_LANGUAGE_SERVERS=server`): they run there
+ * Language servers, which `coc-server` runs
  * (`rust/server/src/language_servers.rs` in coc-native), and this is what the
  * rest of this server needs of them, over the internal channel.
  */
@@ -28,7 +27,7 @@ export function createFrontLanguageServerHost(channel: Pick<InternalChannelClien
     };
 }
 
-/** The counterpart of `createLanguageServerInfrastructure`; `coc-server` ends its own processes. */
+/** The editors' sockets, passed on to `coc-server`, which ends its own processes. */
 export function createFrontLanguageServers(channel: Pick<InternalChannelClient, 'call' | 'upgrade'> = internalChannel()) {
     const languageServerWsServer = createFrontSockets('language-server', channel);
     const unregister = setActiveLanguageServerHost(createFrontLanguageServerHost(channel));

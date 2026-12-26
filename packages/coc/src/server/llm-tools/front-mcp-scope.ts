@@ -1,7 +1,6 @@
 /**
- * A script scope's MCP connections held by `coc-server`
- * (`COC_STORE_OWNER_MCP_CLIENT=server`, `rust/server/src/mcp_client.rs` in
- * coc-native). The scope is opened with the first request and lives as long as
+ * A script scope's MCP connections, which `coc-server` holds
+ * (`rust/server/src/mcp_client.rs` in coc-native). The scope is opened with the first request and lives as long as
  * its `open` stream; ending a request's stream cancels the request.
  */
 import { randomUUID } from 'crypto';

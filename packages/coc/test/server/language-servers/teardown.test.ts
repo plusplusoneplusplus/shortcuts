@@ -17,12 +17,11 @@ import * as path from 'path';
 import * as http from 'http';
 import { AddressInfo } from 'net';
 import { WebSocket } from 'ws';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { LanguageServerWebSocketServer, HEARTBEAT_INTERVAL_MS } from '../../../src/server/language-servers/ws-bridge';
+import { LanguageServerWebSocketServer, HEARTBEAT_INTERVAL_MS } from '../../helpers/language-server-sockets';
 import { attachWebSocketUpgradeHandler, ProcessWebSocketServer } from '../../../src/server/streaming/websocket';
 import { echoDefinition as fixtureDefinition, FIXTURE_SERVER, HostHarness, waitFor, type HostClient, type Message } from './host-harness';
 import { safeRm } from '../../helpers/safe-rm';
-import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest } from '../../helpers/bare-server';
+import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest } from '../../helpers/rust-server';
 
 const cleanups: (() => Promise<void> | void)[] = [];
 const tempDirs: string[] = [];
@@ -343,8 +342,7 @@ describe('language-server teardown on a composed execution server', () => {
         const workspaceRoot = tempDir('coc-lsp-teardown-server-repo-');
         fs.writeFileSync(path.join(workspaceRoot, 'notes.txt'), 'hello\n');
 
-        const store = new SqliteProcessStore({ dbPath: ':memory:' });
-        const server = await createExecutionServer({ port: 0, host: '127.0.0.1', store, dataDir });
+        const server = await createExecutionServer({ dataDir });
         let closed = false;
         const close = async (): Promise<void> => {
             if (closed) {

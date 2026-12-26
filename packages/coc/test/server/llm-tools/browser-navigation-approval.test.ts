@@ -2,17 +2,17 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { Code, ConnectError } from '@connectrpc/connect';
 import { validateBrowserApprovalUrl } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     BrowserNavigationApprovals, addBrowserApprovedSite, browserApprovalSite,
-    readBrowserApprovedSites, writeBrowserApprovedSites,
+    readBrowserApprovedSites,
 } from '../../../src/server/llm-tools/browser-navigation-approval';
-import { SettingScopeKind, type SettingScope } from '@plusplusoneplusplus/coc-api';
-import { createSettingKeys } from '../../../src/server/rpc/setting-keys';
 
 /** Global "Always allow" list file, shared by every workspace. */
 const getBrowserApprovedSitesPath = (dataDir: string) => path.join(dataDir, 'browser-approved-sites.json');
+
+/** As coc-server saves the list of the settings. */
+const writeBrowserApprovedSites = (dataDir: string, sites: string[]) => fs.writeFileSync(getBrowserApprovedSitesPath(dataDir), JSON.stringify({ sites }));
 
 const DEFAULT_BROWSER_APPROVED_SITES = [
     'amazon.com', 'apple.com', 'atlassian.com', 'azure.com', 'bing.com', 'dropbox.com',
@@ -159,88 +159,5 @@ describe('BrowserNavigationApprovals', () => {
         expect(readBrowserApprovedSites(dataDir)).toEqual([]);
         fs.writeFileSync(getBrowserApprovedSitesPath(dataDir), JSON.stringify({ sites: ['x.com', 3, '', 'x.com'] }));
         expect(readBrowserApprovedSites(dataDir)).toEqual(['x.com']);
-    });
-});
-
-describe('SettingService browser.approvedSites', () => {
-    let dataDir: string;
-    let keys: ReturnType<typeof createSettingKeys>;
-    const server = { kind: SettingScopeKind.SERVER } as SettingScope;
-
-    beforeEach(() => {
-        dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'browser-approval-rpc-'));
-        startWithEmptyList(dataDir);
-        keys = createSettingKeys({ dataDir });
-    });
-
-    afterEach(() => {
-        fs.rmSync(dataDir, { recursive: true, force: true });
-    });
-
-    const list = async () => (await keys.read(server, ['browser.approvedSites']))[0]?.[1];
-    const write = (sites: unknown) => keys.write(server, [['browser.approvedSites', sites as never]]);
-    const codeOf = (promise: Promise<unknown>) => promise.then(() => undefined, (err: unknown) => (err instanceof ConnectError ? err.code : 'not a ConnectError'));
-
-    it('lists and replaces always-allowed sites', async () => {
-        addBrowserApprovedSite(dataDir, 'google.com');
-        addBrowserApprovedSite(dataDir, 'bbc.co.uk');
-        expect(await list()).toEqual(['bbc.co.uk', 'google.com']);
-        await write(['bbc.co.uk']);
-        expect(readBrowserApprovedSites(dataDir)).toEqual(['bbc.co.uk']);
-    });
-
-    it('stores canonical sites, persists across restart, deduplicates and preserves removal policy', async () => {
-        await write(['https://MAIL.Google.com:443/inbox', 'http://GOOGLE.com./other']);
-        expect(await list()).toEqual(['google.com']);
-        const approvals = new BrowserNavigationApprovals(dataDir);
-        expect(approvals.isAllowed('ws1', 'p1', browserApprovalSite('http://docs.google.com:8080/path')!)).toBe(true);
-        expect(approvals.isAllowed('ws2', 'p2', 'google.com')).toBe(true);
-        expect(approvals.isAllowed('ws2', 'p2', 'evilgoogle.com')).toBe(false);
-        await write([]);
-        expect(approvals.isAllowed('ws1', 'p1', 'google.com')).toBe(false);
-    });
-
-    it('restores the default list when the key is removed', async () => {
-        await keys.write(server, [['browser.approvedSites', undefined]]);
-        expect(await list()).toEqual([...DEFAULT_BROWSER_APPROVED_SITES].sort());
-    });
-
-    it.each([
-        '', 'https://', 'https:example.com', 'https:///example.com',
-        'ftp://example.com', 'file:///tmp/page', 'javascript:alert(1)',
-        'https://user:pass@example.com', 'https://user@example.com', 'https://@example.com',
-        '\nhttps://example.com', 'https://example.com/\\other',
-        'https://*.example.com', 'https://%2A.example.com', 'https://com', 'https://co.uk', 'https://github.io',
-        'https://bad_host.com', 'https://example..com', 'https://-bad.com',
-        'https://example.com/\npath', 'https://localhost', 'http://127.0.0.1',
-    ])('rejects unsafe manual URL %j without writing', async url => {
-        expect(await codeOf(write(['example.com', url]))).toBe(Code.InvalidArgument);
-        expect(fs.readdirSync(dataDir)).toEqual(['browser-approved-sites.json']);
-        expect(readBrowserApprovedSites(dataDir)).toEqual([]);
-    });
-
-    it('rejects a value that is not a list of strings', async () => {
-        expect(await codeOf(write('example.com'))).toBe(Code.InvalidArgument);
-        expect(await codeOf(write([3]))).toBe(Code.InvalidArgument);
-    });
-
-    it('fails when persistence is unavailable', async () => {
-        fs.rmSync(dataDir, { recursive: true });
-        fs.writeFileSync(dataDir, 'not a directory');
-        expect(await codeOf(write(['https://example.com']))).toBe('not a ConnectError');
-    });
-});
-
-describe('manual approval URL validation uses navigation scope', () => {
-    it.each([
-        ['https://a.b.user.github.io/project', 'user.github.io'],
-        ['https://GOOGLE.com./search', 'google.com'],
-        ['http://10.0.0.1:8080/path', '10.0.0.1'],
-        ['http://[2001:db8::1]/path', '2001:db8::1'],
-        ['http://intranet/path', 'intranet'],
-        ['https://例え.jp/path', 'xn--r8jz45g.jp'],
-    ])('previews %s as %s', (url, site) => {
-        expect(validateBrowserApprovalUrl(url)).toEqual({ site });
-        expect(browserApprovalSite(url)).toBe(site);
     });
 });

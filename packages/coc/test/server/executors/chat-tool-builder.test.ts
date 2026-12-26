@@ -8,6 +8,7 @@ import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { CONFIG_FILE_NAME } from '../../../src/config';
 import { BrowserToolStateStore } from '../../../src/server/llm-tools/browser-tools';
 import { BrowserControlRelay } from '../../../src/server/streaming/browser-control-relay';
+import { behindCocServer } from '../../helpers/coc-server-channel';
 
 const WS_ID = 'ws-tools';
 
@@ -18,6 +19,8 @@ function makeStore(searchEnabled = true) {
 }
 
 describe('buildChatToolBundle', () => {
+    behindCocServer();
+
     it('restricts the demo browser tool and keeps browser unavailable to nested scripts', async () => {
         writeRepoPreferences(tmpDir, WS_ID, { disabledLlmTools: [] });
         const relay = new BrowserControlRelay();
@@ -402,7 +405,7 @@ describe('buildChatToolBundle', () => {
             getActive: vi.fn().mockReturnValue([]),
         } as any;
 
-        const mockCronExecutor = {
+        const mockCronTimers = {
             armTimer: vi.fn(),
             disarmTimer: vi.fn(),
         } as any;
@@ -414,7 +417,7 @@ describe('buildChatToolBundle', () => {
             followUpSuggestions: { enabled: false, count: 0 },
             cronTools: {
                 store: mockCronStore,
-                executor: mockCronExecutor,
+                executor: mockCronTimers,
                 processId: 'proc-1',
             },
         });

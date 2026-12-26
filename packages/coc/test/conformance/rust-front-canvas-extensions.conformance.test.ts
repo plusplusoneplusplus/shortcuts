@@ -1,8 +1,6 @@
 /**
- * Canvas extensions run by coc-server (COC_STORE_OWNER_CANVAS_EXTENSIONS=server)
- * must do what they do when Node runs them: each test runs with either owner
- * on extensions that use the real SDK, then a whole server opens a saved
- * canvas. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * Canvas extensions in coc-server: the tools of a chat on extensions that use
+ * the real SDK, then whole servers that open a saved canvas. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';
@@ -10,16 +8,11 @@ import * as path from 'path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatService, FileService, RootKind, createCocClient, createCocTransport, recordDocumentId } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import {
-    deleteGeneratedCanvasRecords, generatedOwnerRoot, listGeneratedPackages, loadCanvasExtensionInstances, sessionWorkspacePath,
-} from '@plusplusoneplusplus/coc-native';
+import { generatedOwnerRoot, listGeneratedPackages, sessionWorkspacePath } from '@plusplusoneplusplus/coc-native';
 import { CanvasStore } from '../../src/server/canvas/canvas-store';
 import { createCanvasExtensionOps } from '../../src/server/canvas-extensions/canvas-extension-ops';
 import { FrontCanvasExtensions } from '../../src/server/canvas-extensions/front-canvas-extensions';
 import { canvasExtensionsFrontRegistration } from '../../src/server/canvas-extensions/front-registration';
-import { resolveOwnerCanvasExtensions } from '../../src/server/canvas-extensions/generated-packages';
-import { CanvasExtensionHostRegistry } from '../../src/server/canvas-extensions/host-registry';
-import { createCanvasExtensionTools } from '../../src/server/llm-tools/canvas-extension-tools';
 import { createExtensionSessionTools } from '../../src/server/llm-tools/extension-session-tools';
 import { rpcAddRepo, rustFrontUnavailable, startFrontBesideStandIn, startRustFront, type RustFront, type StandInFront } from './targets';
 
@@ -33,17 +26,17 @@ const owner = { workspaceId: ws, processId: 'chat/one' };
 const COUNTER_ID = `${ws}:counter/counter`;
 
 describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipped: ${why}]` : ''}`, () => {
-    describe.each(['node', 'server'])('run by %s', runs => {
-        let front: StandInFront | undefined;
+    describe('the tools of a chat', () => {
+        let front: StandInFront;
         let root: string, data: string, repo: string, source: string;
         let enabled: boolean;
         let store: SqliteProcessStore, canvasStore: CanvasStore;
-        let hosts: CanvasExtensionHostRegistry | FrontCanvasExtensions;
+        let hosts: FrontCanvasExtensions;
         const config = () => ({ canvasExtensions: { enabled } });
-        const updated = vi.fn(), send = vi.fn(), ephemeralQuery = vi.fn(), runScript = vi.fn();
+        const updated = vi.fn(), ephemeralQuery = vi.fn(), runScript = vi.fn();
         const runtime = () => ({ config, hosts, canvasStore, notifier: { canvasUpdated: updated } });
-        const ops = () => createCanvasExtensionOps({ dataDir: data, processStore: store, runtime: runtime() });
-        const tools = (scope = owner) => createCanvasExtensionTools({ ...scope, ...runtime(), dataDir: data, processStore: store });
+        const ops = () => createCanvasExtensionOps(runtime());
+        const tools = (scope = owner) => hosts.tools(scope);
         const call = async (name: string, args: unknown = {}, signal?: AbortSignal, scope = owner) => {
             const result = await tools(scope).find(tool => tool.name === name)!.handler(args, { signal } as never) as any;
             return result?.resultType === 'failure' ? JSON.parse(result.textResultForLlm) : result;
@@ -69,42 +62,26 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
             source = path.join(repo, 'generated.mjs');
             fs.copyFileSync(COUNTER, source);
             enabled = true;
-            for (const mock of [updated, send, ephemeralQuery, runScript]) {mock.mockReset();}
-            send.mockResolvedValue({ messageId: 'sent-1', turnIndex: 0, content: 'hi' });
+            for (const mock of [updated, ephemeralQuery, runScript]) {mock.mockReset();}
             ephemeralQuery.mockResolvedValue({ answer: 'Three' });
             runScript.mockResolvedValue({ ok: true, result: 7, logs: [] });
-            if (runs === 'server') {
-                // What an extension says goes to `send` here; `gets a turn` below has coc-server send it.
-                front = await startFrontBesideStandIn({ COC_STORE_OWNER_CANVAS_EXTENSIONS: 'server', COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_CHAT_DELIVERY: 'node' });
-                await front.channel.call('sqlite', 'open', { dataDir: data });
-            }
+            front = await startFrontBesideStandIn({ COC_STORE_OWNER_CANVAS_EXTENSIONS: 'server', COC_STORE_OWNER_SQLITE: 'server' });
+            await front.channel.call('sqlite', 'open', { dataDir: data });
             store = new SqliteProcessStore({ dbPath: path.join(data, 'processes.db') });
             await store.registerWorkspace({ id: ws, name: 'canvas', rootPath: repo });
             await addChat(owner.processId);
             await addChat('chat/two');
             canvasStore = new CanvasStore(data);
-            const deps = {
-                config, dataDir: data, store, log: vi.fn(), send, ephemeralQuery,
+            hosts = new FrontCanvasExtensions({
+                config, dataDir: data, store, canvasStore, notifier: { canvasUpdated: updated }, log: vi.fn(), ephemeralQuery,
                 getOwnerScriptRunner: () => runScript as never, listMcpServers: async () => ({ servers: [] }),
-            };
-            if (front) {
-                const served = new FrontCanvasExtensions({ ...deps, canvasStore, notifier: { canvasUpdated: updated } }, front.channel);
-                await front.serveEvents([served.registration(), canvasExtensionsFrontRegistration({ dataDir: data, store, config: config as never, canvasExtensions: { runCommand: vi.fn() } })]);
-                await served.start();
-                hosts = served;
-            } else {
-                hosts = new CanvasExtensionHostRegistry({
-                    ...deps,
-                    deleteGeneratedRecords: scope => { deleteGeneratedCanvasRecords(canvasStore, scope); },
-                    loadInstances: (scope, key) => loadCanvasExtensionInstances(canvasStore, scope, key),
-                    listExtensions: scope => resolveOwnerCanvasExtensions({ ...scope, dataDir: data, store, config: config() }),
-                });
-            }
+            }, front.channel);
+            await front.serveEvents([hosts.registration(), canvasExtensionsFrontRegistration({ dataDir: data, store, config: config as never, canvasExtensions: { runCommand: vi.fn() } })]);
+            await hosts.start();
         }, 60_000);
         afterEach(async () => {
             await hosts?.dispose();
             await front?.close();
-            front = undefined;
             store?.close();
             fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
         }, 60_000);
@@ -168,13 +145,15 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
 
         it('answers what an extension asks about its conversation', async () => {
             await open({ instanceId: 'one' });
-            expect(await act('one', 'callbacks')).toMatchObject({ success: true, result: { messageId: 'sent-1', answer: 'Three' } });
-            expect(send).toHaveBeenCalledExactlyOnceWith(owner, `${ws}:counter`, 'hi');
+            expect(await act('one', 'callbacks')).toMatchObject({ success: true, result: { messageId: expect.any(String), answer: 'Three' } });
+            const waits = async () => (await store.getProcess(owner.processId))!.pendingMessages!.map(({ content }) => content);
+            expect(await waits()).toEqual([`[Canvas extension ${ws}:counter]\n\nhi`]);
             expect(ephemeralQuery).toHaveBeenCalledExactlyOnceWith(owner, `${ws}:counter`, 'How many?');
             expect(await act('one', 'tool-script')).toMatchObject({ success: true });
             expect(runScript).toHaveBeenCalledTimes(1);
-            send.mockRejectedValueOnce(new Error('the chat is busy'));
-            expect((await act('one', 'callbacks')).error.message).toContain('the chat is busy');
+            await store.updateProcess(owner.processId, { status: 'running' });
+            await store.updateProcess(owner.processId, { status: 'cancelled' });
+            expect((await act('one', 'callbacks')).error.message).toContain('has been stopped');
             const environment = (await act('one', 'environment')).result;
             expect(environment).toMatchObject({ sessionId: owner.processId, home: path.join(data, 'canvas-ext', 'home'), cwd: repo });
         }, 60_000);
@@ -275,7 +254,7 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
         it('offers the tools and commands that extensions bring', async () => {
             fs.mkdirSync(path.join(repo, '.github', 'extensions', 'tools'));
             fs.copyFileSync(SESSION, path.join(repo, '.github', 'extensions', 'tools', 'extension.mjs'));
-            const session = await createExtensionSessionTools({ ...owner, config, hosts, dataDir: data, processStore: store }, new Set(['view']), vi.fn());
+            const session = await createExtensionSessionTools({ ...owner, config, hosts }, new Set(['view']), vi.fn());
             expect(session.map(({ name, description, parameters }) => ({ name, description, parameters }))).toEqual([
                 { name: 'echo_tool', description: 'Echo.', parameters: { type: 'object', properties: { text: { type: 'string' } } } },
                 { name: 'fail_tool', description: 'Fails.', parameters: { type: 'object', properties: {} } },
@@ -298,7 +277,7 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
             await expect(fetch(url)).rejects.toThrow();
             const refused = await kept.find(tool => tool.name === 'list_canvas_capabilities')!.handler({}, {} as never) as any;
             expect(JSON.parse(refused.textResultForLlm).error.message).toBe('Canvas extensions are disabled');
-            expect(createCanvasExtensionTools({ ...owner, ...runtime(), dataDir: data, processStore: store })).toEqual([]);
+            expect(tools()).toEqual([]);
             enabled = true;
             await hosts.syncConfig();
             expect(await act('one', 'increment')).toEqual({ success: true, result: 1 });
@@ -332,8 +311,8 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
             await expect(fetch(other.url)).rejects.toThrow();
             expect(fs.existsSync(sessionWorkspacePath(data, third))).toBe(false);
             expect((await open({}, third)).error.message).toBe('Canvas extension data is being wiped');
-            release();
-            await vi.waitFor(async () => expect(await open({}, third)).toMatchObject({ success: true }), 10_000);
+            await release();
+            expect(await open({}, third)).toMatchObject({ success: true });
 
             await store.removeProcess('chat/three');
             hosts.onProcessChange({ type: 'processes-cleared' } as never);
@@ -353,14 +332,15 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
         }, 60_000);
     });
 
-    /** Runs `use` on a whole server; `open` adds a repo with a chat, opens its saved canvas and answers its address. */
-    async function withSavedCanvas(owners: Record<string, string>, use: (front: RustFront, open: () => Promise<string>) => Promise<void>) {
+    /** Runs `use` on a whole server; `open` adds a repo with a chat, opens its saved canvas and answers its address; `reopen` opens that again. */
+    async function withSavedCanvas(owners: Record<string, string>, use: (front: RustFront, open: () => Promise<string>, reopen: () => Promise<string>) => Promise<void>) {
         const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-canvas-repo-')));
         const front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', ...owners }, false, undefined, ['canvasExtensions:', '  enabled: true']);
         try {
             const folder = path.join(root, '.github', 'extensions', 'counter');
             fs.mkdirSync(folder, { recursive: true });
             fs.copyFileSync(COUNTER, path.join(folder, 'extension.mjs'));
+            let run: () => Promise<string>;
             await use(front, async () => {
                 const { id: workspaceId } = await rpcAddRepo(front.url)(root, 'Canvas');
                 const store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
@@ -375,29 +355,47 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
                     content: JSON.stringify({ extensionKey: `${workspaceId}:counter`, canvasId: 'counter', instanceId: 'one', input: { count: 41 }, title: 'Counter' }),
                 });
                 const files = createCocClient(FileService, createCocTransport({ baseUrl: front.url }));
-                const opened = await files.runCanvas({
-                    root: { kind: RootKind.ARTIFACTS }, path: recordDocumentId(workspaceId, saved.id), op: { case: 'openExtension', value: {} },
-                });
-                expect(opened).toMatchObject({ instanceId: 'one', extensionKey: `${workspaceId}:counter` });
-                expect(await (await fetch(opened.url!)).json()).toEqual({ count: 41 });
-                return opened.url!;
-            });
+                run = async () => {
+                    const opened = await files.runCanvas({
+                        root: { kind: RootKind.ARTIFACTS }, path: recordDocumentId(workspaceId, saved.id), op: { case: 'openExtension', value: {} },
+                    });
+                    expect(opened).toMatchObject({ instanceId: 'one', extensionKey: `${workspaceId}:counter` });
+                    expect(await (await fetch(opened.url!)).json()).toEqual({ count: 41 });
+                    return opened.url!;
+                };
+                return run();
+            }, () => run());
         } finally {
             await front.close();
             fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
         }
     }
 
-    it.each(['node', 'server'])('a whole server opens a saved canvas and ends it when it stops (%s runs it)', async runs => {
-        await withSavedCanvas({ COC_STORE_OWNER_CANVAS_EXTENSIONS: runs }, async (front, open) => {
+    it('a saved canvas ends when its chat is archived or deleted', async () => {
+        await withSavedCanvas({ COC_STORE_OWNER_CANVAS_EXTENSIONS: 'server' }, async (front, open, saved) => {
+            const chats = createCocClient(ChatService, createCocTransport({ baseUrl: front.url }));
+            const ended = (url: string) => vi.waitFor(() => expect(fetch(url)).rejects.toThrow(), { timeout: 20_000, interval: 100 });
+            const url = await open();
+            const { chat } = await chats.updateChat({ chat: { id: 'canvas-chat', archived: true }, updateMask: { paths: ['archived'] } });
+            expect(chat!.archived).toBe(true);
+            await ended(url);
+            await chats.updateChat({ chat: { id: 'canvas-chat', archived: false }, updateMask: { paths: ['archived'] } });
+            const again = await saved();
+            await chats.deleteChat({ id: 'canvas-chat' });
+            await ended(again);
+        });
+    }, 90_000);
+
+    it('a whole server opens a saved canvas and ends it when it stops', async () => {
+        await withSavedCanvas({ COC_STORE_OWNER_CANVAS_EXTENSIONS: 'server' }, async (front, open) => {
             const url = await open();
             await front.close();
             await expect(fetch(url)).rejects.toThrow();
         });
     }, 90_000);
 
-    it.each(['node', 'server'])('a saved canvas ends when the server is killed (%s runs it)', async runs => {
-        await withSavedCanvas({ COC_STORE_OWNER_CANVAS_EXTENSIONS: runs }, async (front, open) => {
+    it('a saved canvas ends when the server is killed', async () => {
+        await withSavedCanvas({ COC_STORE_OWNER_CANVAS_EXTENSIONS: 'server' }, async (front, open) => {
             const url = await open();
             await front.kill();
             await vi.waitFor(() => expect(fetch(url)).rejects.toThrow(), { timeout: 20_000, interval: 100 });
@@ -405,9 +403,9 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
     }, 90_000);
 
     // A call with `?node` reaches coc-server through Node.
-    it.each([['node', ''], ['server', ''], ['server', '?node']])('a wipe closes the canvases and lets new ones open (%s runs them, WipeData%s)', async (runs, query) => {
+    it.each(['', '?node'])('a wipe closes the canvases and lets new ones open (WipeData%s)', async query => {
         const owned = ['SERVICE_OWNER_SERVER_SERVICE', 'STORE_OWNER_SETTINGS', 'STORE_OWNER_SCHEDULES'];
-        const owners = { ...Object.fromEntries(owned.map(name => [`COC_${name}`, 'server'])), COC_STORE_OWNER_CANVAS_EXTENSIONS: runs };
+        const owners = { ...Object.fromEntries(owned.map(name => [`COC_${name}`, 'server'])), COC_STORE_OWNER_CANVAS_EXTENSIONS: 'server' };
         await withSavedCanvas(owners, async (front, open) => {
             const url = await open();
             const wiped = await fetch(`${front.url}/rpc/coc.v1.ServerService/WipeData${query}`, {
@@ -421,15 +419,13 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
     }, 90_000);
 
     describe('what an extension says to its chat', () => {
-        const NODE = { COC_STORE_OWNER_CANVAS_EXTENSIONS: 'server', COC_STORE_OWNER_SQLITE: 'server' };
-        const SERVER = { ...NODE, COC_STORE_OWNER_QUEUE: 'server', COC_STORE_OWNER_CHAT_DELIVERY: 'server' };
         const cleanups: (() => Promise<void> | void)[] = [];
         afterEach(async () => {
             for (const cleanup of cleanups.splice(0).reverse()) {await cleanup();}
         }, 60_000);
 
         /** A server with a finished chat, whose repo has an extension with `/say` and `/ask`. */
-        async function setUp(owners: Record<string, string>) {
+        async function setUp() {
             const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-canvas-says-')));
             cleanups.push(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
             const folder = path.join(root, '.github', 'extensions', 'says');
@@ -440,7 +436,7 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
                     { name: 'say', description: 'Says it.', handler: async ({ args }) => { await session.send({ prompt: args }); } },
                     { name: 'ask', description: 'Says it and waits.', handler: async ({ args }) => { await session.sendAndWait({ prompt: args }); } },
                 ] });`);
-            const serve = (dataDir?: string) => startRustFront('127.0.0.1', owners, false, dataDir, ['canvasExtensions:', '  enabled: true']);
+            const serve = (dataDir?: string) => startRustFront('127.0.0.1', {}, false, dataDir, ['canvasExtensions:', '  enabled: true']);
             let front = await serve();
             cleanups.push(() => front.close());
             const { id: workspaceId } = await rpcAddRepo(front.url)(root, 'Canvas');
@@ -473,31 +469,24 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
         }
         const message = (text: string) => `[Canvas extension WS:says]\n\n${text}`;
 
-        it('gets a turn, or the extension hears why not, whoever delivers it', async () => {
-            const run = async (owners: Record<string, string>) => {
-                const host = await setUp(owners);
-                const first = await host.run('say', 'look');
-                await host.said(1);
-                // No agent is signed in here: the failed turn is an end too.
-                const waited = await host.run('ask', 'look');
-                const said = await host.said(2);
-                const empty = await host.run('say', ' ');
-                await host.store.updateProcess('chat', { status: 'cancelled' });
-                const stopped = await host.run('say', 'still there?');
-                return { first, waited, said, empty, stopped, after: await host.said(2) };
-            };
-            const [node, server] = await Promise.all([NODE, SERVER].map(run));
-            expect(server).toEqual(node);
-            expect(server).toMatchObject({ first: undefined, waited: undefined, said: [message('look'), message('look')], after: [message('look'), message('look')] });
-            expect(server.empty).toContain('non-empty prompt');
-            expect(server.stopped).toContain('has been stopped');
+        it('gets a turn, or the extension hears why not', async () => {
+            const host = await setUp();
+            expect(await host.run('say', 'look')).toBeUndefined();
+            expect(await host.said(1)).toEqual([message('look')]);
+            // No agent is signed in here: the failed turn is an end too.
+            expect(await host.run('ask', 'look')).toBeUndefined();
+            expect(await host.said(2)).toEqual([message('look'), message('look')]);
+            expect(await host.run('say', ' ')).toContain('non-empty prompt');
+            await host.store.updateProcess('chat', { status: 'cancelled' });
+            expect(await host.run('say', 'still there?')).toContain('has been stopped');
+            expect(await host.said(2)).toEqual([message('look'), message('look')]);
         }, 120_000);
 
         it.each([
             { cutOff: 'once it waits', kill: "SELECT 1 FROM documents WHERE collection = 'chat-message-receipts'" },
             { cutOff: 'once it has its task', kill: "SELECT 1 FROM queue_tasks WHERE id LIKE 'pending-chat-%'" },
         ])('arrives once when the servers are killed $cutOff', async ({ kill }) => {
-            const host = await setUp(SERVER);
+            const host = await setUp();
             const asked = host.run('say', 'look');
             await vi.waitFor(() => expect(host.row(kill)).toBeDefined(), { timeout: 60_000, interval: 1 });
             await host.restart();

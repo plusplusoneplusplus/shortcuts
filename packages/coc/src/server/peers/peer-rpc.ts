@@ -8,58 +8,24 @@
  * Addressing by identity also means the call can't land on another server
  * that took over the same URL.
  *
- * The receiving server runs the call in process against its own router.
- * It serves only the calls in {@link PEER_RPC_METHODS}, and only from a
- * server that dialed it (`dialedIn`): those can already reach its HTTP API.
- * A server this one dials could send a request back up the connection, and
- * that never reaches its API.
+ * The receiving server's `coc-server` checks the call
+ * and answers it (`rust/server/src/peer_rpc.rs`). It serves only the calls in
+ * `rust/core/src/peer_channel/rpc-methods.json`, and only from a server that
+ * dialed it: those can already reach its HTTP API. A server this one dials
+ * could send a request back up the connection, and that never reaches its API.
  */
 
-import { Code, ConnectError, type ConnectRouter, type Transport } from '@connectrpc/connect';
-import { createUniversalHandlerClient } from '@connectrpc/connect/protocol';
+import { Code, ConnectError, type Transport } from '@connectrpc/connect';
 import { createTransport } from '@connectrpc/connect/protocol-connect';
-import { PEER_RPC_METHODS } from '@plusplusoneplusplus/coc-native';
 import type { PeerChannel } from './peer-channel';
 
-export { PEER_RPC_METHODS };
 export const PEER_RPC = 'rpc.call';
 
-/** How a server refuses a call that is not in its {@link PEER_RPC_METHODS}. */
+/** How a server refuses a call that it does not serve. */
 const REFUSED = 'cannot be called from another server';
 
 /** Longest a call may take when the client sets no deadline. */
 export const PEER_RPC_TIMEOUT_MS = 30_000;
-
-/** Whether a FileService call reads the artifacts root only (a chat's artifact and canvas records). */
-const artifactsOnly = (body: Record<string, unknown>) =>
-    (body.root as { kind?: unknown } | undefined)?.kind === 'ROOT_KIND_ARTIFACTS';
-
-/**
- * Calls allowed only with some bodies: another server may launch Ralph
- * (`ralph`) through CreateAutomation, but not add schedules or other
- * automations, may read a chat's artifacts through FileService, but no
- * other files, and may put a sandbox away, but not change it otherwise. The
- * body must be JSON so it can be checked.
- */
-const BODY_RULES: ReadonlyMap<string, (body: Record<string, unknown>) => boolean> = new Map([
-    ['/coc.v1.AutomationService/CreateAutomation', body => Object.keys(body).length === 1 && typeof body.ralph === 'object' && body.ralph !== null],
-    ['/coc.v1.FileService/GetFile', artifactsOnly],
-    ['/coc.v1.FileService/ListFiles', artifactsOnly],
-    ['/coc.v1.SandboxService/UpdateSandbox', body => body.updateMask === 'state'
-        && (body.sandbox as { state?: unknown } | undefined)?.state === 'SANDBOX_STATE_PARKED'],
-]);
-
-function bodyAllowed(call: PeerRpcCall): boolean {
-    const rule = BODY_RULES.get(call.path);
-    if (!rule) {return true;}
-    if (!/json/.test(call.header?.['content-type'] ?? '')) {return false;}
-    try {
-        const body: unknown = JSON.parse(Buffer.from(call.body, 'base64').toString('utf8'));
-        return typeof body === 'object' && body !== null && !Array.isArray(body) && rule(body as Record<string, unknown>);
-    } catch {
-        return false;
-    }
-}
 
 /** Request headers carried along (the rest are the transport's own). */
 const HEADERS = ['content-type', 'connect-protocol-version', 'connect-timeout-ms'];
@@ -152,59 +118,6 @@ function connectTransport(channel: Pick<PeerChannel, 'request'>, peer: string, t
                 body: once(Buffer.from(answer.body, 'base64')),
             };
         },
-    });
-}
-
-/** Runs one checked call against this server's own API. */
-export type PeerRpcRunner = (from: string, call: PeerRpcCall) => Promise<PeerRpcAnswer>;
-
-/** A {@link PeerRpcRunner} on `router`, once the server has one. */
-export function peerRpcRunner(router: () => ConnectRouter | undefined): PeerRpcRunner {
-    let client: ReturnType<typeof createUniversalHandlerClient> | undefined;
-    return async (from, call) => {
-        if (!client) {
-            const routes = router();
-            if (!routes) {throw new Error('this server is still starting');}
-            client = createUniversalHandlerClient(routes.handlers);
-        }
-        const header = new Headers(Object.entries(call.header ?? {}).filter(([key]) => HEADERS.includes(key.toLowerCase())));
-        header.set('x-coc-peer', from);
-        const response = await client({
-            url: `https://peer${call.path}`,
-            method: 'POST',
-            header,
-            body: once(Buffer.from(call.body, 'base64')),
-            signal: AbortSignal.timeout(PEER_RPC_TIMEOUT_MS * 4),
-        });
-        const body = await collect(response.body);
-        return {
-            status: response.status,
-            header: headerObject(response.header),
-            trailer: headerObject(response.trailer),
-            body: body.toString('base64'),
-        } satisfies PeerRpcAnswer;
-    };
-}
-
-/**
- * Serve `rpc.call` from this server's own router while Node keeps the
- * channel. With `COC_STORE_OWNER_PEER_CHANNEL=server`, `coc-server` checks
- * each call by the same shared method list and body rules
- * (`rust/server/src/peer_rpc.rs`: change both body checks)
- * and runs it with its own handler or, through `peer-rpc`, a {@link PeerRpcRunner}.
- */
-export function registerPeerRpc(channel: Pick<PeerChannel, 'on'>, router: () => ConnectRouter | undefined): void {
-    const run = peerRpcRunner(router);
-    channel.on<PeerRpcCall>(PEER_RPC, async event => {
-        const call = event.payload;
-        if (!call || typeof call.path !== 'string' || typeof call.body !== 'string') {throw new Error('malformed rpc call');}
-        if (!event.dialedIn) {
-            throw new Error(`server ${event.from} is connected to by this server and may not call it back`);
-        }
-        if (!PEER_RPC_METHODS.has(call.path) || !bodyAllowed(call)) {
-            throw new Error(`${call.path} ${REFUSED}`);
-        }
-        return run(event.from, call);
     });
 }
 

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { once } from 'node:events';
 import { connect } from 'node:net';
-import { CanvasExtensionHost } from '../../src/server/canvas-extensions/extension-host';
+import { CanvasExtensionHost } from '../helpers/canvas-extension-host';
 import { startServer, stopServer } from '../fixtures/canvas-extensions/built-app/src/server';
 
 // The npm-built sample in a real browser: a localhost canvas URL, a code-split chunk loaded with
@@ -38,7 +38,6 @@ for (const format of formats) {
         };
         const extensionPath = await buildExtension(folder, format);
         const host = await CanvasExtensionHost.start({
-            config: { canvasExtensions: { enabled: true } },
             extension: {
                 extensionKey: 'ws:built-app', name: 'built-app', ownerWorkspaceId: 'ws',
                 extensionPath, cwd: path.join(root, 'repo'), contentHash: 'e2e',

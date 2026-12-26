@@ -2,10 +2,7 @@ import fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createProcessEventBus } from '@plusplusoneplusplus/forge';
-import { discoverCanvasExtensions } from '../../../src/server/canvas-extensions/discovery';
-import type { DiscoveredCanvasExtension } from '@plusplusoneplusplus/coc-native';
-import { CanvasExtensionHostRegistry } from '../../../src/server/canvas-extensions/host-registry';
+import { startCanvasExtensions, type RunningCanvasExtensions } from '../../helpers/canvas-extensions';
 import { createExtensionSessionTools } from '../../../src/server/llm-tools/extension-session-tools';
 
 // joinSession tools and commands, with the failure paths the conformance probe does not cover.
@@ -30,8 +27,8 @@ await joinSession({
 
 describe('Copilot extension joinSession tools and commands in CoC', () => {
     let root: string;
-    let extension: DiscoveredCanvasExtension;
-    let registry: CanvasExtensionHostRegistry;
+    let running: RunningCanvasExtensions;
+    const extension = { extensionKey: 'ws:tools' };
     const owner = { workspaceId: 'ws', processId: 'conversation' };
     const logs: string[] = [];
 
@@ -40,33 +37,17 @@ describe('Copilot extension joinSession tools and commands in CoC', () => {
         const repo = path.join(root, 'repo');
         fs.mkdirSync(path.join(repo, '.github', 'extensions', 'tools'), { recursive: true });
         fs.writeFileSync(path.join(repo, '.github', 'extensions', 'tools', 'extension.mjs'), source);
-        const store = {
-            getProcess: async () => ({ id: 'conversation', status: 'completed', metadata: { workspaceId: 'ws' }, conversationTurns: [] }),
-            getWorkspaces: async () => [{ id: 'ws', name: 'repo', rootPath: repo }],
-            onProcessOutput: createProcessEventBus().onProcessOutput,
-        };
-        [extension] = await discoverCanvasExtensions({
-            config: { canvasExtensions: { enabled: true } }, dataDir: path.join(root, 'data'), workspaceId: 'ws', store: store as never,
-        });
-        registry = new CanvasExtensionHostRegistry({
-            config: () => ({ canvasExtensions: { enabled: true } }), dataDir: path.join(root, 'data'),
-            log: message => logs.push(message), store: store as never,
-        });
+        running = await startCanvasExtensions({ dataDir: path.join(root, 'data'), workspaces: [{ id: 'ws', rootPath: repo }] });
+        await running.addChat(owner.processId, owner.workspaceId);
     }, 30_000);
 
     afterAll(async () => {
-        await registry?.dispose();
-        fs.rmSync(root, { recursive: true, force: true });
+        await running?.close();
+        fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     });
 
     it('offers extension tools to a turn, skipping names CoC already uses', async () => {
-        const tools = await createExtensionSessionTools({
-            config: () => ({ canvasExtensions: { enabled: true } }), hosts: registry, dataDir: path.join(root, 'data'),
-            processStore: {
-                getProcess: async () => ({ id: 'conversation', metadata: { workspaceId: 'ws' } }),
-                getWorkspaces: async () => [{ id: 'ws', name: 'repo', rootPath: path.join(root, 'repo') }],
-            } as never, ...owner,
-        }, new Set(['view']), message => logs.push(message));
+        const tools = await createExtensionSessionTools({ ...running.runtime, hosts: running.hosts, ...owner }, new Set(['view']), message => logs.push(message));
         expect(tools.map(tool => tool.name)).toEqual(['echo_tool', 'fail_tool', 'wait_tool']);
         expect(logs.some(line => line.includes('tool view conflicts'))).toBe(true);
         const invocation = { sessionId: 's', toolCallId: 'c1', toolName: 'echo_tool', arguments: {} };
@@ -76,18 +57,19 @@ describe('Copilot extension joinSession tools and commands in CoC', () => {
 
     it('cancels a running extension tool when the turn cancels it', async () => {
         const controller = new AbortController();
-        const call = registry.callTool(owner, extension, { name: 'wait_tool', arguments: {}, toolCallId: 'c2' }, controller.signal);
+        const call = running.hosts.callTool(owner, extension, { name: 'wait_tool', arguments: {} }, controller.signal);
         setTimeout(() => controller.abort(new Error('turn cancelled')), 50);
-        await expect(call).rejects.toThrow('turn cancelled');
+        await expect(call).rejects.toThrow('cancelled');
     });
 
     it('rejects tools and commands the extension did not register', async () => {
-        await expect(registry.callTool(owner, extension, { name: 'nope', arguments: {}, toolCallId: 'c3' })).rejects.toThrow('Unknown extension tool');
-        await expect(registry.runCommand(owner, extension, 'nope', '')).rejects.toThrow('Unknown extension command');
+        await expect(running.hosts.callTool(owner, extension, { name: 'nope', arguments: {} }))
+            .resolves.toMatchObject({ resultType: 'failure', textResultForLlm: expect.stringContaining('Unknown extension tool') });
+        await expect(running.hosts.runNamedCommand(owner, 'nope', '')).resolves.toBe(false);
     });
 
     it('runs commands and reports a failing handler', async () => {
-        await expect(registry.runCommand(owner, extension, 'ok', 'a b')).resolves.toBeUndefined();
-        await expect(registry.runCommand(owner, extension, 'boom', '')).rejects.toThrow('command broke');
+        await expect(running.hosts.runNamedCommand(owner, 'ok', 'a b')).resolves.toBe(true);
+        await expect(running.hosts.runNamedCommand(owner, 'boom', '')).rejects.toThrow('command broke');
     });
 });

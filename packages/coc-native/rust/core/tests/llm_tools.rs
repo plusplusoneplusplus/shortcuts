@@ -601,3 +601,30 @@ fn every_defined_tool_runs() {
         }
     }
 }
+
+#[test]
+fn a_conversation_that_is_not_here_is_said_so() {
+    let get = |args: &str, answers: &str| {
+        let answers = Js::parse(answers).unwrap();
+        let host = GoldenHost { answers: &answers, reads: &[], calls: Mutex::default() };
+        let ctx = Js::parse(r#"{"can":{"process":true,"turns":true}}"#).unwrap();
+        let args = Js::parse(args).unwrap();
+        run_ready("get_conversation", &args, &ctx, &host).unwrap().unwrap()
+    };
+    let note = |result: &Js| result.prop("note").js_string();
+
+    let missing = get(r#"{"processId":"nope"}"#, r#"{"chats.turns":[]}"#);
+    assert!(note(&missing).starts_with("No conversation with this id on this server."));
+    assert_eq!(missing.prop("totalTurns"), Js::Num(0.0));
+
+    let empty = get(r#"{"processId":"c1"}"#, r#"{"chats.process":{"title":"T"},"chats.turns":[]}"#);
+    assert_eq!(empty.prop("note"), Js::Undef);
+    assert_eq!(empty.prop("title"), Js::str("T"));
+
+    let plain = get(r#"{"processId":"nope","workspaceId":"sandbox-1"}"#, r#"{"chats.turns":[]}"#);
+    assert!(note(&plain).contains("workspaceId is not a remote key"));
+
+    let unnamed = get(r#"{}"#, r#"{"chats.turns":[]}"#);
+    assert_eq!(unnamed.prop("note"), Js::Undef);
+    assert_eq!(unnamed.prop("totalTurns"), Js::Num(0.0));
+}

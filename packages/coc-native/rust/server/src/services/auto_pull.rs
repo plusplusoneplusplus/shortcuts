@@ -126,7 +126,7 @@ impl AutoPull {
 
     /// Go by a repo's preference as it is now. An unchanged interval keeps the
     /// timer, so saving it again doesn't put the next pull off.
-    async fn changed(&self, repo_id: &str) -> Result<(), ChannelError> {
+    pub async fn changed(&self, repo_id: &str) -> Result<(), ChannelError> {
         // `start` reads every preference.
         let Some(node) = self.0.node.get() else { return Ok(()) };
         let Repos { data_dir, repos } = repos(node).await.map_err(|error| {
@@ -140,7 +140,7 @@ impl AutoPull {
         Ok(())
     }
 
-    /// The schedule and the last run, as coc's `auto-pull-service.ts` tells them.
+    /// The schedule and the last run, as pages show them.
     pub(super) fn status(&self, data_dir: &str, repo_id: &str) -> AutoPullStatus {
         let state = read_auto_pull_state(&state_file(data_dir, repo_id));
         let state = state.and_then(|state| Js::parse(&state.stringify()));

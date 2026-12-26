@@ -1,24 +1,24 @@
 /**
- * Tests for GET /api/workspaces/:id/git/auto-pull (AC-05 read API).
- *
- * The route is a thin reader over `AutoPullManager.getStatus`, so these run a
- * real manager over a real temp data dir and a real HTTP server — what they
- * pin down is that the client can see the schedule (`nextRunAt`), the
- * preference (`enabled` / `intervalMinutes`), and the persisted outcome of the
- * last run without owning a timer of its own.
+ * GET /api/workspaces/:id/git/auto-pull (GitService.GetStatus `auto_pull`): the
+ * client sees the schedule, the preference and the persisted outcome of the
+ * last run without owning a timer of its own, and a changed setting counts at once.
  */
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { fromJson } from '@bufbuild/protobuf';
+import { ValueSchema } from '@bufbuild/protobuf/wkt';
+import { createCocClient, createCocTransport, SettingScopeKind, SettingService } from '@plusplusoneplusplus/coc-api';
+import { writeAutoPullState } from '@plusplusoneplusplus/coc-native';
 import { createRouter } from '../../src/server/shared/router';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
-import { AutoPullManager, type AutoPullPreference, type AutoPullWorkspace } from '../../src/server/git/auto-pull-manager';
-import { writeAutoPullState } from '@plusplusoneplusplus/coc-native';
+import { closeGitServers, gitServer } from './helpers/git-server';
 import type { Route } from '../../src/server/types';
-import { createMockProcessStore } from '../helpers/mock-process-store';
+import { createMockProcessStore } from './helpers/mock-process-store';
+import { safeRm } from '../helpers/safe-rm';
 
 function get(url: string): Promise<{ status: number; json: () => any }> {
     return new Promise((resolve, reject) => {
@@ -42,83 +42,58 @@ function get(url: string): Promise<{ status: number; json: () => any }> {
 describe('GET /api/workspaces/:id/git/auto-pull', () => {
     let server: http.Server;
     let port: number;
-    let tmpDir: string;
-    let manager: AutoPullManager;
-    const workspaces: AutoPullWorkspace[] = [{ id: 'ws-1', rootPath: '/repo/one' }];
-    let preference: AutoPullPreference | undefined;
+    let dataDir: string;
+    let rpcUrl: string;
 
     beforeAll(async () => {
+        dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'auto-pull-route-'));
+        const store = createMockProcessStore({ initialWorkspaces: ['ws-1', 'ws-2', 'ws-3'].map(id => ({ id, name: id, rootPath: path.join(dataDir, id) })) });
         const routes: Route[] = [];
-        const store = createMockProcessStore();
-        (store.getWorkspaces as any).mockImplementation(async () => workspaces);
-        registerGitRestRoutes(routes, {
-            store,
-            autoPullManager: { getStatus: (id: string) => manager.getStatus(id) },
-        });
-        const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
-        server = http.createServer(handleRequest);
+        registerGitRestRoutes(routes, { store, dataDir });
+        rpcUrl = (await gitServer({ store, dataDir })).url;
+        server = http.createServer(createRouter({ routes, spaHtml: '<html></html>' }));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         port = (server.address() as any).port;
     });
 
     afterAll(async () => {
         await new Promise<void>(resolve => server.close(() => resolve()));
+        await closeGitServers();
+        await safeRm(dataDir);
     });
 
-    beforeEach(() => {
-        tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'auto-pull-route-'));
-        preference = undefined;
-        manager = new AutoPullManager({
-            dataDir: tmpDir,
-            listWorkspaces: async () => workspaces,
-            readAutoPullPreference: () => preference,
-            runTick: async () => {},
-            timerApi: { setTimeout: () => ({}), clearTimeout: () => {} },
+    const status = (repo: string) => get(`http://127.0.0.1:${port}/api/workspaces/${repo}/git/auto-pull`);
+    const set = (id: string, autoPull: { enabled: boolean; intervalMinutes: number }) =>
+        createCocClient(SettingService, createCocTransport({ baseUrl: rpcUrl })).updateSettings({
+            scope: { kind: SettingScopeKind.WORKSPACE, id },
+            values: { autoPull: fromJson(ValueSchema, autoPull) },
         });
-    });
-
-    afterEach(() => {
-        manager.dispose();
-        fs.rmSync(tmpDir, { recursive: true, force: true });
-    });
-
-    const base = () => `http://127.0.0.1:${port}`;
 
     it('reports auto-pull as disabled when the repo has no preference', async () => {
-        const res = await get(`${base()}/api/workspaces/ws-1/git/auto-pull`);
+        const res = await status('ws-1');
         expect(res.status).toBe(200);
         expect(res.json()).toEqual({ enabled: false });
     });
 
-    it('reports the interval and the next scheduled run once a timer is armed', async () => {
-        preference = { enabled: true, intervalMinutes: 30 };
-        await manager.startAll();
+    it('reports the interval and the next scheduled run once the setting is on, and neither once it is off', async () => {
+        await set('ws-2', { enabled: true, intervalMinutes: 30 });
+        await expect.poll(async () => (await status('ws-2')).json().nextRunAt).toBeDefined();
+        const body = (await status('ws-2')).json();
+        expect(body).toMatchObject({ enabled: true, intervalMinutes: 30 });
+        expect(Date.parse(body.nextRunAt)).toBeGreaterThan(Date.now());
 
-        const body = (await get(`${base()}/api/workspaces/ws-1/git/auto-pull`)).json();
-        expect(body.enabled).toBe(true);
-        expect(body.intervalMinutes).toBe(30);
-        const nextRunMs = Date.parse(body.nextRunAt);
-        expect(Number.isNaN(nextRunMs)).toBe(false);
-        expect(nextRunMs).toBeGreaterThan(Date.now());
+        await set('ws-2', { enabled: false, intervalMinutes: 30 });
+        await expect.poll(async () => (await status('ws-2')).json().nextRunAt).toBeUndefined();
+        expect((await status('ws-2')).json().enabled).toBe(false);
     });
 
     it('surfaces the last run outcome and message from persisted state', async () => {
-        preference = { enabled: true, intervalMinutes: 15 };
         const lastRunAt = new Date(Date.now() - 60_000).toISOString();
-        writeAutoPullState(tmpDir, 'ws-1', {
-            lastRunAt,
-            outcome: 'skipped-dirty',
-            message: 'Skipped — uncommitted changes',
-        });
-
-        const body = (await get(`${base()}/api/workspaces/ws-1/git/auto-pull`)).json();
-        expect(body.lastRunAt).toBe(lastRunAt);
-        expect(body.outcome).toBe('skipped-dirty');
-        expect(body.message).toBe('Skipped — uncommitted changes');
+        writeAutoPullState(dataDir, 'ws-3', { lastRunAt, outcome: 'skipped-dirty', message: 'Skipped — uncommitted changes' });
+        expect((await status('ws-3')).json()).toMatchObject({ lastRunAt, outcome: 'skipped-dirty', message: 'Skipped — uncommitted changes' });
     });
 
     it('404s for an unknown workspace', async () => {
-        const res = await get(`${base()}/api/workspaces/nope/git/auto-pull`);
-        expect(res.status).toBe(404);
+        expect((await status('nope')).status).toBe(404);
     });
 });

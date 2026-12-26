@@ -53,7 +53,7 @@ async fn start() -> Option<Server> {
             ))
             .unwrap();
     }
-    let extensions = CanvasExtensions::new(chats.clone(), None);
+    let extensions = CanvasExtensions::new(chats.clone(), common::delivery(&chats));
     let stores = Stores {
         chats: Some(chats),
         canvas_extensions: Some(extensions.clone()),
@@ -138,4 +138,29 @@ async fn stopping_ends_every_extension_and_starts_none() {
     server.session("one").await;
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(!beat.exists(), "an extension ran after the stop");
+}
+
+/// Windows ends a process without telling it.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_reopened_while_its_extension_ends_gets_a_new_one() {
+    let Some(server) = start().await else { return };
+    let (beat, ending) = (server.beat(), server.data.path().join("repo/ending"));
+    let slow = format!(
+        "{BEATS}\nprocess.on('SIGTERM', () => {{\n  writeFileSync('ending', '');\n  setTimeout(() => process.exit(), 300);\n}});"
+    );
+    std::fs::write(server.data.path().join("repo/extensions/beats/extension.mjs"), slow).unwrap();
+    server.session("one").await;
+    beats(&beat).await;
+    let stop = json!({ "workspaceId": "ws", "processId": "one", "deleted": false });
+    let reopen = async {
+        while !ending.exists() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        server.session("one").await
+    };
+    let (stopped, _) = tokio::join!(server.call("stop-chat", stop), reopen);
+    assert_eq!(stopped, json!({ "result": null }));
+    std::fs::remove_file(&beat).unwrap();
+    beats(&beat).await;
 }

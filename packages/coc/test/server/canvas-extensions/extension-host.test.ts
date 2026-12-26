@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { promises as fs } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { CanvasExtensionHost, type CanvasExtensionHostOptions } from '../../../src/server/canvas-extensions/extension-host';
+import { CanvasExtensionHost, type CanvasExtensionHostOptions } from '../../helpers/canvas-extension-host';
 
 describe('CanvasExtensionHost with the installed SDK', () => {
     let root: string;
@@ -27,7 +27,6 @@ describe('CanvasExtensionHost with the installed SDK', () => {
         }));
         await fs.writeFile(path.join(shadow, 'bad.mjs'), "throw new Error('Wrong SDK loaded');");
         options = {
-            config: { canvasExtensions: { enabled: true } },
             extension: { extensionKey: 'member:counter', name: 'counter', ownerWorkspaceId: 'member',
                 extensionPath, cwd, contentHash: 'fixture' },
             workspaceId: 'member', processId: 'conversation-1', dataDir: path.join(root, 'data'), log: vi.fn(),
@@ -192,12 +191,6 @@ await joinSession({ canvases: [createCanvas({
         const host = await start();
         expect(await host.invoke({ ...instance, actionName: 'wrong-session' })).toBe(-32602);
         expect(options.send).not.toHaveBeenCalled();
-    });
-
-    it('refuses to execute an extension while disabled', async () => {
-        await fs.writeFile(options.extension.extensionPath, "throw new Error('Must not execute');");
-        await expect(start({ config: { canvasExtensions: { enabled: false } } })).rejects.toThrow('disabled');
-        expect(options.log).not.toHaveBeenCalled();
     });
 
     it('reports early exit and spawn errors without waiting for the startup deadline', async () => {

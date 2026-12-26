@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import { tmpdir } from 'node:os';
-import { RepoQueueRegistry, SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { RepoQueueRegistry, type SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue-router';
-import { CanvasExtensionHostRegistry } from '../../../src/server/canvas-extensions/host-registry';
+import { canvasAgent, installExtension, startCanvasExtensions, type RunningCanvasExtensions } from '../../helpers/canvas-extensions';
+import { behindCocServer } from '../../helpers/coc-server-channel';
 import { listCanvasMcpServers } from '../../../src/server/canvas-extensions/mcp-server-list';
-import type { DiscoveredCanvasExtension } from '@plusplusoneplusplus/coc-native';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { buildSearchConversationsAddon } from '../../../src/server/executors/prompt-builder';
 
@@ -23,14 +23,16 @@ import type { Tool } from '../../../src/agents';
 import { createRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
 
 describe('unmodified standard SDK extensions use owner tools transparently', () => {
+    behindCocServer();
+
     let root: string;
     let store: SqliteProcessStore;
     let router: MultiRepoQueueRouter;
-    let hosts: CanvasExtensionHostRegistry;
+    let running: RunningCanvasExtensions;
+    let agent: ReturnType<typeof canvasAgent>;
     const sdk = createMockSDKService();
     const owner = { workspaceId: 'workspace-a', processId: 'chat-a' };
     const instance = { canvasId: 'native-tools', instanceId: 'native-instance' };
-    let extension: DiscoveredCanvasExtension;
 
     beforeEach(async () => {
         root = await fs.mkdtemp(path.join(tmpdir(), 'native-canvas-'));
@@ -39,7 +41,13 @@ describe('unmodified standard SDK extensions use owner tools transparently', () 
         await fs.writeFile(path.join(repo, '.vscode', 'mcp.json'), JSON.stringify({ servers: {
             alpha: { command: process.execPath, args: [path.resolve('test/server/llm-tools/fixtures/fake-mcp-server.cjs')] },
         } }));
-        store = new SqliteProcessStore({ dbPath: ':memory:' });
+        installExtension(repo, 'native-tools', path.resolve('test/fixtures/canvas-extensions/native-tools/extension.mjs'));
+        running = await startCanvasExtensions({
+            dataDir: root, getOwnerScriptRunner: () => router.runOwnerScript,
+            listMcpServers: owner => listCanvasMcpServers({ store, dataDir: root, workspaceId: owner.workspaceId }),
+        });
+        ({ store } = running);
+        agent = canvasAgent(running);
         await store.registerWorkspace({ id: owner.workspaceId, name: 'Workspace', rootPath: repo,
             enabledMcpServers: ['alpha'] });
         await store.addProcess({ id: owner.processId, type: 'chat', status: 'completed', startTime: new Date(),
@@ -52,29 +60,18 @@ describe('unmodified standard SDK extensions use owner tools transparently', () 
         router = new MultiRepoQueueRouter(new RepoQueueRegistry(), store, {
             dataDir: root, autoStart: false, aiService: sdk.service,
         });
-        extension = {
-            extensionKey: 'workspace-a:native-tools', ownerWorkspaceId: owner.workspaceId, name: 'native-tools',
-            extensionPath: path.resolve('test/fixtures/canvas-extensions/native-tools/extension.mjs'),
-            cwd: repo, contentHash: 'native-fixture',
-        };
-        hosts = new CanvasExtensionHostRegistry({
-            config: () => ({ canvasExtensions: { enabled: true } }), store, dataDir: root, log: vi.fn(),
-            getOwnerScriptRunner: () => router.runOwnerScript,
-            listMcpServers: owner => listCanvasMcpServers({ store, dataDir: root, workspaceId: owner.workspaceId }),
-        });
-        await hosts.open(owner, extension, instance);
+        await agent.open(owner, 'workspace-a:native-tools', instance);
     });
 
     afterEach(async () => {
-        await hosts.dispose();
         router.dispose();
-        store.close();
+        await running.close();
         sdk.resetAll();
         await safeRm(root);
     });
 
     const invoke = (actionName: string, input?: Record<string, unknown>) =>
-        hosts.invoke(owner, extension, { instanceId: instance.instanceId, actionName, input });
+        agent.invoke(owner, { instanceId: instance.instanceId, actionName, input });
 
     it('discovers raw MCP names and schemas without a captured provider turn or CoC imports', async () => {
         await expect(invoke('initialize')).resolves.toEqual({});
@@ -137,9 +134,9 @@ describe('unmodified standard SDK extensions use owner tools transparently', () 
             metadata: { ...groupOwner, mode: 'ask', provider: 'copilot' } });
         writeRepoPreferences(root, group.id, { disabledLlmTools: [],
             enabledMcpTools: { alpha: ['echo'], beta: ['echo'] } });
-        await hosts.open(groupOwner, extension, instance);
+        await agent.open(groupOwner, 'workspace-a:native-tools', instance);
         const groupInvoke = (actionName: string, input?: Record<string, unknown>) =>
-            hosts.invoke(groupOwner, extension, { instanceId: instance.instanceId, actionName, input });
+            agent.invoke(groupOwner, { instanceId: instance.instanceId, actionName, input });
         const metadata = await groupInvoke('metadata') as { tools: { name: string }[] };
         expect(metadata.tools.map(tool => tool.name)).toEqual(expect.arrayContaining([
             'get_conversation', 'alpha-echo', 'beta-echo',
@@ -148,7 +145,7 @@ describe('unmodified standard SDK extensions use owner tools transparently', () 
             .resolves.toMatchObject({ resultType: 'success', textResultForLlm: 'echo:group' });
         await expect(groupInvoke('execute', { name: 'get_conversation', arguments: { processId: groupOwner.processId } }))
             .resolves.toMatchObject({ resultType: 'success', textResultForLlm: expect.stringContaining(groupOwner.processId) });
-        await expect(hosts.invoke({ ...groupOwner, workspaceId: owner.workspaceId }, extension, {
+        await expect(agent.invoke({ ...groupOwner, workspaceId: owner.workspaceId }, {
             instanceId: instance.instanceId, actionName: 'metadata',
         })).rejects.toThrow('another workspace');
         expect(sdk.service.sendMessage).not.toHaveBeenCalled();
@@ -198,7 +195,7 @@ describe('unmodified standard SDK extensions use owner tools transparently', () 
         }
     });
 
-    it('cancels an owner CoC handler when its instance closes', async () => {
+    it('cancels an owner CoC handler when its extension stops', async () => {
         let started!: (signal: AbortSignal) => void;
         const ready = new Promise<AbortSignal>(resolve => { started = resolve; });
         vi.mocked(buildSearchConversationsAddon).mockReturnValue({
@@ -212,9 +209,9 @@ describe('unmodified standard SDK extensions use owner tools transparently', () 
         const pending = invoke('execute', { name: 'get_conversation', arguments: {} });
         const rejected = expect(pending).rejects.toThrow();
         const signal = await ready;
-        await hosts.close(owner, extension, instance.instanceId);
+        await running.restart();
         await rejected;
-        expect(signal.aborted).toBe(true);
+        await vi.waitFor(() => expect(signal.aborted).toBe(true));
     });
 
     it('does not rediscover or reconnect unrelated servers per execution, but explicit metadata refresh does', async () => {
@@ -276,15 +273,14 @@ describe('unmodified standard SDK extensions use owner tools transparently', () 
     it('rejects malformed arguments, foreign owners and archived conversations before dispatch', async () => {
         await expect(invoke('execute', { name: 'alpha-echo', arguments: [] })).rejects.toThrow('object arguments');
         await expect(invoke('wrong-session')).rejects.toThrow('sessionId');
-        await expect(hosts.invoke({ ...owner, workspaceId: 'workspace-b' }, extension, {
+        await expect(agent.invoke({ ...owner, workspaceId: 'workspace-b' }, {
             instanceId: instance.instanceId, actionName: 'metadata',
         })).rejects.toThrow('workspace is unavailable');
         await store.registerWorkspace({ id: 'workspace-b', name: 'Other workspace', rootPath: path.join(root, 'other-repo') });
-        await expect(hosts.invoke({ ...owner, workspaceId: 'workspace-b' }, extension, {
+        await expect(agent.invoke({ ...owner, workspaceId: 'workspace-b' }, {
             instanceId: instance.instanceId, actionName: 'metadata',
         })).rejects.toThrow('another workspace');
-        const archived = { ...(await store.getProcess(owner.processId, owner.workspaceId))!, archived: true };
-        vi.spyOn(store, 'getProcess').mockResolvedValue(archived);
+        store.archiveProcess(owner.processId);
         await expect(invoke('execute', { name: 'alpha-echo', arguments: {} })).rejects.toThrow('archived');
     });
 

@@ -1,7 +1,5 @@
-//! Hands the finished runs of project threads to the chats that started them,
-//! when this front sends the chats their messages
-//! (`COC_STORE_OWNER_CHAT_DELIVERY=server`). For `node` it is coc's
-//! `server/sandboxes/thread-run-reports.ts`.
+//! Hands the finished runs of project threads to the chats that started them.
+//! Only this process does.
 //!
 //! What the chat reads, when results are held and posted together, and their
 //! receipts are core's `sandboxes::run_reports`. This reads the chat and puts

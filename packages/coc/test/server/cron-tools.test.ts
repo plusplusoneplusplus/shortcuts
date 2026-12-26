@@ -8,9 +8,9 @@ import {
     createCronTool,
     createScheduleWakeupTool,
 } from '../../src/server/llm-tools/cron-tools';
+import type { CronTimers } from '../../src/server/cron/cron-types';
 import type { CronToolDeps, WakeupToolDeps } from '../../src/server/llm-tools/cron-tools';
 import { NativeCronStore as CronStore } from '@plusplusoneplusplus/coc-native';
-import type { CronExecutor } from '../../src/server/cron/cron-executor';
 
 // ============================================================================
 // Helpers
@@ -19,14 +19,14 @@ import type { CronExecutor } from '../../src/server/cron/cron-executor';
 function makeCronToolDeps(overrides: Partial<CronToolDeps> = {}): CronToolDeps {
     const db = new Database(':memory:');
     const store = new CronStore(db);
-    const executor: Partial<CronExecutor> = {
+    const executor: Partial<CronTimers> = {
         armTimer: vi.fn(),
         disarmTimer: vi.fn(),
     };
 
     return {
         store,
-        executor: executor as CronExecutor,
+        executor: executor as CronTimers,
         processId: 'proc-123',
         resolveWorkspaceId: vi.fn().mockResolvedValue('ws-test'),
         ...overrides,

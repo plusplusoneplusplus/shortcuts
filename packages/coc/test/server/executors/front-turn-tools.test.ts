@@ -14,11 +14,14 @@ import type { ChatModeExecutorOptions } from '../../../src/server/executors/chat
 import { turnToolsFrontRegistration } from '../../../src/server/executors/front-turn-tools';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
+import { behindCocServer } from '../../helpers/coc-server-channel';
 
 const CHAT = toQueueProcessId('task');
 const command = { kind: 'dangerous-command', command: 'rm -rf /', ruleId: 'rm', description: 'deletes', matchedSegment: 'rm -rf /' };
 
 describe('tools of a turn that coc-server runs', () => {
+    behindCocServer();
+
     let dir: string;
     let store: SqliteProcessStore;
     let executor: ChatExecutor;

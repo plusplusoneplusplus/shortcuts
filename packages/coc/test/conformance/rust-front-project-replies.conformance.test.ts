@@ -1,12 +1,9 @@
 /**
- * Replies to messages between projects come back to the asking chat the same
- * way whoever brings them: coc-server (`COC_STORE_OWNER_PROJECT_REPLIES=server`)
- * or Node. Each server starts on messages an earlier run left: answered,
- * cancelled, lost, or still open. A third server also has coc-server tell the
- * messaging apps (`COC_STORE_OWNER_MESSAGING=server`), with none connected: Node
- * hands it the settled results while both still start. A fourth has coc-server
- * put the replies into the chats too (`COC_STORE_OWNER_CHAT_DELIVERY=server`),
- * and others like it are killed on the way: a few times, or at a given step.
+ * Replies to messages between projects come back to the asking chat. The server
+ * starts on messages an earlier run left: answered, cancelled, lost, or still
+ * open. A second server also has coc-server tell the messaging apps
+ * (`COC_STORE_OWNER_MESSAGING=server`), with none connected. Others are killed
+ * on the way: a few times, or at a given step.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
@@ -76,11 +73,9 @@ describe.skipIf(why !== undefined)(`Rust front project replies${why ? ` [skipped
     }
 
     beforeAll(async () => {
-        const server = { COC_STORE_OWNER_PROJECT_REPLIES: 'server' };
-        sides = await Promise.all([{ COC_STORE_OWNER_PROJECT_REPLIES: 'node' }, server, {
-            ...server, COC_STORE_OWNER_AGENT_CATALOG: 'server', COC_STORE_OWNER_WHATSAPP: 'server',
-            COC_STORE_OWNER_TEAMS_CONNECTION: 'server', COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_MESSAGING: 'server',
-        }, { ...server, COC_STORE_OWNER_CHAT_DELIVERY: 'server' }].map(owners => start(owners)));
+        sides = await Promise.all([{}, {
+            COC_STORE_OWNER_WHATSAPP: 'server', COC_STORE_OWNER_TEAMS_CONNECTION: 'server', COC_STORE_OWNER_MESSAGING: 'server',
+        }].map(owners => start(owners)));
     }, 180_000);
     afterAll(async () => {
         for (const { front, store, dataDir } of sides) {
@@ -104,9 +99,7 @@ describe.skipIf(why !== undefined)(`Rust front project replies${why ? ` [skipped
     it('delivers each result once, follows its turn to the end, and says what was lost', async () => {
         const seen = await Promise.all(sides.map(settled));
         expect(seen[1]).toEqual(seen[0]);
-        expect(seen[2]).toEqual(seen[0]);
-        expect(seen[3]).toEqual(seen[0]);
-        expect(sides[2].front.log()).not.toMatch(/messaging.*(fail|error)/i);
+        expect(sides[1].front.log()).not.toMatch(/messaging.*(fail|error)/i);
         const [answered, failed, cancelled, lost] = seen[0];
         expect(answered).toMatchObject({ terminal: { result: { outcome: 'completed', summary: 'Yes, until Friday.' } }, told: [{ role: 'user' }] });
         expect(answered.told[0].content).toContain('"summary":"Yes, until Friday."');
@@ -122,7 +115,7 @@ describe.skipIf(why !== undefined)(`Rust front project replies${why ? ` [skipped
         { cutOff: 'once a reply has its task', kills: ["SELECT 1 FROM queue_tasks WHERE id LIKE 'pending-asks%'"] },
         { cutOff: 'once the turn of a reply starts', kills: ["SELECT 1 FROM queue_tasks WHERE id LIKE 'pending-asks%' AND started_at IS NOT NULL"] },
     ])('delivers each result once when the servers are killed $cutOff', async ({ kills }) => {
-        const side = await start({ COC_STORE_OWNER_PROJECT_REPLIES: 'server', COC_STORE_OWNER_CHAT_DELIVERY: 'server' }, kills);
+        const side = await start({}, kills);
         sides.push(side);
         const told = Object.fromEntries((await settled(side)).map(row => [row.id, row.told.length]));
         expect(told).toEqual({ answered: 1, failed: 1, cancelled: 1, lost: 0 });

@@ -1,8 +1,5 @@
 //! The end of a prompt that someone is typing, shown behind the cursor:
-//! `ChatService.CompletePrompt`, when this front has the chat database and
-//! starts the agents' tools itself (`agent_catalog`). The same as coc's
-//! `server/processes/prompt-autocomplete-service.ts` and
-//! `prompt-suggestion-ops.ts`, which answer otherwise.
+//! `ChatService.CompletePrompt`.
 //!
 //! History is the best earlier prompt that goes on from the text. The model is
 //! that of the agent the server runs on ([`crate::one_shot`]). One Copilot CLI
@@ -11,7 +8,7 @@
 //! suggested unless the user turned it on, and a failure suggests nothing
 //! either.
 //!
-//! Node says which agent that is, and asks Freehand itself.
+//! Node says which agent that is.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -32,7 +29,6 @@ use tokio::time::Instant;
 use crate::agent_catalog::{AgentCatalog, Launch};
 use crate::chat_database::ChatDatabase;
 use crate::copilot_cli::CopilotCli;
-use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::one_shot::{OneShots, Question, COPILOT_BACKSTOP};
 use crate::rpc::{self, Upstream};
 use crate::services::{failed, node_query_failed, Answer};
@@ -49,7 +45,7 @@ const WARM_UP: &str = r#"Reply with JSON only: {"completion":null}"#;
 /// Node's `prompt-completion` answer (coc's `server/processes/prompt-completion-front.ts`).
 #[derive(Deserialize)]
 struct Agent {
-    /// The agent the server runs on; `None` for one that only Node can ask.
+    /// The agent the server runs on; `None` for Freehand, which completes nothing.
     provider: Option<String>,
     /// How its tool starts, when that was asked for.
     launch: Option<Launch>,
@@ -161,27 +157,6 @@ impl PromptCompletion {
         let _ = self.0.served_by.set(node);
     }
 
-    /// Settings can still be Node's when this process completes prompts.
-    pub fn register(&self, registry: &mut Registry) {
-        let this = self.clone();
-        registry.register("prompt_completion", "status", move |_| {
-            let this = this.clone();
-            async move {
-                match this.served_status().await {
-                    Ok(Some(status)) => {
-                        let status: serde_json::Value = serde_json::from_str(&status.to_json())
-                            .map_err(|error| {
-                                ChannelError::new(ErrorCode::Internal, error.to_string())
-                            })?;
-                        Ok(json!({ "status": status }))
-                    }
-                    Ok(None) | Err(Answer::Decline) => Ok(json!({ "status": null })),
-                    Err(error) => Err(ChannelError::new(ErrorCode::Internal, format!("{error:?}"))),
-                }
-            }
-        });
-    }
-
     pub async fn served_status(&self) -> Result<Option<Js>, Answer> {
         let Some(node) = self.0.served_by.get() else { return Ok(None) };
         self.status(node).await.map(Some)
@@ -194,7 +169,8 @@ impl PromptCompletion {
         if !ai.prop("enabled").truthy() {
             return Ok(Js::obj(vec![]));
         }
-        let provider = ask_node(node, false).await?.provider.ok_or(Answer::Decline)?;
+        let provider = ask_node(node, false).await?.provider;
+        let Some(provider) = provider else { return Ok(Js::obj(vec![])) };
         let mut status = self.resolve_model(node, &provider, &ai.prop("model")).await;
         status.remove("reasoningEffort");
         if status.prop("error").is_nullish() {
@@ -290,7 +266,8 @@ impl PromptCompletion {
         node: &Upstream,
         req: CompletePromptRequest,
     ) -> Result<CompletePromptResponse, Answer> {
-        self.0.chats.get().ok_or(Answer::Decline)?;
+        let chats = self.0.chats.get();
+        chats.ok_or_else(|| failed("completing a prompt", "the chat database is not open"))?;
         let typed = trim_prefix(&req.prefix).encode_utf16().count();
         let saved = self.0.preference().filter(|_| PREFIX.contains(&typed));
         let Some(saved) = saved else { return Ok(CompletePromptResponse::default()) };
@@ -302,7 +279,7 @@ impl PromptCompletion {
         let ai = ai_settings(&saved, mode == Mode::Ai);
         let ai = Some(ai).filter(|ai| mode != Mode::History && ai.prop("enabled").truthy());
         let ai = match ai {
-            Some(ai) => Some((ask_node(node, false).await?.provider.ok_or(Answer::Decline)?, ai)),
+            Some(ai) => ask_node(node, false).await?.provider.map(|provider| (provider, ai)),
             None => None,
         };
         let (this, node) = (self.clone(), node.clone());

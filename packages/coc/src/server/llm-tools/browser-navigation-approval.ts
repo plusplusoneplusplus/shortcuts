@@ -6,11 +6,6 @@ export function readBrowserApprovedSites(dataDir: string): string[] {
     return callNativeToolSync('browserSites.list', { dataDir });
 }
 
-/** Replaces the global "Always allow" list; without `sites`, with the default one. */
-export function writeBrowserApprovedSites(dataDir: string, sites?: string[]): void {
-    callNativeToolSync('browserSites.replace', { dataDir, sites });
-}
-
 /** Adds a site to the global "Always allow" list. */
 export function addBrowserApprovedSite(dataDir: string, site: string): void {
     callNativeToolSync('browserSites.add', { dataDir, site });

@@ -137,7 +137,7 @@ let applied: string[] = [];
  * Does nothing when the built CoC command line script can't be found (tests, dev runs from source).
  */
 export async function applyAgentGitCredentials(dataDir: string, cli = cocCliPath(), env: NodeJS.ProcessEnv = process.env, rustCli = startedWithRustCli()): Promise<void> {
-    const hosts = await getAccountsService(dataDir).list().then(
+    const hosts = await getAccountsService(dataDir).store.read().then(
         ({ accounts }) => ({ names: accounts.filter(a => a.provider === 'github').map(a => a.host), error: undefined }),
         (error: unknown) => ({ names: null, error }),
     );
@@ -201,7 +201,7 @@ export function keepGitRootsCurrent(
 
 /** False also when the accounts can't be read; the helper reports that itself. */
 function hasGitHubAccount(dataDir: string): Promise<boolean> {
-    return getAccountsService(dataDir).list().then(({ accounts }) => accounts.some(a => a.provider === 'github'), () => false);
+    return getAccountsService(dataDir).store.read().then(({ accounts }) => accounts.some(a => a.provider === 'github'), () => false);
 }
 
 /** Test hook: forget what {@link applyAgentGitCredentials} saw. */

@@ -91,7 +91,8 @@ async function smoke(archive) {
     const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-server-archive-')));
     try {
         for (const folder of ['home', 'bin', 'work']) {fs.mkdirSync(path.join(root, folder));}
-        execFileSync('tar', ['-xzf', path.basename(archive), '-C', root], { cwd: path.dirname(archive), stdio: 'inherit' });
+        // Git Bash's tar takes a drive in a path for another computer.
+        execFileSync('tar', ['-xzf', '-'], { cwd: root, input: fs.readFileSync(archive), stdio: ['pipe', 'inherit', 'inherit'] });
         const name = path.basename(archive, '.tar.gz');
         const folder = path.join(root, name);
         let coc = path.join(folder, `coc${exe}`);

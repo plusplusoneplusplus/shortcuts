@@ -179,15 +179,6 @@ export interface LifecycleRunnerOptions {
      */
     onRalphNext?: (processId: string, task: QueuedTask, responseText: string) => void | Promise<void>;
     /**
-     * Called after a cron-originated follow-up task finishes (success or failure).
-     * The bridge uses this to invoke `CronExecutor.onTickComplete()` so the
-     * cron's tickCount/lastTickAt advance and the next timer is armed.
-     *
-     * Only invoked when the follow-up's payload context identifies a cron
-     * (`context.source === 'cron'` and `typeof context.cronId === 'string'`).
-     */
-    onCronTickComplete?: (cronId: string, success: boolean) => Promise<void> | void;
-    /**
      * Called after a trigger-originated follow-up task finishes (success or
      * failure). The bridge uses this to invoke `TriggerWatches.onActionComplete()`
      * so the trigger's in-flight suppression guard clears and the next failing
@@ -230,30 +221,6 @@ async function notifyTriggerActionComplete(
         logger.warn(
             LogCategory.AI,
             `[QueueExecutor] onTriggerActionComplete(${ctx.triggerId}, success=${success}) failed: ${err instanceof Error ? err.message : String(err)}`,
-        );
-    }
-}
-
-/**
- * Invoke `opts.onCronTickComplete` when the follow-up's payload context
- * identifies a cron-originated tick. Errors are logged but never rethrown,
- * so that bookkeeping failures cannot mask the follow-up's actual outcome.
- */
-async function notifyCronTickComplete(
-    opts: LifecycleRunnerOptions,
-    ctx: Record<string, unknown> | undefined,
-    success: boolean,
-    logger: ReturnType<typeof getLogger>,
-): Promise<void> {
-    if (!opts.onCronTickComplete) return;
-    if (!ctx || ctx.source !== 'cron') return;
-    if (typeof ctx.cronId !== 'string' || ctx.cronId.length === 0) return;
-    try {
-        await opts.onCronTickComplete(ctx.cronId, success);
-    } catch (err) {
-        logger.warn(
-            LogCategory.AI,
-            `[QueueExecutor] onCronTickComplete(${ctx.cronId}, success=${success}) failed: ${err instanceof Error ? err.message : String(err)}`,
         );
     }
 }
@@ -464,7 +431,6 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             } catch (err) {
                 const errorMsg = err instanceof Error ? err.message : String(err);
                 logger.warn(LogCategory.AI, `[QueueExecutor] Failed to mark follow-up process ${followUpPayload.processId} as running: ${errorMsg}`);
-                await notifyCronTickComplete(opts, ctx, false, logger);
                 await notifyTriggerActionComplete(opts, ctx, false, logger);
                 cleanupChatAttachmentTempDir(imageTempDir, followUpPayload.attachments, followUpPayload.images);
                 return { success: false, error: err instanceof Error ? err : new Error(errorMsg), durationMs: Date.now() - startTime };
@@ -596,8 +562,6 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                     }
                 }
                 if (!afterHere) {
-                    // Notify cron executor that a cron-originated tick has finished successfully
-                    await notifyCronTickComplete(opts, ctx, true, logger);
                     // Notify trigger manager that a trigger-originated action has finished successfully
                     await notifyTriggerActionComplete(opts, ctx, true, logger);
                 }
@@ -607,8 +571,6 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 const duration = Date.now() - startTime;
                 logger.debug(LogCategory.AI, `[QueueExecutor] Follow-up task ${task.id} failed in ${duration}ms: ${errorMsg}`);
                 if (!afterTurnInServer(task.id)) {
-                    // Notify cron executor that a cron-originated tick has failed
-                    await notifyCronTickComplete(opts, ctx, false, logger);
                     // Notify trigger manager that a trigger-originated action has failed
                     await notifyTriggerActionComplete(opts, ctx, false, logger);
                 }

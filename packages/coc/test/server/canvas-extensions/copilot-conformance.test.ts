@@ -7,9 +7,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import Ajv from 'ajv';
 import { CopilotClient, RuntimeConnection, approveAll } from '@github/copilot-sdk';
 import { createProcessEventBus, type ConversationTurn, type ProcessOutputEvent } from '@plusplusoneplusplus/forge';
-import { CanvasExtensionHostRegistry } from '../../../src/server/canvas-extensions/host-registry';
-import { CanvasExtensionHost, type CanvasExtensionHostOptions } from '../../../src/server/canvas-extensions/extension-host';
-import { discoverCanvasExtensions } from '../../../src/server/canvas-extensions/discovery';
+import { CanvasExtensionHost, type CanvasExtensionHostOptions } from '../../helpers/canvas-extension-host';
+import { canvasAgent, startCanvasExtensions, type RunningCanvasExtensions } from '../../helpers/canvas-extensions';
 
 /*
  * Conformance of CoC's extension host with the Copilot CLI.
@@ -41,7 +40,7 @@ const CORE_EVENTS = new Set([
 /** Probe records CoC does not produce yet. Remove an entry when the gap closes. */
 const EXPECTED_GAPS = {
     records: new Set<string>(),
-    // The registry answers tools.getCurrentMetadata only with the owner's tool runtime, absent here.
+    // coc-server answers tools.getCurrentMetadata only with the owner's tool runtime, absent here.
     rpc: new Set(['tools.getCurrentMetadata']),
 };
 
@@ -127,23 +126,19 @@ describe.runIf(recording)('Copilot CLI reference recording', () => {
 describe.skipIf(recording)('CoC extension host conformance with the Copilot CLI', () => {
     let golden: { cli: string; records: ProbeRecord[] };
     let coc: ProbeRecord[];
-    let registry: CanvasExtensionHostRegistry | undefined;
+    let running: RunningCanvasExtensions | undefined;
+    let waiting: NodeJS.Timeout | undefined;
     let root: string;
 
     beforeAll(async () => {
         golden = JSON.parse(fs.readFileSync(goldenPath, 'utf8'));
         const made = makeRepo('coc-conformance-host-');
         root = made.root;
-        const [extension] = await discoverCanvasExtensions({
-            config: { canvasExtensions: { enabled: true } }, dataDir: path.join(root, 'data'), workspaceId: 'ws',
-            store: { getWorkspaces: async () => [{ id: 'ws', name: 'repo', rootPath: made.repo }] } as never,
-        });
         const owner = { workspaceId: 'ws', processId: 'conversation' };
         // A conversation that plays the same model script as the CLI recording, through CoC's process events.
-        const bus = createProcessEventBus();
         const turns: ConversationTurn[] = [];
         let status: 'running' | 'completed' = 'completed';
-        const emit = (event: ProcessOutputEvent) => bus.emitProcessEvent('conversation', event);
+        const emit = (event: ProcessOutputEvent) => store.emitProcessEvent('conversation', event);
         const turn = (role: 'user' | 'assistant', content: string) => {
             const item = { role, content, turnIndex: turns.length, timestamp: new Date(), timeline: [] } as ConversationTurn;
             turns.push(item);
@@ -156,7 +151,7 @@ describe.skipIf(recording)('CoC extension host conformance with the Copilot CLI'
             if (tool) {
                 emit({ type: 'tool-start', toolCallId: 'call-1', toolName: tool.name, parameters: tool.parameters });
                 // The provider calls the extension's joinSession tool the way a CoC turn does.
-                const result = await registry!.callTool(owner, extension!, { name: tool.name, arguments: tool.parameters, toolCallId: 'call-1' });
+                const result = await running!.hosts.callTool(owner, { extensionKey }, { name: tool.name, arguments: tool.parameters });
                 expect(result).toBe(tool.result);
                 emit({ type: 'tool-complete', toolCallId: 'call-1', toolName: tool.name, result: String(result) });
             }
@@ -165,45 +160,48 @@ describe.skipIf(recording)('CoC extension host conformance with the Copilot CLI'
             emit({ type: 'token-usage', tokenUsage: { inputTokens: 3, outputTokens: 2, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 5, turnCount: 1 } });
             turn('assistant', answer);
             status = 'completed';
-            bus.emitProcessComplete('conversation', 'completed', '1ms');
+            store.emitProcessComplete('conversation', 'completed', '1ms');
             return user;
         };
-        // The production registry runs the host, bound to the conversation like a live CoC chat.
+        // coc-server runs the host, bound to the conversation like a live CoC chat.
         const process = () => ({
             id: 'conversation', status, archived: false, startTime: new Date(0), title: 'Conformance',
             metadata: { workspaceId: 'ws', model: 'fixture-model', mode: 'ask' }, conversationTurns: turns,
         });
-        registry = new CanvasExtensionHostRegistry({
-            config: () => ({ canvasExtensions: { enabled: true } }), dataDir: path.join(root, 'data'), log: () => {},
-            store: {
-                getProcess: async () => process() as never,
-                getWorkspaces: async () => [{ id: 'ws', name: 'repo', rootPath: made.repo }] as never,
-                onProcessOutput: (id, listener) => bus.onProcessOutput(id, listener),
-            },
+        running = await startCanvasExtensions({
+            dataDir: path.join(root, 'data'), workspaces: [{ id: 'ws', rootPath: made.repo }],
             listMcpServers: async () => ({ servers: [] }),
-            listExtensions: async () => [extension!],
             ephemeralQuery: async () => ({ answer: '' }),
-            send: async (_owner, _key, prompt) => {
-                const pending = turns.length;
-                setTimeout(() => void runTurn(prompt), 10);
-                return { messageId: 'message-2', turnIndex: pending, content: prompt };
-            },
         });
-        const registrations = await registry.sessionRegistrations(owner, [extension!]);
+        const { store } = running;
+        await running.addChat('conversation', 'ws');
+        // coc-server leaves what the extension says waiting in the chat; its turn runs here.
+        const stored = store.getProcess.bind(store);
+        waiting = setInterval(() => void (async () => {
+            const [message] = (await stored('conversation'))?.pendingMessages ?? [];
+            if (message && await store.removePendingMessage('conversation', message.id)) {await runTurn(message.content);}
+        })(), 10);
+        vi.spyOn(store, 'getProcess').mockImplementation(async () => process() as never);
+        const registrations = await running.hosts.session(owner);
+        const { extensionKey } = registrations[0].extension;
         expect(registrations[0].tools.map(tool => tool.name)).toEqual(['probe_tool']);
         expect(registrations[0].commands).toEqual([{ name: 'probe', description: 'Conformance probe command.' }]);
         await vi.waitFor(() => expect(readRecords(made.records).some(record => record.kind === 'joined')).toBe(true), { timeout: 20_000 });
         await runTurn('Call probe_tool with text one', { name: 'probe_tool', parameters: { text: 'one' }, result: 'probe:one' });
-        await registry.runCommand(owner, extension!, 'probe', 'x');
-        await registry.open(owner, extension!, { canvasId: 'probe', instanceId: 'i1' });
-        await registry.invoke(owner, extension!, { instanceId: 'i1', actionName: 'rpc_probe' });
-        await registry.invoke(owner, extension!, { instanceId: 'i1', actionName: 'send_and_wait', input: { prompt: 'ping' } });
-        await registry.dispose();
+        await running.hosts.runNamedCommand(owner, 'probe', 'x');
+        const agent = canvasAgent(running);
+        await agent.open(owner, extensionKey, { canvasId: 'probe', instanceId: 'i1' });
+        await agent.invoke(owner, { instanceId: 'i1', actionName: 'rpc_probe' });
+        await agent.invoke(owner, { instanceId: 'i1', actionName: 'send_and_wait', input: { prompt: 'ping' } });
+        clearInterval(waiting);
+        await running.close();
+        running = undefined;
         coc = readRecords(made.records);
     }, 60_000);
 
     afterAll(async () => {
-        await registry?.dispose();
+        clearInterval(waiting);
+        await running?.close();
         if (root) fs.rmSync(root, { recursive: true, force: true });
     });
 
@@ -300,7 +298,7 @@ async function startSchemaProbe(overrides: Partial<CanvasExtensionHostOptions>) 
     const extensionPath = path.join(root, 'extension.mjs');
     fs.writeFileSync(extensionPath, SCHEMA_PROBE);
     const host = await CanvasExtensionHost.start({
-        config: { canvasExtensions: { enabled: true } }, workspaceId: 'ws', processId: 'conversation',
+        workspaceId: 'ws', processId: 'conversation',
         extension: { extensionKey: 'ws:schema', name: 'schema', ownerWorkspaceId: 'ws', extensionPath, cwd: root, contentHash: 'schema' },
         dataDir: path.join(root, 'data'), log: () => {}, timeoutMs: 20_000,
         send: async () => ({ messageId: '', turnIndex: -1, content: '' }), ephemeralQuery: async () => ({ answer: '' }),

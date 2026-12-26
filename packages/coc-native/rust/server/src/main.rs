@@ -7,6 +7,9 @@ use coc_server::cli::{self, Parsed};
 use coc_server::{command_line, script_engine, wsl_agent};
 
 fn main() -> ExitCode {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    coc_server::malloc_limits::limit_arenas();
+
     let mut args = std::env::args_os();
     let is_coc = command_line::is_coc(args.next().as_deref());
     let mut args = args.peekable();

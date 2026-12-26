@@ -1,12 +1,9 @@
 //! The settings `SettingService` reads and saves: the config file (SERVER),
 //! the preference files (USER, WORKSPACE, PROJECT) and a repo's task folders.
 //!
-//! Both processes read the files. This one writes them while it owns the
-//! `settings` store, and then tells Node (`config-saved`,
-//! `repo-settings-saved`, `task-settings-saved`), which applies them. SERVER
-//! answers are the live config's ([`LiveConfig`]) while it is here. While it is
-//! Node's they show the config file as it is now: an edit made by hand shows
-//! before Node takes it up, which is at the next save or start.
+//! Both processes read the files. This one writes them, and then tells Node
+//! (`config-saved`, `repo-settings-saved`, `task-settings-saved`), which applies
+//! them. SERVER answers are the live config's ([`LiveConfig`]).
 
 use std::collections::HashMap;
 

@@ -17,8 +17,9 @@
 //! [`scripts`].
 //!
 //! A tool that the user has to approve and a dangerous command wait for the
-//! answer on a card ([`crate::own_cards`]). `ask_user` takes no secrets: the
-//! page that hands one over still needs Node.
+//! answer on a card ([`crate::own_cards`]), and so does a `sensitive-input`
+//! question of `ask_user`: the page gives the secret to the desktop app, and
+//! the call gets the receipt. The value never comes here.
 //!
 //! Nothing a turn's end took away can be approved later: an unknown turn is
 //! refused, and so is anything this module does not know.
@@ -62,13 +63,13 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::agent_git::comparable;
-use crate::agent_tools::questions::{list, post};
+use crate::agent_tools::questions::{list, post, rule};
 use crate::agent_tools::tool_result;
 use crate::canvas_extensions::TOOLS as CANVAS_TOOLS;
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::string;
 use crate::decisions;
-use crate::own_cards::Cards;
+use crate::own_cards::{Cards, Settle, SECRET_REFUSED};
 use crate::own_changes::OwnChanges;
 use crate::own_projects::{Place, Projects};
 use crate::own_providers::OwnProviders;
@@ -234,6 +235,11 @@ impl OwnTurnTools {
         }
     }
 
+    /// The server stops: no call waits for a card any more, and none is kept.
+    pub async fn stopping(&self) {
+        self.cards.end_all().await;
+    }
+
     /// `turn-tools-ended`: the turn's open cards go away, and what waited for
     /// them is refused.
     pub async fn ended(&self, body: &Value) {
@@ -282,11 +288,16 @@ impl OwnTurnTools {
         let (chat, args) = (body["chatId"].as_str()?, &body["args"]);
         let settled = self.cards.settle(chat, args["batch"].as_str()?, &args["answers"]).await?;
         Some(Ok(match settled {
-            true => json!({ "done": null }),
-            false => json!({ "refused": {
+            Settle::Taken => json!({ "done": null }),
+            Settle::NotAnswer => json!({ "refused": {
                 "status": 404,
                 "message": "Question batch not found or already answered",
                 "code": "NOT_FOUND",
+            } }),
+            Settle::SecretRefused => json!({ "refused": {
+                "status": 400,
+                "message": SECRET_REFUSED,
+                "code": "INVALID_ANSWER",
             } }),
         }))
     }
@@ -347,9 +358,14 @@ impl OwnTurnTools {
             // The scripts' MCP servers are held by the turn's name.
             Some(_) if op == "mcp.scope" => Ok(Js::from_value(&body["turn"])),
             Some(turn) => {
-                self.answer(&turn, &op, list(request.prop("args"))).await.unwrap_or_else(|| {
-                    Err(format!("this CoC server runs without Node, which {op} of {tool} needs"))
-                })
+                let name = body["turn"].as_str().unwrap_or_default();
+                self.answer(&turn, name, &op, list(request.prop("args"))).await.unwrap_or_else(
+                    || {
+                        Err(format!(
+                            "this CoC server runs without Node, which {op} of {tool} needs"
+                        ))
+                    },
+                )
             }
             None => Err("The turn has ended".to_owned()),
         };
@@ -431,15 +447,24 @@ impl OwnTurnTools {
     }
 
     /// `None`: only Node knows the operation.
-    async fn answer(&self, turn: &Turn, op: &str, args: Vec<Js>) -> Option<Result<Js, String>> {
+    async fn answer(
+        &self,
+        turn: &Turn,
+        name: &str,
+        op: &str,
+        args: Vec<Js>,
+    ) -> Option<Result<Js, String>> {
         match (op, args.first().cloned().unwrap_or(Js::Undef)) {
             ("askUser.turn", _) => {
                 return Some(Ok(Js::obj(vec![
                     ("canClose", Js::Bool(true)),
-                    ("sensitive", Js::Bool(false)),
+                    ("sensitive", Js::Bool(self.sensitive_input())),
                     ("interactive", Js::Bool(turn.attended)),
                     ("turnIndex", Js::Num(turn.turn_index as f64)),
                 ])))
+            }
+            ("askUser.wait", Js::Arr(questions)) if questions.iter().any(is_secret) => {
+                return Some(self.wait_for_secrets(turn, name, questions).await);
             }
             ("askUser.posted", Js::Arr(questions)) => {
                 self.cards.posted(&turn.chat, &questions).await;
@@ -472,6 +497,80 @@ impl OwnTurnTools {
         Some(Ok(Js::Null))
     }
 
+    /// `features.sensitiveInput`, read now.
+    fn sensitive_input(&self) -> bool {
+        self.stores.settings.as_ref().is_some_and(|live| live.feature("sensitiveInput"))
+    }
+
+    /// The answers of a card with a `sensitive-input` question (`emitAndWait`):
+    /// a receipt for it, which the page makes from the value it takes to the
+    /// desktop app, never the value. Every end of the wait is an answer here:
+    /// skipped, deferred, nobody to ask, and the turn's end (cancelled).
+    async fn wait_for_secrets(
+        &self,
+        turn: &Turn,
+        name: &str,
+        questions: Vec<Js>,
+    ) -> Result<Js, String> {
+        let respond = |question: &Js, kind: &str, answer: Option<&Js>| {
+            let mut asked = vec![
+                ("questionId", question.prop("questionId")),
+                ("type", question.prop("type")),
+                ("defaultValue", question.prop("defaultValue")),
+                ("kind", Js::str(kind)),
+            ];
+            asked.extend(answer.map(|answer| ("answer", answer.prop("answer"))));
+            asked.extend(answer.map(|answer| ("note", answer.prop("note"))));
+            let said = rule("askUser.response", asked).map_err(|error| error.message)?;
+            Ok::<Js, String>(said)
+        };
+        // A secret is pasted in the desktop app only: a turn nobody watches and
+        // one that a chat app owns have no one to give it.
+        let batch = questions.first().and_then(|first| string(first, "batchId"));
+        let in_chat_app = self.in_chat_app(turn, batch);
+        let nobody = |question: &Js| !turn.attended || (is_secret(question) && in_chat_app);
+        let (idle, shown): (Vec<Js>, Vec<Js>) = questions.iter().cloned().partition(nobody);
+        let mut said = Vec::new();
+        for question in &idle {
+            said.push(respond(question, "unavailable", None)?);
+        }
+        if !shown.is_empty() {
+            let card = {
+                // Locked, so that the turn can't end between: its end takes the
+                // cards there are.
+                let turns = self.turns();
+                if !turns.contains_key(name) {
+                    return Err("The turn has ended".to_owned());
+                }
+                self.cards.hold_questions(name, &turn.chat, shown.clone())
+            };
+            self.ask_in_chat_app(turn, shown.clone());
+            let answers = self.cards.wait(card).await;
+            for question in &shown {
+                let id = question.prop("questionId");
+                let given = answers.iter().flatten().find(|given| given.prop("questionId") == id);
+                let kind = given.map_or(Js::str("cancelled"), |given| given.prop("kind"));
+                said.push(respond(question, &kind.js_string(), given)?);
+            }
+        }
+        // The order of the questions.
+        let at = |said: &Js| {
+            let id = said.prop("questionId");
+            questions.iter().position(|question| question.prop("questionId") == id)
+        };
+        said.sort_by_key(at);
+        Ok(Js::Arr(said))
+    }
+
+    /// Whether a chat app started the request of the turn, as Node asks its
+    /// relay. It does not wait for messaging: if that is off, not started or
+    /// failed to start, no chat app owns the turn.
+    fn in_chat_app(&self, turn: &Turn, batch: Option<&str>) -> bool {
+        let request = request_of(turn, batch);
+        let started = self.stores.messaging.as_ref().zip(request);
+        started.is_some_and(|(messaging, request)| messaging.started(&request))
+    }
+
     /// What `system_one` may be asked about.
     async fn tool_calls(&self, turn: &Turn, query: Js) -> Result<Js, String> {
         let live = self.stores.chats.as_ref().and_then(|chats| chats.live_turns().get(&turn.chat));
@@ -489,8 +588,7 @@ impl OwnTurnTools {
     fn ask_in_chat_app(&self, turn: &Turn, mut questions: Vec<Js>) {
         let Some(messaging) = self.stores.messaging.clone() else { return };
         let batch = questions.first().and_then(|first| string(first, "batchId"));
-        let batch = batch.filter(|_| turn.origin.is_some()).map(str::to_owned);
-        let Some(request_id) = turn.asks.clone().or(batch) else { return };
+        let Some(request) = request_of(turn, batch) else { return };
         questions.retain(|question| {
             !question.prop("approval").truthy()
                 && question.prop("type") != Js::str("sensitive-input")
@@ -498,9 +596,7 @@ impl OwnTurnTools {
         if questions.is_empty() {
             return;
         }
-        let (chat_id, origin) = (turn.chat.clone(), turn.origin.clone());
         tokio::spawn(async move {
-            let request = Request { chat_id, request_id, origin };
             if let Err(error) = messaging.ask(request, questions).await {
                 eprintln!("[coc-server] a chat app does not ask a chat's questions: {error}");
             }
@@ -612,6 +708,10 @@ fn policy(data_dir: &str, repo: Option<&str>) -> (Vec<String>, Vec<String>) {
     }
 }
 
+fn is_secret(question: &Js) -> bool {
+    question.prop("type") == Js::str("sensitive-input")
+}
+
 fn plain(error: impl ToString) -> String {
     error.to_string()
 }
@@ -635,6 +735,14 @@ fn tool_request(name: &str, arguments: &Value) -> Value {
 fn ended(tool: &str) -> Value {
     let text = format!("The turn has ended; cannot call tool \"{tool}\"");
     json!({ "content": [{ "type": "text", "text": text }], "isError": true })
+}
+
+/// The request that a chat app may know: the turn's own, or the questions'
+/// batch for a job with an origin.
+fn request_of(turn: &Turn, batch: Option<&str>) -> Option<Request> {
+    let batch = batch.filter(|_| turn.origin.is_some()).map(str::to_owned);
+    let request_id = turn.asks.clone().or(batch)?;
+    Some(Request { chat_id: turn.chat.clone(), request_id, origin: turn.origin.clone() })
 }
 
 /// Whether `origin` names the chat of a chat app that the job came from.
@@ -922,7 +1030,8 @@ impl Offer<'_> {
     /// The answer to `turn-tools`.
     fn answer(&self, built: &Built) -> Result<Value, String> {
         let names: Vec<&str> = built.tools.iter().map(|(tool, _)| *tool).collect();
-        let options = self.asked.place.options();
+        let mut options = self.asked.place.options();
+        options.set("sensitive", Js::Bool(on(self.config, &["features", "sensitiveInput"])));
         let tool = |(name, context): &Offered| {
             let known = definition(name, &options);
             let known = known.ok_or_else(|| format!("{name} has no definition"))?;

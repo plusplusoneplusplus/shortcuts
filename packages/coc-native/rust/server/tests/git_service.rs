@@ -1,7 +1,4 @@
-//! With `COC_SERVICE_OWNER_GIT_SERVICE=server` the front answers a repo's Git
-//! reads itself: the only thing it asks the (fake) Node server for is the
-//! repo's folder. That the answers equal Node's is checked by coc's
-//! `test/conformance/rust-front-services.conformance.test.ts`.
+//! The front answers `GitService`; a (fake) Node server hears what changed.
 
 use std::convert::Infallible;
 use std::io::Write;
@@ -19,7 +16,9 @@ use coc_native_core::forge_git::repo::RepoGit;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::chat_bindings::{BoundTo, ChatBindings};
-use coc_native_core::store::process_ops::{get_process_head_json, insert_process_json};
+use coc_native_core::store::process_ops::{
+    get_process_head_json, insert_process_json, register_workspace_json,
+};
 use coc_native_core::worktrees::Worktrees;
 use coc_server::internal::ErrorCode;
 use coc_server::rpc::Upstream;
@@ -113,6 +112,29 @@ fn git(root: &std::path::Path, args: &[&str]) {
     assert!(status.success(), "git {args:?}");
 }
 
+/// A front that owns `GitService` and what it needs, before any store is open.
+fn front(node: SocketAddr) -> (Registry, Stores) {
+    let owners = [("COC_SERVICE_OWNER_GIT_SERVICE".to_owned(), "server".to_owned())];
+    let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
+    let needed = ["SQLITE", "GIT_OPS", "NOTES_SYNC", "AGENT_CATALOG", "QUEUE"];
+    let owned = |key: &str| {
+        let store = key.strip_prefix("COC_STORE_OWNER_")?;
+        needed.contains(&store).then(|| "server".to_owned())
+    };
+    let stores = Stores::for_owners(&StoreOwners::from_env(owned).unwrap());
+    (Registry::for_owners(&owners, &upstream(node), &stores), stores)
+}
+
+/// The chat database in `data`, which has repo `r` at `folder`.
+async fn open_chats(stores: &Stores, data: &std::path::Path, folder: &str) -> Database {
+    let open = json!({ "dataDir": data });
+    stores.channel().get("sqlite", "open").unwrap()(open).await.unwrap();
+    let database = Database::open(data.join("processes.db"), false).unwrap();
+    let repo = json!({ "id": "r", "name": "r", "rootPath": folder });
+    register_workspace_json(&database, &repo.to_string()).unwrap();
+    database
+}
+
 async fn call(registry: &Registry, method: &str, body: &str) -> Answer {
     let mut headers = HeaderMap::new();
     headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
@@ -127,7 +149,7 @@ async fn call(registry: &Registry, method: &str, body: &str) -> Answer {
 }
 
 #[tokio::test]
-async fn answers_a_repos_reads_without_asking_node_for_more_than_its_folder() {
+async fn answers_a_repos_reads_without_asking_node() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap();
     git(&root, &["init", "-q", "-b", "main"]);
@@ -136,11 +158,11 @@ async fn answers_a_repos_reads_without_asking_node_for_more_than_its_folder() {
     git(&root, &["commit", "-q", "-m", "first"]);
     std::fs::write(root.join("a.txt"), "two\n").unwrap();
 
-    let owners = [("COC_SERVICE_OWNER_GIT_SERVICE".to_owned(), "server".to_owned())];
-    let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
     let folder = root.to_string_lossy().trim_start_matches(r"\\?\").to_owned();
-    let (node, seen) = fake_node(folder).await;
-    let registry = Registry::for_owners(&owners, &upstream(node), &Stores::default());
+    let (node, seen) = fake_node(folder.clone()).await;
+    let (registry, stores) = front(node);
+    let data = tempfile::tempdir().unwrap();
+    open_chats(&stores, data.path(), &folder).await;
 
     for (method, body, expected) in [
         ("Diff", r#"{"repoId":"r","path":"a.txt","stage":"CHANGE_STAGE_UNSTAGED"}"#, "+two"),
@@ -154,8 +176,7 @@ async fn answers_a_repos_reads_without_asking_node_for_more_than_its_folder() {
             r#"{"repoId":"r"}"#,
             r#""changes":[{"path":"a.txt","status":"FILE_STATUS_MODIFIED""#,
         ),
-        // Node's part of the answer.
-        ("GetStatus", r#"{"repoId":"r","skipChanges":true}"#, r#""autoPull":{"enabled":true"#),
+        ("GetStatus", r#"{"repoId":"r","skipChanges":true}"#, r#""autoPull":{}"#),
     ] {
         let Answer::Message(bytes) = call(&registry, method, body).await else {
             panic!("{method} {body} was not answered here")
@@ -163,44 +184,32 @@ async fn answers_a_repos_reads_without_asking_node_for_more_than_its_folder() {
         let text = String::from_utf8(bytes.to_vec()).unwrap();
         assert!(text.contains(expected), "{method}: {text}");
     }
-    let asked = std::mem::take(&mut *seen.lock().unwrap());
-    assert_eq!(asked, ["/rpc/coc.v1.GitService/GetStatus"; 8]);
+    assert!(seen.lock().unwrap().is_empty());
 
     let no_commits = call(&registry, "Diff", r#"{"repoId":"r","formatPatch":{}}"#).await;
     let Answer::Error(error) = no_commits else { panic!("not refused: {no_commits:?}") };
     assert_eq!(error.message, "format_patch.shas is required");
 
-    // Notes and unknown repos are Node's to answer.
-    let notes = r#"{"repoId":"r","notes":true}"#;
-    assert_eq!(call(&registry, "Diff", notes).await, Answer::Decline);
-    for part in ["notes", "notesMirror"] {
-        let body = format!(r#"{{"repoId":"r","{part}":true}}"#);
-        assert_eq!(call(&registry, "GetStatus", &body).await, Answer::Decline);
-    }
-    assert_eq!(call(&registry, "Compare", r#"{"repoId":"x"}"#).await, Answer::Decline);
+    let unknown = call(&registry, "Compare", r#"{"repoId":"x"}"#).await;
+    let Answer::Error(error) = unknown else { panic!("not refused: {unknown:?}") };
+    assert_eq!(error.code, Code::NotFound);
 }
 
 #[tokio::test]
 async fn answers_the_operations_node_records_once_it_opened_the_store() {
-    let owners = [("COC_SERVICE_OWNER_GIT_SERVICE".to_owned(), "server".to_owned())];
-    let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
-    let stores = |owner: &str| {
-        let value = |key: &str| (key == "COC_STORE_OWNER_GIT_OPS").then(|| owner.to_owned());
-        Stores::for_owners(&StoreOwners::from_env(value).unwrap())
-    };
-    let (node, _) = fake_node("/repo".into()).await;
-    let in_node = stores("node");
-    assert!(in_node.channel().get("git_ops", "create").is_none());
-    let methods = Registry::for_owners(&owners, &upstream(node), &in_node);
-    assert!(!methods.methods().contains(&"coc.v1.GitService/GetOperation"));
-
-    let stores = stores("server");
-    let registry = Registry::for_owners(&owners, &upstream(node), &stores);
+    let dir = tempfile::tempdir().unwrap();
+    git(dir.path(), &["init", "-q"]);
+    let folder = dir.path().to_string_lossy().into_owned();
+    let (node, _) = fake_node(folder.clone()).await;
+    let (registry, stores) = front(node);
     let latest = r#"{"repoId":"r"}"#;
-    assert_eq!(call(&registry, "GetOperation", latest).await, Answer::Decline);
+    let Answer::Error(early) = call(&registry, "GetOperation", latest).await else {
+        panic!("not refused")
+    };
+    assert_eq!(early.code, Code::Unavailable);
 
     // What `GitOpsStore` in src/forge-git-repo.ts sends.
-    let dir = tempfile::tempdir().unwrap();
+    open_chats(&stores, dir.path(), &folder).await;
     let channel = stores.channel();
     let send = |op: &str, data_dir: &std::path::Path, input: serde_json::Value| {
         let body = json!({"dataDir": data_dir, "maxJobs": 10, "input": input.to_string()});
@@ -259,14 +268,14 @@ async fn writable(
     git(&root, &["add", "-A"]);
     git(&root, &["commit", "-q", "-m", "first"]);
     let folder = root.to_string_lossy().trim_start_matches(r"\\?\").to_owned();
-    let (node, seen) = fake_node(folder).await;
-    let owners = [("COC_SERVICE_OWNER_GIT_SERVICE".to_owned(), "server".to_owned())];
-    let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
-    let stores = Stores::for_owners(
-        &StoreOwners::from_env(|key| (key == "COC_STORE_OWNER_GIT_OPS").then(|| "server".into()))
-            .unwrap(),
-    );
-    let registry = Registry::for_owners(&owners, &upstream(node), &stores);
+    let (node, seen) = fake_node(folder.clone()).await;
+    let (registry, stores) = front(node);
+    let data = root.join(".git").join("coc");
+    std::fs::create_dir(&data).unwrap();
+    let (channel, jobs) = (stores.channel(), r#"{"now":""}"#);
+    open_chats(&stores, &data, &folder).await;
+    let open = json!({ "dataDir": data, "maxJobs": 10, "input": jobs });
+    channel.get("git_ops", "mark_stale_running_jobs").unwrap()(open).await.unwrap();
     (root, registry, stores, node, seen)
 }
 
@@ -286,7 +295,7 @@ fn message(answer: Answer) -> String {
 #[tokio::test]
 async fn runs_local_operations_and_tells_node_what_changed() {
     let dir = tempfile::tempdir().unwrap();
-    let (root, registry, _, _, seen) = writable(dir.path()).await;
+    let (root, registry, _, node, seen) = writable(dir.path()).await;
     std::fs::write(root.join("a.txt"), "two\n").unwrap();
     std::fs::write(root.join("b.txt"), "new\n").unwrap();
     for (op, expected, trigger) in [
@@ -330,7 +339,8 @@ async fn runs_local_operations_and_tells_node_what_changed() {
     }
     assert_eq!(std::fs::read_to_string(root.join("a.txt")).unwrap(), "one\n");
 
-    // Notes, chats, and jobs before Node opened their store.
+    // Before the stores are open.
+    let (early, _) = front(node);
     for op in [
         r#""notes":true,"commit":{"message":"x"}"#,
         r#""pull":{}"#,
@@ -338,8 +348,9 @@ async fn runs_local_operations_and_tells_node_what_changed() {
         r#""reword":{"sha":"a","title":"b"}"#,
         r#""abortOperation":{}"#,
     ] {
-        let answer = call(&registry, "Run", &format!(r#"{{"repoId":"r",{op}}}"#)).await;
-        assert_eq!(answer, Answer::Decline, "{op}");
+        let answer = call(&early, "Run", &format!(r#"{{"repoId":"r",{op}}}"#)).await;
+        let Answer::Error(early) = answer else { panic!("{op}: {answer:?}") };
+        assert_eq!(early.code, Code::Unavailable, "{op}: {}", early.message);
     }
     let two = r#"{"repoId":"r","discard":{},"stage":{}}"#;
     let Answer::Error(refusal) = call(&registry, "Run", two).await else { panic!("one operation") };
@@ -350,10 +361,7 @@ async fn runs_local_operations_and_tells_node_what_changed() {
 #[tokio::test]
 async fn background_operations_record_a_job_and_settle_it() {
     let dir = tempfile::tempdir().unwrap();
-    let data = tempfile::tempdir().unwrap();
     let (_root, registry, stores, _, seen) = writable(dir.path()).await;
-    let open = json!({"dataDir": data.path(), "maxJobs": 10, "input": r#"{"now":""}"#});
-    stores.channel().get("git_ops", "mark_stale_running_jobs").unwrap()(open).await.unwrap();
 
     let none = message(call(&registry, "Run", r#"{"repoId":"r","continueOperation":{}}"#).await);
     assert!(
@@ -432,10 +440,7 @@ async fn job_result(registry: &Registry, started: &str) -> serde_json::Value {
 #[tokio::test]
 async fn stopped_am_is_reported_as_am_and_can_continue() {
     let dir = tempfile::tempdir().unwrap();
-    let data = tempfile::tempdir().unwrap();
-    let (root, registry, stores, _, _) = writable(dir.path()).await;
-    let open = json!({"dataDir": data.path(), "maxJobs": 10, "input": r#"{"now":""}"#});
-    stores.channel().get("git_ops", "mark_stale_running_jobs").unwrap()(open).await.unwrap();
+    let (root, registry, _, _, _) = writable(dir.path()).await;
     std::fs::write(root.join("a.txt"), "two\n").unwrap();
     git(&root, &["add", "a.txt"]);
     git(&root, &["commit", "-q", "-m", "second"]);
@@ -461,12 +466,7 @@ async fn stopped_cherry_pick_and_revert_can_continue_or_abort() {
     for operation in ["cherry-pick", "revert"] {
         for action in ["continue", "abort"] {
             let dir = tempfile::tempdir().unwrap();
-            let data = tempfile::tempdir().unwrap();
-            let (root, registry, stores, _, _) = writable(dir.path()).await;
-            let open = json!({"dataDir": data.path(), "maxJobs": 10, "input": r#"{"now":""}"#});
-            stores.channel().get("git_ops", "mark_stale_running_jobs").unwrap()(open)
-                .await
-                .unwrap();
+            let (root, registry, _, _, _) = writable(dir.path()).await;
             std::fs::write(root.join("a.txt"), "two\n").unwrap();
             git(&root, &["add", "a.txt"]);
             git(&root, &["commit", "-q", "-m", "second"]);
@@ -510,10 +510,7 @@ async fn stopped_cherry_pick_and_revert_can_continue_or_abort() {
 #[tokio::test]
 async fn unsolved_rebase_reports_gits_reason() {
     let dir = tempfile::tempdir().unwrap();
-    let data = tempfile::tempdir().unwrap();
-    let (root, registry, stores, _, _) = writable(dir.path()).await;
-    let open = json!({"dataDir": data.path(), "maxJobs": 10, "input": r#"{"now":""}"#});
-    stores.channel().get("git_ops", "mark_stale_running_jobs").unwrap()(open).await.unwrap();
+    let (root, registry, _, _, _) = writable(dir.path()).await;
     std::fs::write(root.join("a.txt"), "two\n").unwrap();
     git(&root, &["add", "a.txt"]);
     git(&root, &["commit", "-q", "-m", "second"]);
@@ -534,10 +531,7 @@ async fn rewording_an_older_commit_preserves_its_complete_body() {
         "title without description",
     ] {
         let dir = tempfile::tempdir().unwrap();
-        let data = tempfile::tempdir().unwrap();
-        let (root, registry, stores, _, _) = writable(dir.path()).await;
-        let open = json!({"dataDir": data.path(), "maxJobs": 10, "input": r#"{"now":""}"#});
-        stores.channel().get("git_ops", "mark_stale_running_jobs").unwrap()(open).await.unwrap();
+        let (root, registry, _, _, _) = writable(dir.path()).await;
         std::fs::write(root.join("a.txt"), "two\n").unwrap();
         git(&root, &["add", "a.txt"]);
         git_text(&root, &["-c", "commit.cleanup=verbatim", "commit", "-q", "-F", "-"], Some(commit_message));
@@ -576,22 +570,17 @@ async fn answers_a_commit_with_its_chat_once_the_chat_database_is_open() {
     let head = Command::new("git").current_dir(&root).args(["rev-parse", "HEAD"]).output().unwrap();
     let sha = String::from_utf8(head.stdout).unwrap().trim().to_owned();
 
-    let owners = [("COC_SERVICE_OWNER_GIT_SERVICE".to_owned(), "server".to_owned())];
-    let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
     let folder = root.to_string_lossy().trim_start_matches(r"\\?\").to_owned();
-    let (node, seen) = fake_node(folder).await;
-    let in_node = Registry::for_owners(&owners, &upstream(node), &Stores::default());
-    assert!(!in_node.methods().contains(&"coc.v1.GitService/GetCommit"));
-
-    let owned = |key: &str| (key == "COC_STORE_OWNER_SQLITE").then(|| "server".to_owned());
-    let stores = Stores::for_owners(&StoreOwners::from_env(owned).unwrap());
-    let registry = Registry::for_owners(&owners, &upstream(node), &stores);
+    let (node, seen) = fake_node(folder.clone()).await;
+    let (registry, stores) = front(node);
     let body = format!(r#"{{"repoId":"r","sha":"{sha}"}}"#);
-    assert_eq!(call(&registry, "GetCommit", &body).await, Answer::Decline);
+    let Answer::Error(early) = call(&registry, "GetCommit", &body).await else {
+        panic!("not refused")
+    };
+    assert_eq!(early.code, Code::Unavailable);
 
     let data = tempfile::tempdir().unwrap();
-    let open = stores.channel();
-    open.get("sqlite", "open").unwrap()(json!({ "dataDir": data.path() })).await.unwrap();
+    open_chats(&stores, data.path(), &folder).await;
     let answer = async || match call(&registry, "GetCommit", &body).await {
         Answer::Message(bytes) => serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
         other => panic!("{other:?}"),
@@ -666,14 +655,9 @@ async fn lists_and_removes_the_worktrees_while_the_setting_is_on() {
     git(&root, &["commit", "-q", "--allow-empty", "-m", "first"]);
     let folder = root.to_string_lossy().trim_start_matches(r"\\?\").to_owned();
     let (node, _) = fake_node(folder.clone()).await;
-    let owners = [("COC_SERVICE_OWNER_GIT_SERVICE".to_owned(), "server".to_owned())];
-    let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
-    let owned = |key: &str| (key == "COC_STORE_OWNER_SQLITE").then(|| "server".to_owned());
-    let stores = Stores::for_owners(&StoreOwners::from_env(owned).unwrap());
-    let registry = Registry::for_owners(&owners, &upstream(node), &stores);
+    let (registry, stores) = front(node);
     let data = tempfile::tempdir().unwrap();
-    let open = stores.channel();
-    open.get("sqlite", "open").unwrap()(json!({ "dataDir": data.path() })).await.unwrap();
+    open_chats(&stores, data.path(), &folder).await;
 
     // As Node does: another connection to the file makes the worktree.
     let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
@@ -726,9 +710,7 @@ async fn network_operations_use_the_repos_account_or_fail() {
     let data = tempfile::tempdir().unwrap();
     let remote = data.path().join("remote.git");
     git(data.path(), &["init", "-q", "--bare", "-b", "main", remote.to_str().unwrap()]);
-    let (root, registry, stores, _, seen) = writable(dir.path()).await;
-    let open = json!({"dataDir": data.path(), "maxJobs": 10, "input": r#"{"now":""}"#});
-    stores.channel().get("git_ops", "mark_stale_running_jobs").unwrap()(open).await.unwrap();
+    let (root, registry, _, _, seen) = writable(dir.path()).await;
     git(&root, &["remote", "add", "origin", remote.to_str().unwrap()]);
     let run = async |op: &str| {
         message(call(&registry, "Run", &format!(r#"{{"repoId":"r",{op}}}"#)).await)

@@ -1,8 +1,7 @@
 /**
- * With `COC_STORE_OWNER_PR_WATCHES=server` coc-server binds the pull requests
- * a chat opened to it when a turn ends, and gives a project's thread a watch on
- * each, once. Node does so only after a chat's first turn. Some servers are
- * killed on the way. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * coc-server binds the pull requests a chat opened to it when a turn ends, and
+ * gives a project's thread a watch on each, once. Some servers are killed on
+ * the way. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';
@@ -16,8 +15,6 @@ import { TriggerStore } from '../../src/server/triggers/trigger-store';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();
-const WATCHES = { COC_STORE_OWNER_PR_WATCHES: 'server' };
-const ALL = { ...WATCHES, COC_STORE_OWNER_QUEUE: 'server', COC_STORE_OWNER_CHAT_DELIVERY: 'server' };
 const ORIGIN = 'gh_acme_app';
 /** The first row of a task that has begun, and of a watch. */
 const BEGUN = "SELECT 1 FROM queue_tasks WHERE started_at IS NOT NULL";
@@ -33,13 +30,13 @@ describe.skipIf(why !== undefined)(`Rust front opened pull requests${why ? ` [sk
      * End a turn of a project's chat whose agent opened a pull request before.
      * No agent is signed in here, so the turn fails; it is looked at all the same.
      */
-    async function setUp(owners: Record<string, string>) {
+    async function setUp() {
         const dataDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-opened-')));
         cleanups.push(() => fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
         fs.writeFileSync(path.join(dataDir, 'config.yaml'), 'skills:\n  autoUpdate: false\n  defaultSkills: []\n');
         const root = path.join(dataDir, 'app');
         fs.mkdirSync(root);
-        const serve = () => startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', ...owners }, false, dataDir);
+        const serve = () => startRustFront('127.0.0.1', {}, false, dataDir);
         let front: RustFront = await serve();
         cleanups.push(() => front.close());
         const transport = () => createConnectTransport({ baseUrl: `${front.url}/rpc` });
@@ -91,32 +88,25 @@ describe.skipIf(why !== undefined)(`Rust front opened pull requests${why ? ` [sk
     const ONCE = { bound: BOUND, watches: [{ processId: 'thread', status: 'active', event: { originId: ORIGIN, prId: '7', repairScope: 'ci-and-conflicts' } }] };
 
     it('watches it once, and not again after it was turned off', async () => {
-        const run = async (owners: Record<string, string>) => {
-            const host = await setUp(owners);
-            await host.say('go on');
-            const first = await host.ended(2);
-            await host.say('and on');
-            const second = await host.ended(3);
-            await host.turnOff();
-            await host.say('once more');
-            return { first, second, off: await host.ended(4) };
-        };
-        const results = await Promise.all([WATCHES, ALL].map(run));
-        for (const result of results) {expect(result).toEqual({ first: ONCE, second: ONCE, off: { bound: BOUND, watches: [] } });}
+        const host = await setUp();
+        await host.say('go on');
+        expect(await host.ended(2)).toEqual(ONCE);
+        await host.say('and on');
+        expect(await host.ended(3)).toEqual(ONCE);
+        await host.turnOff();
+        await host.say('once more');
+        expect(await host.ended(4)).toEqual({ bound: BOUND, watches: [] });
     }, 180_000);
 
     it.each([
         { cutOff: 'while the turn runs', kill: BEGUN },
         { cutOff: 'once the watch is made', kill: WATCHED },
     ])('watches it once when the servers are killed $cutOff', async ({ kill }) => {
-        const run = async (owners: Record<string, string>) => {
-            const host = await setUp(owners);
-            await host.say('go on');
-            await vi.waitFor(() => expect(host.row(kill)).toBeDefined(), { timeout: 60_000, interval: 1 });
-            await host.restart();
-            await host.say('and on');
-            return host.ended(2);
-        };
-        expect(await Promise.all([WATCHES, ALL].map(run))).toEqual([ONCE, ONCE]);
+        const host = await setUp();
+        await host.say('go on');
+        await vi.waitFor(() => expect(host.row(kill)).toBeDefined(), { timeout: 60_000, interval: 1 });
+        await host.restart();
+        await host.say('and on');
+        expect(await host.ended(2)).toEqual(ONCE);
     }, 180_000);
 });

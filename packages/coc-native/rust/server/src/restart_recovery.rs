@@ -108,6 +108,7 @@ impl RestartRecovery {
             eprintln!("[coc-server] settled {settled} chat(s) that the restart cut off");
         }
         drop_status_lines(&database).map_err(failed)?;
+        drop_all_secret_cards(&database).map_err(failed)?;
         // Saved first: another stop before they have a plan finds them again.
         let (now, pid) = (now_millis() as f64, f64::from(std::process::id()));
         let mut intent = None;
@@ -342,6 +343,7 @@ fn settle_chats(database: &Database, continued: &HashSet<String>) -> Stored<(Vec
 /// Whether `chat` failed and can continue.
 fn settle_chat(database: &Database, chat: &str, continued: &HashSet<String>) -> Stored<bool> {
     let Some(head) = head(database, chat)? else { return Ok(false) };
+    drop_secret_cards(database, chat, &head)?;
     let mut metadata = head.prop("metadata");
     let mut compaction = metadata.prop("compaction");
     let compacting = text(&compaction, "state") == Some("running");
@@ -373,6 +375,32 @@ fn settle_chat(database: &Database, chat: &str, continued: &HashSet<String>) -> 
     }
     update(database, chat, fields)?;
     Ok(settled.resume)
+}
+
+/// The same for every chat, whatever its status: no call of this run waits for
+/// a card that an earlier run left. The stored cards are only looked at for
+/// their type; nothing answered is read.
+fn drop_all_secret_cards(database: &Database) -> Stored<()> {
+    for chat in process::chats_with_secret_card(database)? {
+        database.transaction(|| match head(database, &chat)? {
+            Some(head) => drop_secret_cards(database, &chat, &head),
+            None => Ok(()),
+        })?;
+    }
+    Ok(())
+}
+
+/// The cards that asked for a secret belong to a call that this restart cut
+/// off, so nobody can answer them any more.
+fn drop_secret_cards(database: &Database, chat: &str, head: &Js) -> Stored<()> {
+    let Js::Arr(asked) = head.prop("pendingAskUser") else { return Ok(()) };
+    let secret = |question: &Js| question.prop("type") == Js::str("sensitive-input");
+    if asked.iter().any(secret) {
+        let open: Vec<Js> = asked.into_iter().filter(|question| !secret(question)).collect();
+        let open = if open.is_empty() { Js::Undef } else { Js::Arr(open) };
+        update(database, chat, vec![("pendingAskUser", open)])?;
+    }
+    Ok(())
 }
 
 /// Commands that chats left running are only known while the server runs, so

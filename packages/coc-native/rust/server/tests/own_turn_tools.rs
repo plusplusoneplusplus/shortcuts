@@ -8,6 +8,7 @@ use std::process::Command;
 use std::sync::Arc;
 
 use coc_base::store_owner::StoreOwners;
+use coc_native_core::ralph::json::Js;
 use coc_native_core::remote_servers::identity::get_or_create;
 use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process::delete_process;
@@ -265,12 +266,18 @@ impl Setup {
 
     /// The next card on the live turn.
     async fn card(&self, lines: &mut mpsc::UnboundedReceiver<Line>) -> Value {
-        loop {
-            let Some(Line::Event { event, .. }) = lines.recv().await else { continue };
-            if event.prop("type").js_string() == "ask-user" {
-                return serde_json::from_str(&event.prop("askUser").stringify().unwrap()).unwrap();
+        let limit = std::time::Duration::from_secs(20);
+        let next = async {
+            loop {
+                let line = lines.recv().await.expect("the events end before a card is shown");
+                let Line::Event { event, .. } = line else { continue };
+                if event.prop("type").js_string() == "ask-user" {
+                    return serde_json::from_str(&event.prop("askUser").stringify().unwrap())
+                        .unwrap();
+                }
             }
-        }
+        };
+        tokio::time::timeout(limit, next).await.expect("a card is shown")
     }
 
     /// What becomes of a call that the user answers with `said`.
@@ -790,4 +797,507 @@ async fn an_artifact_saved_without_node_is_a_success_that_the_chat_hears_of_once
         ],
         "{updates:?}"
     );
+}
+
+// ask_user's secret questions, with made-up values only.
+
+#[cfg(unix)]
+const VALUE: &str = "made-up-cookie-1";
+
+struct Via<'a>(&'a Setup, &'a str);
+
+impl coc_native_core::llm_tools::Host for Via<'_> {
+    fn call<'a>(
+        &'a self,
+        op: &'a str,
+        args: Vec<Js>,
+    ) -> coc_native_core::llm_tools::HostFuture<'a> {
+        Box::pin(async move {
+            let text = |arg: &Js| arg.stringify().unwrap_or_else(|| "null".into());
+            let args: Vec<Value> =
+                args.iter().map(|arg| serde_json::from_str(&text(arg)).unwrap()).collect();
+            let said = self.0.operation(self.1, op, Value::Array(args)).await;
+            coc_native_core::llm_tools::host_answer(&said.to_string())
+        })
+    }
+}
+
+fn secret_question() -> Value {
+    json!({
+        "question": "Cookie?", "type": "sensitive-input", "sink": "browser.cookies",
+        "sinkArgs": { "domain": "example.com" },
+    })
+}
+
+fn color_question() -> Value {
+    json!({ "question": "Color?", "type": "text" })
+}
+
+fn sensitive_on() -> Value {
+    json!({ "config": { "features": { "sensitiveInput": true } } })
+}
+
+fn switch(server: &Setup, on: bool) {
+    let change = [("features.sensitiveInput".to_owned(), Js::Bool(on))];
+    server.stores.settings.as_ref().unwrap().update(&change, &[]).unwrap();
+}
+
+impl Setup {
+    /// What the `ask_user` tool gives the agent, or the refusal it gives.
+    async fn tool(&self, turn: &str, questions: &Value) -> Result<Value, String> {
+        let args = Js::parse(&json!({ "questions": questions }).to_string()).unwrap();
+        let context = Js::obj(vec![]);
+        let host = Via(self, turn);
+        let done = coc_native_core::llm_tools::run("ask_user", &args, &context, &host);
+        match done.await {
+            Err(error) => Err(error.message),
+            Ok(said) => match serde_json::from_str::<Value>(&said.stringify().unwrap()).unwrap() {
+                Value::Object(only) if only.len() == 1 && only["error"].is_string() => {
+                    Err(only["error"].as_str().unwrap().to_owned())
+                }
+                said => Ok(said),
+            },
+        }
+    }
+
+    /// A tool call whose cards the user answers with each of `replies(cards)`
+    /// in turn: the tool's result, what each answer got, and the events the
+    /// pages got.
+    async fn with_user(
+        &self,
+        questions: &Value,
+        replies: impl Fn(&[Value]) -> Vec<Value>,
+    ) -> (Result<Value, String>, Vec<Value>, String) {
+        let count = questions.as_array().unwrap().len();
+        let live = self.live();
+        let (_, mut lines) = live.follow();
+        let user = async {
+            let mut cards = Vec::new();
+            for _ in 0..count {
+                cards.push(self.card(&mut lines).await);
+            }
+            let mut acts = Vec::new();
+            for answers in replies(&cards) {
+                let args = json!({ "batch": cards[0]["batchId"], "answers": answers });
+                let body = json!({ "chatId": CHAT, "act": "answer", "args": args });
+                acts.push(self.own.answer("chat-act", &body).await.unwrap().unwrap());
+            }
+            let mut events = String::new();
+            while let Ok(Line::Event { event, .. }) = lines.try_recv() {
+                events += &event.stringify().unwrap_or_default();
+            }
+            (acts, events)
+        };
+        let both = async { tokio::join!(self.tool("t", questions), user) };
+        let limit = std::time::Duration::from_secs(20);
+        let (said, (acts, events)) =
+            tokio::time::timeout(limit, both).await.expect("the call ends");
+        (said, acts, events)
+    }
+}
+
+fn of(cards: &[Value], kind: &str) -> Value {
+    cards.iter().find(|card| card["type"] == kind).unwrap().clone()
+}
+
+fn secret_answers(card: &Value, answer: Value) -> Value {
+    let mut answer = answer;
+    answer["questionId"] = card["questionId"].clone();
+    json!([answer])
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn every_end_of_a_secret_question_answers_the_call_once() {
+    let server = setup(&sensitive_on()).await;
+    server.open("t", &request(json!({}))).await;
+    let ask = json!([secret_question()]);
+    let cases = [
+        (json!({ "receipt": { "ok": true, "count": 2 } }), "receipt"),
+        (json!({ "receipt": { "ok": false, "reason": "import-failed" } }), "refused import"),
+        (json!({ "skipped": true }), "skipped"),
+        (json!({ "skipped": true, "reason": "unavailable" }), "unavailable"),
+        (json!({ "deferred": true }), "deferred"),
+        (
+            json!({ "deferred": true, "reason": "needs-context", "note": "made-up note 1" }),
+            "deferred with a note",
+        ),
+    ];
+    for (answer, name) in cases {
+        let (said, acts, _) =
+            server.with_user(&ask, |cards| vec![secret_answers(&cards[0], answer.clone())]).await;
+        assert_eq!(acts, [json!({ "done": null })], "{name}");
+        let said = &said.unwrap()[0];
+        match name {
+            "receipt" => {
+                let sunk = json!({ "ok": true, "sink": "browser.cookies", "domain": "example.com", "count": 2 });
+                assert_eq!((&said["answer"], &said["skipped"]), (&sunk, &json!(false)));
+            }
+            "refused import" => {
+                assert_eq!(said["answer"]["ok"], false);
+                assert_eq!(said["answer"]["reason"], "import-failed");
+            }
+            "skipped" => assert_eq!(
+                (&said["skipped"], &said["reason"]),
+                (&json!(true), &json!("user-skipped"))
+            ),
+            "unavailable" => {
+                assert_eq!(said["reason"], "unavailable");
+                assert!(said["guidance"].as_str().unwrap().contains("CoC desktop"), "{said}");
+            }
+            _ => {
+                assert_eq!(
+                    (&said["deferred"], &said["reason"]),
+                    (&json!(true), &json!("needs-context"))
+                );
+                // The note is for the agent, as with Node.
+                let note = (name == "deferred with a note").then(|| json!("made-up note 1"));
+                assert_eq!(said.get("note").cloned(), note, "{said}");
+            }
+        }
+        assert!(open_questions(&server).is_empty(), "{name}");
+    }
+
+    // The turn ends or is steered, while the card waits: the call is answered
+    // as cancelled and no card stays.
+    let live = server.live();
+    let (_, mut lines) = live.follow();
+    let user = async {
+        let card = server.card(&mut lines).await;
+        assert_eq!(open_questions(&server).len(), 1);
+        assert!(server.own.hear("turn-tools-ended", &json!({ "turn": "t" })).await);
+        card
+    };
+    let (said, card) = tokio::join!(server.tool("t", &ask), user);
+    assert_eq!(said.unwrap()[0]["reason"], "cancelled");
+    assert!(open_questions(&server).is_empty());
+    // A second answer to the card is refused as before.
+    let late = json!({ "receipt": { "ok": true, "count": 1 }, "questionId": card["questionId"] });
+    assert_eq!(server.refused(&card["batchId"], late).await, 404);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_second_answer_to_a_settled_secret_card_is_refused() {
+    let server = setup(&sensitive_on()).await;
+    server.open("t", &request(json!({}))).await;
+    let ask = json!([secret_question()]);
+    let receipt = |cards: &[Value]| {
+        secret_answers(&cards[0], json!({ "receipt": { "ok": true, "count": 1 } }))
+    };
+    let (said, acts, _) =
+        server.with_user(&ask, |cards| vec![receipt(cards), receipt(cards)]).await;
+    said.unwrap();
+    assert_eq!(acts[0], json!({ "done": null }));
+    assert_eq!(acts[1]["refused"]["status"], 404, "{acts:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_is_asked_for_a_secret_in_a_turn_that_a_timer_started() {
+    let server = setup(&sensitive_on()).await;
+    let mut cron = request(json!({ "context": { "source": "cron", "cronId": "c" } }));
+    cron["first"] = json!(false);
+    server.open("cron", &cron).await;
+    let ask = json!([secret_question(), color_question()]);
+    let limit = std::time::Duration::from_secs(10);
+    let said = tokio::time::timeout(limit, server.tool("cron", &ask)).await.unwrap().unwrap();
+    let said = said.as_array().unwrap();
+    assert_eq!(said.len(), 2);
+    for one in said {
+        assert_eq!(
+            (&one["skipped"], &one["reason"]),
+            (&json!(true), &json!("unavailable")),
+            "{one}"
+        );
+    }
+    assert!(said[0]["guidance"].as_str().unwrap().contains("CoC desktop"));
+    assert!(open_questions(&server).is_empty());
+    // The server answers a wait of that turn the same, as the tool is not the only way in.
+    let wait =
+        json!([[{ "questionId": "s", "type": "sensitive-input", "sink": "browser.cookies" }]]);
+    let waited = server.operation("cron", "askUser.wait", wait).await;
+    assert_eq!(waited["ok"][0]["reason"], "unavailable", "{waited}");
+    assert!(open_questions(&server).is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_setting_decides_while_the_server_runs() {
+    let server = setup(&json!({ "config": {} })).await;
+    let refusal = "ask_user question type \"sensitive-input\" is not enabled on this server";
+    let described = |tools: &Value| {
+        let tool =
+            tools["tools"].as_array().unwrap().iter().find(|tool| tool["name"] == "ask_user");
+        tool.unwrap()["description"].as_str().unwrap().contains("sensitive-input")
+    };
+    let sensitive = |turn: &str| {
+        let turn = turn.to_owned();
+        let server = &server;
+        async move {
+            server.operation(&turn, "askUser.turn", json!([])).await["ok"]["sensitive"].clone()
+        }
+    };
+    let ask = json!([secret_question()]);
+    for (round, on) in [false, true, false, true].into_iter().enumerate() {
+        switch(&server, on);
+        let turn = format!("t{round}");
+        let tools = server.open(&turn, &request(json!({}))).await;
+        assert_eq!(described(&tools), on, "round {round}");
+        assert_eq!(sensitive(&turn).await, json!(on), "round {round}");
+        if on {
+            let said = Via(&server, &turn);
+            let args = Js::parse(&json!({ "questions": ask }).to_string()).unwrap();
+            let live = server.live();
+            let (_, mut lines) = live.follow();
+            let user = async {
+                let card = server.card(&mut lines).await;
+                let answer = secret_answers(&card, json!({ "skipped": true }));
+                let args = json!({ "batch": card["batchId"], "answers": answer });
+                let body = json!({ "chatId": CHAT, "act": "answer", "args": args });
+                server.own.answer("chat-act", &body).await.unwrap().unwrap();
+            };
+            let context = Js::obj(vec![]);
+            let run = coc_native_core::llm_tools::run("ask_user", &args, &context, &said);
+            let limit = std::time::Duration::from_secs(20);
+            let both = async { tokio::join!(run, user) };
+            let (said, ()) = tokio::time::timeout(limit, both).await.expect("the call ends");
+            assert!(said.is_ok(), "round {round}");
+        } else {
+            let said = server.tool(&turn, &ask).await;
+            assert_eq!(said.unwrap_err(), refusal, "round {round}");
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_secret_and_a_question_asked_together_are_answered_together() {
+    let server = setup(&sensitive_on()).await;
+    server.open("t", &request(json!({}))).await;
+    let ask = json!([secret_question(), color_question()]);
+    let both = |cards: &[Value]| {
+        let (secret, color) = (of(cards, "sensitive-input"), of(cards, "text"));
+        json!([
+            { "questionId": color["questionId"], "answer": "made-up-color-1" },
+            { "questionId": secret["questionId"], "receipt": { "ok": true, "count": 1 } },
+        ])
+    };
+    let only_color = |cards: &[Value]| json!([{ "questionId": of(cards, "text")["questionId"], "answer": "made-up-color-1" }]);
+    // A part of the batch is no answer: the cards stay.
+    let (said, acts, _) =
+        server.with_user(&ask, |cards| vec![only_color(cards), both(cards)]).await;
+    assert_eq!(acts[0]["refused"]["status"], 400, "{acts:?}");
+    assert_eq!(acts[1], json!({ "done": null }));
+    let said = said.unwrap();
+    // In the order asked, the secret first.
+    assert_eq!(said[0]["answer"]["ok"], true, "{said}");
+    assert_eq!(said[1]["answer"], "made-up-color-1", "{said}");
+    assert!(open_questions(&server).is_empty());
+
+    // The secret is skipped, the question answered.
+    let skip = |cards: &[Value]| {
+        json!([
+            { "questionId": of(cards, "text")["questionId"], "answer": "made-up-color-2" },
+            { "questionId": of(cards, "sensitive-input")["questionId"], "skipped": true },
+        ])
+    };
+    let (said, _, _) = server.with_user(&ask, |cards| vec![skip(cards)]).await;
+    let said = said.unwrap();
+    assert_eq!(said[0]["reason"], "user-skipped", "{said}");
+    assert_eq!(said[1]["answer"], "made-up-color-2", "{said}");
+}
+
+#[cfg(unix)]
+struct Output {
+    file: std::fs::File,
+    saved: [i32; 2],
+}
+
+#[cfg(unix)]
+impl Output {
+    /// Everything the process writes to its output and error from now on.
+    fn capture() -> Output {
+        use std::os::fd::AsRawFd;
+        let file = tempfile::tempfile().unwrap();
+        let saved = unsafe { [libc::dup(1), libc::dup(2)] };
+        unsafe {
+            libc::dup2(file.as_raw_fd(), 1);
+            libc::dup2(file.as_raw_fd(), 2);
+        }
+        Output { file, saved }
+    }
+
+    fn restore(&self) {
+        unsafe {
+            libc::dup2(self.saved[0], 1);
+            libc::dup2(self.saved[1], 2);
+        }
+    }
+
+    fn text(&mut self) -> String {
+        use std::io::{Read, Seek};
+        self.restore();
+        let mut text = Vec::new();
+        self.file.rewind().unwrap();
+        self.file.read_to_end(&mut text).unwrap();
+        String::from_utf8_lossy(&text).into_owned()
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Output {
+    fn drop(&mut self) {
+        self.restore();
+        unsafe {
+            libc::close(self.saved[0]);
+            libc::close(self.saved[1]);
+        }
+    }
+}
+
+/// Every row of every table of the chat database, as text.
+#[cfg(unix)]
+fn stored(server: &Setup) -> String {
+    use coc_native_core::sqlite::{Parameters, Value as Cell};
+    let database = server.stores.chats.as_ref().unwrap().get().unwrap();
+    let all = |sql: &str| database.prepare(sql).all(&Parameters::None).unwrap();
+    let mut text = String::new();
+    for table in all("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name") {
+        let Cell::Text(name) = &table["name"] else { panic!("a table without a name") };
+        for row in all(&format!("SELECT * FROM \"{name}\"")) {
+            for (column, cell) in row {
+                text += &match cell {
+                    Cell::Text(cell) => format!("{name}.{column}={cell}\n"),
+                    Cell::Blob(cell) => {
+                        format!("{name}.{column}={}\n", String::from_utf8_lossy(&cell))
+                    }
+                    cell => format!("{name}.{column}={cell:?}\n"),
+                };
+            }
+        }
+    }
+    text
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_value_sent_for_a_secret_is_refused_and_kept_nowhere() {
+    let server = setup(&sensitive_on()).await;
+    server.open("t", &request(json!({}))).await;
+    let mut output = Output::capture();
+    let ask = json!([secret_question()]);
+    let wrong = |cards: &[Value]| {
+        let id = &cards[0]["questionId"];
+        let receipt = json!({ "ok": true, "count": 1 });
+        [
+            json!({ "questionId": id, "answer": VALUE }),
+            json!({ "questionId": id, "text": VALUE, "receipt": receipt }),
+            json!({ "questionId": id, "options": [VALUE], "receipt": receipt }),
+            json!({ "questionId": id, "note": VALUE, "receipt": receipt }),
+            json!({ "questionId": id, "receipt": { "ok": false, "reason": VALUE } }),
+            json!({ "questionId": id, "skipped": true, "note": VALUE }),
+            json!({ "questionId": id, "note": VALUE }),
+            json!({ "questionId": id, "deferred": true, "note": VALUE, "receipt": receipt }),
+            json!({ "questionId": id, "deferred": true, "skipped": true, "note": VALUE }),
+            json!({ "questionId": id, "deferred": true, "answer": VALUE, "note": VALUE }),
+            json!({ "questionId": id, "answers": [VALUE], "receipt": receipt }),
+        ]
+        .into_iter()
+        .map(|answer| json!([answer]))
+        .chain([secret_answers(&cards[0], json!({ "receipt": receipt }))])
+        .collect()
+    };
+    let (said, acts, events) = server.with_user(&ask, wrong).await;
+    let said = said.unwrap();
+    // The card stayed open after each refusal, and the receipt ended the call.
+    let (refusals, done) = acts.split_at(acts.len() - 1);
+    assert_eq!(done, [json!({ "done": null })]);
+    let fixed = refusals[0]["refused"]["message"].as_str().unwrap();
+    for refusal in refusals {
+        assert_eq!(refusal["refused"]["status"], 400, "{refusal}");
+        assert_eq!(refusal["refused"]["message"], fixed);
+    }
+    assert_eq!(said[0]["answer"]["ok"], true);
+
+    let out = output.text();
+    let places = [
+        ("the refusals", json!(refusals).to_string()),
+        ("the result", said.to_string()),
+        ("the stored chat", stored(&server)),
+        ("the events", events),
+        ("the output", out),
+    ];
+    for (place, text) in places {
+        assert!(!text.contains(VALUE), "{place} has the value");
+    }
+    assert!(open_questions(&server).is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stopping_the_server_settles_a_pending_secret_and_no_card_survives() {
+    let mut case = sensitive_on();
+    case["preferences"] = json!({ "approvalRequiredLlmTools": ["get_conversation"] });
+    let server = setup(&case).await;
+    server.open("t", &request(json!({}))).await;
+    let ask = json!([secret_question(), color_question()]);
+    let live = server.live();
+    let (_, mut lines) = live.follow();
+    let user = async {
+        let mut cards = Vec::new();
+        for _ in 0..3 {
+            cards.push(server.card(&mut lines).await);
+        }
+        assert_eq!(open_questions(&server).len(), 3);
+        // The path a stop signal takes.
+        Arc::clone(&server.own).stop(None).await;
+        let (approval, asked): (Vec<_>, Vec<_>) =
+            cards.into_iter().partition(|card| card["approval"].is_object());
+        // An approval that waits is not answered by the stop.
+        assert_eq!(open_questions(&server), approval);
+        let yes = json!({ "answer": "approve-once", "questionId": approval[0]["questionId"] });
+        let done = server.answer(&approval[0]["batchId"], yes).await;
+        assert!(done.is_some());
+        (asked[0].clone(), approval)
+    };
+    let limit = std::time::Duration::from_secs(20);
+    let all =
+        async { tokio::join!(server.tool("t", &ask), server.call("t", "get_conversation"), user) };
+    let (said, approved, (first, _)) =
+        tokio::time::timeout(limit, all).await.expect("the calls end");
+    let said = said.unwrap();
+    for one in said.as_array().unwrap() {
+        assert_eq!(one["reason"], "cancelled", "{one}");
+    }
+    assert_eq!(approved, json!({ "allowed": true }));
+    assert!(open_questions(&server).is_empty());
+
+    // A late answer is refused, and a new question is cancelled with no card.
+    let late = json!({ "receipt": { "ok": true, "count": 1 }, "questionId": first["questionId"] });
+    assert_eq!(server.refused(&first["batchId"], late).await, 404);
+    let once_more = json!([secret_question()]);
+    let again = tokio::time::timeout(limit, server.tool("t", &once_more));
+    assert_eq!(again.await.unwrap().unwrap()[0]["reason"], "cancelled");
+    assert!(open_questions(&server).is_empty());
+
+    // A run that was cut off without a stop leaves its card behind: the next
+    // start takes it away.
+    let database = server.stores.chats.as_ref().unwrap().get().unwrap();
+    let stale = json!([{ "batchId": "b", "questionId": "q", "type": "sensitive-input" }]);
+    let kept = json!({ "pendingAskUser": stale }).to_string();
+    update_process_json(&database, CHAT, &kept, &["pendingAskUser".into()]).unwrap();
+    assert_eq!(open_questions(&server).len(), 1);
+    server.own.restore().unwrap();
+    assert!(open_questions(&server).is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_takes_a_stale_secret_card_from_a_chat_that_is_not_running() {
+    let server = setup(&sensitive_on()).await;
+    let database = server.stores.chats.as_ref().unwrap().get().unwrap();
+    let card = |id: &str, kind: &str| json!({ "batchId": "b", "questionId": id, "type": kind });
+    let stale = json!([card("plain", "text"), card("secret", "sensitive-input")]);
+    let kept = json!({ "pendingAskUser": stale, "status": "completed" }).to_string();
+    let keys = ["pendingAskUser".into(), "status".into()];
+    update_process_json(&database, CHAT, &kept, &keys).unwrap();
+    assert_eq!(open_questions(&server).len(), 2);
+    server.own.restore().unwrap();
+    let left = open_questions(&server);
+    assert_eq!(left.len(), 1, "{left:?}");
+    assert_eq!(left[0]["questionId"], "plain");
 }

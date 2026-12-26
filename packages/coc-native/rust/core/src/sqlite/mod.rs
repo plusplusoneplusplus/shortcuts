@@ -238,6 +238,9 @@ impl ReadPool {
         let result = operation(&connection);
         let mut state = self.state.lock().expect("SQLite read pool mutex poisoned");
         if state.closed {
+            // Closed before `close` counts it gone: `close` returns once the
+            // count is 0, and Windows can't delete a file still open.
+            drop(connection);
             state.open -= 1;
         } else {
             state.available.push(connection);

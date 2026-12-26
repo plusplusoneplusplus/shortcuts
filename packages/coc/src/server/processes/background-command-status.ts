@@ -2,43 +2,26 @@
  * The status line of a chat whose turn ended with a command still running.
  *
  * The chat executor writes "Reply finished · still running: <command>" as the
- * chat's live status when its turn ends with tracked background commands
- * ({@link BackgroundCommandsTracker}). This keeps that line in step once the
- * turn is over: rewritten when some commands exit, removed when the last one
- * does, and removed at startup, when nothing is tracked any more.
+ * chat's live status when its turn ends with background commands, and
+ * coc-server keeps that line in step (`rust/server/src/running_work.rs`). A
+ * restart ends these commands, so the lines left over are removed at startup.
  *
  * A running chat's live status belongs to its turn, so a running chat is never
  * touched here; nor is a line that is not a residual-tasks line.
  */
 
 import { getProcessInfo, type AIProcessStatus, type GenericProcessMetadata, type ProcessStore } from '@plusplusoneplusplus/forge';
-import { formatResidualTasksStatus, isResidualTasksStatus } from '@plusplusoneplusplus/coc-native';
-import { backgroundCommandsTracker, type BackgroundCommand, type BackgroundCommandsTracker } from '../streaming/background-tasks-registry';
+import { isResidualTasksStatus } from '@plusplusoneplusplus/coc-native';
 import { ACTIVE_PROCESS_STATUSES } from './running-work';
 
 type StatusStore = Pick<ProcessStore, 'getProcess' | 'getProcessInfo' | 'updateProcess'>;
 
-/** Rewrite (or, with no commands, remove) an idle chat's residual status line. */
-export async function syncBackgroundCommandStatus(store: StatusStore, processId: string, commands: readonly BackgroundCommand[]): Promise<void> {
+async function clearResidualStatus(store: StatusStore, processId: string): Promise<void> {
     const proc = await getProcessInfo(store, processId).catch(() => undefined);
     if (!proc || ACTIVE_PROCESS_STATUSES.includes(proc.status)) return;
     const { liveStatus, ...rest } = (proc.metadata ?? {}) as GenericProcessMetadata & { liveStatus?: { text?: string } };
     if (!isResidualTasksStatus(liveStatus?.text)) return;
-    const text = commands.length > 0 ? formatResidualTasksStatus(commands) : undefined;
-    if (text === liveStatus?.text) return;
-    const metadata: GenericProcessMetadata = {
-        ...rest,
-        type: proc.metadata?.type ?? 'chat',
-        ...(text ? { liveStatus: { text, at: new Date().toISOString() } } : {}),
-    };
-    await store.updateProcess(processId, { metadata }, proc.metadata);
-}
-
-/** Keep idle chats' status lines in step with the tracker. Returns the unsubscribe. */
-export function watchBackgroundCommandStatus(store: StatusStore, tracker: BackgroundCommandsTracker = backgroundCommandsTracker): () => void {
-    return tracker.onChange((processId, commands) => {
-        void syncBackgroundCommandStatus(store, processId, commands).catch(() => { /* non-fatal */ });
-    });
+    await store.updateProcess(processId, { metadata: { ...rest, type: proc.metadata?.type ?? 'chat' } }, proc.metadata);
 }
 
 /**
@@ -51,7 +34,7 @@ export async function clearStaleBackgroundCommandStatus(store: StatusStore & Pic
     let cleared = 0;
     for (const entry of entries) {
         if (!isResidualTasksStatus(entry.liveStatus) || ACTIVE_PROCESS_STATUSES.includes(entry.status as AIProcessStatus)) continue;
-        await syncBackgroundCommandStatus(store, entry.id, []);
+        await clearResidualStatus(store, entry.id);
         cleared++;
     }
     return cleared;

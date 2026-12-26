@@ -42,7 +42,7 @@ export class DataWiper {
     constructor(
         private readonly dataDir: string,
         private readonly store: ProcessStore,
-        private readonly beforeWipe?: () => Promise<void | (() => void)>,
+        private readonly beforeWipe?: () => Promise<void | (() => Promise<void>)>,
     ) {}
 
     /**
@@ -90,7 +90,7 @@ export class DataWiper {
                 } catch {
                     result.errors.push('Failed to delete the chat database backup');
                 }
-            } finally { if (typeof release === 'function') release(); }
+            } finally { if (release) {await release();} }
         }
 
         return result;

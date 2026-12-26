@@ -1,22 +1,17 @@
 /**
- * Crons and wake-ups when coc-server owns their timers
- * (`COC_STORE_OWNER_CHAT_TIMERS=server`, `rust/server/src/chat_timers.rs`).
+ * Crons and wake-ups: coc-server keeps their timers (`rust/server/src/chat_timers.rs`).
  *
  * Here the rows are still added and changed, and each change is then named to
- * coc-server, which reads the row and sets the clock. When one is due it asks
- * this process to send the message, unless it sends messages itself
- * (`COC_STORE_OWNER_CHAT_DELIVERY=server`), and says what became of the timer.
+ * coc-server, which reads the row and sets the clock. When one is due it sends
+ * the message itself and says what became of the timer.
  */
 import { internalChannel, type InternalChannelClient } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { FrontRegistration } from '../front-events';
-import type { CronEventEmit, CronTimers } from './cron-executor';
-import { sendCronMessage, type CronMessageDeps } from './cron-message';
-import type { CronChangeEvent, CronStore } from './cron-types';
-import { sendWakeupMessage, type WakeupEventEmit, type WakeupMessageDeps, type WakeupTimers } from './wakeup-executor';
-import type { WakeupChangeEvent, WakeupStore } from './wakeup-types';
+import type { CronChangeEvent, CronEventEmit, CronStore, CronTimers } from './cron-types';
+import type { WakeupChangeEvent, WakeupEventEmit, WakeupStore, WakeupTimers } from './wakeup-types';
 
-export interface FrontChatTimersDeps extends CronMessageDeps, WakeupMessageDeps {
+export interface FrontChatTimersDeps {
     crons: CronStore;
     wakeups: WakeupStore;
     emit: CronEventEmit;
@@ -32,7 +27,6 @@ export class FrontChatTimers {
     readonly crons: CronTimers = {
         armTimer: ({ id }) => this.tell('changed', { kind: 'cron', id }),
         disarmTimer: id => this.tell('changed', { kind: 'cron', id }),
-        onTickComplete: (id, success) => this.channel.call('chat_timers', 'cron_done', { id, success }),
         shutdownAll: () => this.tell('stop', {}),
     };
 
@@ -52,27 +46,6 @@ export class FrontChatTimers {
             return true;
         },
     };
-
-    /** Send a due cron's message. */
-    async fireCron(id: string): Promise<void> {
-        const cron = this.deps.crons.getById(id);
-        if (!cron) {throw new Error(`no cron ${id}`);}
-        await sendCronMessage(this.deps, cron);
-    }
-
-    /** Run a due wake-up's turn; answers why it failed. */
-    async fireWakeup(id: string, note?: string): Promise<{ error?: string }> {
-        try {
-            const wakeup = this.deps.wakeups.getById(id);
-            if (!wakeup) {throw new Error(`no wake-up ${id}`);}
-            await sendWakeupMessage(this.deps, wakeup, note);
-            return {};
-        } catch (error) {
-            const message = error instanceof Error ? error.message : String(error);
-            getLogger().error(LogCategory.AI, `[ChatTimers] Failed to execute wakeup ${id}: ${message}`);
-            return { error: message };
-        }
-    }
 
     /** Tell the pages that a timer changed. */
     changed(type: string, id: string): void {
@@ -95,9 +68,8 @@ export class FrontChatTimers {
 
 /** What coc-server's timers tell and ask this process; `chatTimers` is undefined while crons are off. */
 export function chatTimersFrontRegistration({ chatTimers }: { chatTimers: FrontChatTimers | undefined }): FrontRegistration {
-    const text = (value: unknown) => typeof value === 'string' && value !== '' ? value : undefined;
     const timers = () => {
-        if (!chatTimers) {throw new Error('coc-server does not own the chat timers');}
+        if (!chatTimers) {throw new Error('crons are off');}
         return chatTimers;
     };
     return {
@@ -106,16 +78,6 @@ export function chatTimersFrontRegistration({ chatTimers }: { chatTimers: FrontC
         },
         queries: {
             'chat-timers-on': async () => chatTimers !== undefined,
-            'cron-fire': async body => {
-                const id = text(body.id);
-                if (!id) {return undefined;}
-                await timers().fireCron(id);
-                return true;
-            },
-            'wakeup-fire': async body => {
-                const id = text(body.id);
-                return id ? timers().fireWakeup(id, text(body.note)) : undefined;
-            },
         },
     };
 }

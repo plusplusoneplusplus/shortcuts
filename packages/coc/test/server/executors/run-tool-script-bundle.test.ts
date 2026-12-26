@@ -5,11 +5,13 @@ import * as path from 'path';
 import type { Tool, ToolEvent } from '../../../src/agents';
 import { buildChatToolBundle, type ChatToolBundleOptions } from '../../../src/server/executors/chat-tool-builder';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
+import { behindCocServer } from '../../helpers/coc-server-channel';
 import type { LlmToolApprovalRecord } from '../../../src/server/executors/llm-tool-approval-gate';
 
 const WS = 'ws-script';
 
 describe('run_tool_script in buildChatToolBundle', () => {
+    behindCocServer();
     let tmpDir: string;
 
     beforeEach(() => {

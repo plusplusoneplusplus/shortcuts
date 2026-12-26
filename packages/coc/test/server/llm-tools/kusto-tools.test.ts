@@ -15,6 +15,9 @@ import {
     serializeKustoState,
 } from '../../../src/server/canvas/kusto-state';
 import type { KustoClientFactory, KustoClientLike } from '../../../src/server/kusto/kusto-exec';
+import { behindCocServer } from '../../helpers/coc-server-channel';
+
+behindCocServer();
 
 /** How many result rows are echoed back to the model. */
 const KUSTO_QUERY_ROW_SAMPLE = 50;

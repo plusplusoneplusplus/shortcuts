@@ -3,8 +3,8 @@
  *
  * A thread whose work is done (a simple fix or change, nothing left for the
  * user) calls `set_thread_resolved`. That only records a request: the thread
- * is resolved by {@link resolveRequestedThreads} once its turn has ended, no
- * question or decision card waits on the user, and every pull request bound
+ * is resolved by coc-server (`rust/server/src/services/thread_resolves.rs`)
+ * once its turn has ended, no question or decision card waits on the user, and every pull request bound
  * to it has merged. A thread with open PRs therefore stays Idle until they
  * merge, then leaves the Threads list by itself. A PR closed without merging
  * (and none merged), a failed or stopped run, the user's own message, or a
@@ -14,23 +14,15 @@
  * questions, an unfinished multi-PR plan) don't call it and stay Idle.
  *
  * coc-native keeps the requests beside the processes, so they survive
- * restarts, and decides what happens to each. With
- * `COC_STORE_OWNER_PROJECTS=server` coc-server runs the job
- * (`rust/server/src/services/thread_resolves.rs`).
+ * restarts.
  */
 
-import { llmToolDefinition, pullRequestResolveVerdict, threadResolveVerdict, ThreadResolveRequests, type NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import { llmToolDefinition, ThreadResolveRequests, type NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { defineTool, servedByCocServer, type Tool } from '../../agents';
-import { PullRequestState, type PullRequest } from '@plusplusoneplusplus/coc-api';
-import { getProcessInfo, type AIProcess, type ProcessStore } from '@plusplusoneplusplus/forge';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { openAskUserCount } from '../llm-tools/ask-user-resume';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { callNativeTool } from '../llm-tools/native-tool';
 
 export const SET_THREAD_RESOLVED_TOOL_NAME = 'set_thread_resolved';
-
-/** How often the background job looks at pending requests. */
-export const THREAD_RESOLVE_POLL_MS = 60_000;
 
 const requestStores = new WeakMap<NativeDatabase, ThreadResolveRequests>();
 
@@ -78,54 +70,4 @@ export function createSetThreadResolvedTool(deps: {
         },
     });
     return servedByCocServer(tool, { context, host: () => ({}) });
-}
-
-export interface ResolveRequestedThreadsDeps {
-    store: Pick<ProcessStore, 'getProcess' | 'updateProcess'> & Partial<Pick<ProcessStore, 'getProcessInfo' | 'getDatabase'>>;
-    /** The chat's bound PRs with fresh states (see ChatPullRequests.current). */
-    pullRequests(chatId: string): Promise<PullRequest[]>;
-    now?: () => number;
-}
-
-function prState(pr: PullRequest): 'open' | 'merged' | 'closed' {
-    return pr.state === PullRequestState.MERGED ? 'merged' : pr.state === PullRequestState.CLOSED ? 'closed' : 'open';
-}
-
-/**
- * Resolve the threads whose requests are due; drop those that can't be.
- * Returns how many threads were resolved. Never throws.
- */
-export async function resolveRequestedThreads(deps: ResolveRequestedThreadsDeps): Promise<number> {
-    let requests: ThreadResolveRequests | undefined;
-    try {
-        requests = requestsOf(deps.store);
-    } catch {
-        return 0;
-    }
-    if (!requests) return 0;
-    const now = deps.now ?? Date.now;
-    let resolved = 0;
-    for (const { processId, requestedAt } of requests.list()) {
-        try {
-            const proc = await getProcessInfo(deps.store, processId);
-            let verdict = threadResolveVerdict({
-                status: proc?.status,
-                needsUser: !!proc && (openAskUserCount(proc) > 0 || !!proc.decisions?.some(d => d.state === 'open')),
-                endedAt: proc?.endTime ? new Date(proc.endTime) : undefined,
-                requestedAt,
-                now: now(),
-            });
-            if (verdict === 'pullRequests') verdict = pullRequestResolveVerdict((await deps.pullRequests(processId)).map(prState));
-            if (verdict === 'wait') continue;
-            // The user may have answered, reopened or resolved while the PRs were read.
-            if (!requests.cancel(processId) || verdict === 'drop' || !proc) continue;
-            const threadResolution = { resolved: true, at: new Date(now()).toISOString() };
-            await deps.store.updateProcess(processId, { metadata: { ...(proc.metadata ?? {}), threadResolution } as AIProcess['metadata'] }, proc.metadata);
-            resolved += 1;
-            getLogger().info(LogCategory.AI, `[ThreadAutoResolve] Resolved ${processId}`);
-        } catch (err) {
-            getLogger().debug(LogCategory.AI, `[ThreadAutoResolve] ${processId}: ${err instanceof Error ? err.message : String(err)}`);
-        }
-    }
-    return resolved;
 }

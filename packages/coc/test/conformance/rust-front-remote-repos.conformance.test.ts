@@ -99,10 +99,11 @@ fi
             [node, rust] = await Promise.all([start(), start()]);
             for (const { front } of [node, rust]) {
                 const { store } = getAccountsService(front.dataDir);
-                for (const account of [...ACCOUNTS, ado('ann'), ado('bob'), ado('cat')]) {
+                const accounts = [...ACCOUNTS, ado('ann'), ado('bob'), ado('cat')];
+                for (const account of accounts) {
                     if (account.provider === 'github' && account.login !== 'ended') {await store.tokens.save(account.id, 'github.com', `gh-${account.login}`);}
-                    await store.change('save', { account });
                 }
+                fs.writeFileSync(path.join(front.dataDir, 'accounts.json'), JSON.stringify({ version: 1, accounts, defaults: { 'github.com': 'Octo', 'dev.azure.com': 'ann' } }));
             }
         } finally {
             if (saved === undefined) {delete process.env.COC_SECRET_STORE;} else {process.env.COC_SECRET_STORE = saved;}

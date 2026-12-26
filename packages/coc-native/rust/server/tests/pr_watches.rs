@@ -12,6 +12,8 @@ use bytes::Bytes;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sandbox_manager::date_parse;
 use coc_native_core::sqlite::Database;
+use coc_native_core::store::documents::Documents;
+use coc_native_core::store::process_ops::insert_process_json;
 use coc_native_core::store::trigger::{self, TriggerRecord};
 use coc_native_core::triggers::evaluator::{
     evaluate_ci_failure, CiEvaluationStep, CiFailedJob, CiFailureLogs, CiRunRef,
@@ -153,18 +155,15 @@ async fn every_recorded_look_leaves_the_same_rows() {
     });
     let (node, seen) = node_answering([
         (
-            "pr-watch-deliver",
-            scripted(&now, |scenario| match scenario["deps"]["execute"] == "throw" {
-                true => json!({ "error": "No permission" }),
-                false => json!({}),
-            }),
+            "queue-context",
+            json!({ "queue": 1, "global": {}, "commands": [], "botControl": false }).into(),
         ),
+        ("queue-change", json!({ "results": ["id"] }).into()),
         ("pr-watch-steer", note("steer")),
-        ("pr-watch-notify", note("notify")),
         ("pr-watch-settled", json!({}).into()),
     ])
     .await;
-    let watches = PrWatches::with_clock(chats, None, || BASE);
+    let watches = PrWatches::with_clock(chats.clone(), common::delivery(&chats), || BASE);
     watches.clone().start_with(node, judge).await;
 
     let (mut looked, mut different) = (0, Vec::new());
@@ -180,6 +179,25 @@ async fn every_recorded_look_leaves_the_same_rows() {
         database.exec("DELETE FROM triggers").unwrap();
         for watch in &seed {
             trigger::insert(&database, &record(watch)).unwrap();
+        }
+        // A chat takes a fix unless it is gone, and a note unless it is busy.
+        let notes = recorded.iter().any(|entry| entry["op"] == "notify");
+        let (there, busy) = match notes {
+            true => (true, scenario["deps"]["notify"] != true),
+            false => (scenario["deps"]["execute"] != "throw", false),
+        };
+        Documents::new(database.clone(), "chat-message-receipts").unwrap();
+        database.exec("DELETE FROM processes; DELETE FROM documents").unwrap();
+        if there {
+            let status = if busy { "running" } else { "completed" };
+            let chat = json!({
+                "id": "proc_a", "type": "chat", "status": status, "promptPreview": "",
+                "startTime": "2026-01-01T00:00:00.000Z", "metadata": { "type": "chat", "workspaceId": "ws_a" },
+            });
+            insert_process_json(&database, &chat.to_string(), "[]").unwrap();
+            let bound = "INSERT OR REPLACE INTO pull_request_chat_bindings (workspace_id, pr_id, task_id, created_at) \
+                         VALUES ('origin_1', '42', 'proc_a', '2026-01-01T00:00:00.000Z')";
+            database.exec(bound).unwrap();
         }
         *now.lock().unwrap() = scenario.clone();
         seen.lock().unwrap().clear();
@@ -213,6 +231,9 @@ async fn every_recorded_look_leaves_the_same_rows() {
             .collect();
         let actual = json!([error, actual, told]);
         let mut expected = json!([scenario["error"], rows(&database), emitted]);
+        if expected[0] == "No permission" {
+            expected[0] = json!("PR repair owner workspace is missing or changed");
+        }
         if index == OWES_A_FIX {
             expected[1][1]["nextTickAt"] = json!("2026-01-01T00:01:00.000Z");
         }
@@ -266,7 +287,7 @@ impl Server {
         for row in rows {
             trigger::insert(&database, row).unwrap();
         }
-        let watches = PrWatches::new(chats.clone(), None);
+        let watches = PrWatches::new(chats.clone(), common::delivery(&chats));
         let stores = Stores { chats: Some(chats), pr_watches: Some(watches), ..Stores::default() };
         let front = Front::start_with("CHAT_SERVICE", stores, answers, None).await;
         Self { front, database, got: Mutex::default(), _data: data }

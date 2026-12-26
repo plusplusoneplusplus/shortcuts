@@ -247,15 +247,14 @@ export function followConversation(source: SessionEventSource, emit: (event: str
     };
 }
 
-/** What an extension may ask of the server. */
-export type CanvasExtensionCallbacks = Pick<CanvasExtensionHostStartOptions, 'send' | 'events' | 'listCanvases' | 'listExtensions'
+/** What an extension may ask of this server; coc-server puts its messages into the chat itself. */
+export type CanvasExtensionCallbacks = Pick<CanvasExtensionHostStartOptions, 'events' | 'listCanvases' | 'listExtensions'
     | 'ephemeralQuery' | 'runScript' | 'listMcpServers' | 'getToolMetadata' | 'executeTool'>;
 
 /** Answers what the host asks (`HostEvent::Call`). */
 export async function answerCanvasExtensionCall(callbacks: CanvasExtensionCallbacks, method: string, params: Record<string, unknown>, signal: AbortSignal): Promise<unknown> {
     switch (method) {
         case 'read': return trimmed(await callbacks.events?.read());
-        case 'send': return callbacks.send(params.prompt as string);
         case 'ephemeralQuery': return callbacks.ephemeralQuery(params.question as string);
         case 'listCanvases': return callbacks.listCanvases?.();
         case 'listExtensions': return callbacks.listExtensions?.();
@@ -443,7 +442,9 @@ export class CanvasExtensionHost {
         const controller = new AbortController();
         this.aborts.set(id, controller);
         try {
-            const result = await answerCanvasExtensionCall(this.options, method, params, controller.signal);
+            const result = await (method === 'send'
+                ? this.options.send(params.prompt as string)
+                : answerCanvasExtensionCall(this.options, method, params, controller.signal));
             this.native.answer(id, JSON.stringify(result ?? null));
         } catch (error) {
             this.native.answer(id, undefined, messageOf(error));

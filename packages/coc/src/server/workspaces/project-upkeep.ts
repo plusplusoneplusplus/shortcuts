@@ -1,36 +1,23 @@
 /**
  * What keeps projects tidy without anyone asking: moving repo chats into their
- * project, archiving resolved threads, and thread reminders. This process runs
- * the jobs, or `coc-server` does with `COC_STORE_OWNER_PROJECTS=server`
- * (`rust/server/src/services/project_upkeep.rs`, which also resolves the threads
- * of `processes/thread-auto-resolve.ts`); then this process only says
- * when projects changed and answers what coc-server asks.
+ * project, archiving and resolving threads, and thread reminders. coc-server
+ * runs the jobs (`rust/server/src/services/project_upkeep.rs`); this process
+ * says when projects changed and answers what coc-server asks.
  */
 
-import { internalChannel, storeOwner, type StoreOwner } from '@plusplusoneplusplus/coc-native';
-import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { BackgroundScheduler } from '../schedule/background-scheduler';
+import { internalChannel } from '@plusplusoneplusplus/coc-native';
 import type { FrontRegistration } from '../front-events';
-import { createProjectChatReconciler, PROJECT_CHATS_RECONCILE_MS, type ProjectChatOwnershipDeps, type ReconcileResult } from './project-chat-ownership';
-import {
-    archiveResolvedThreads, pullRequestTaskIdsFromDatabase, RESOLVED_THREAD_ARCHIVE_EVERY_MS, type ResolvedThreadArchiverDeps,
-} from './resolved-thread-archiver';
-import { threadReminderJob, type ThreadReminderSweepDeps } from './thread-reminders';
 
 /** Longer than moving every chat of a large database takes. */
 const RECONCILE_TIMEOUT_MS = 10 * 60 * 1000;
 
 export interface ProjectUpkeepDeps {
-    dataDir: string;
-    store: ProcessStore;
-    canvasStore: NonNullable<ProjectChatOwnershipDeps['canvasStore']>;
-    scheduler: Pick<BackgroundScheduler, 'register'> | undefined;
     /** Live `chat.resolvedThreadArchive` settings. */
-    archiveSettings: ResolvedThreadArchiverDeps['settings'];
+    archiveSettings: () => { enabled: boolean; days: number };
     /** The chats running or waiting in a project's queue. */
-    activeChats: NonNullable<ResolvedThreadArchiverDeps['readActiveIds']>;
+    activeChats: (projectId: string) => Promise<Iterable<string>> | Iterable<string>;
     /** Threads whose reminder was due came back. */
-    onRemindersDue: NonNullable<ThreadReminderSweepDeps['onDue']>;
+    onRemindersDue: (projectId: string, threadIds: string[]) => void;
     log(message: string): void;
 }
 
@@ -41,41 +28,26 @@ export interface ProjectUpkeep {
     front: FrontRegistration;
 }
 
-/** Starts the jobs where they belong, and moves the chats once now. */
-export function startProjectUpkeep(deps: ProjectUpkeepDeps, owner: StoreOwner = storeOwner('projects')): ProjectUpkeep {
-    const { dataDir, store, canvasStore, scheduler, log } = deps;
-    const reconcileChats = createProjectChatReconciler({ dataDir, store, canvasStore, log }, owner === 'server'
-        ? () => internalChannel().call<ReconcileResult>('projects', 'reconcile_chats', {}, RECONCILE_TIMEOUT_MS)
-        : undefined);
-    void reconcileChats();
-    if (owner === 'node') {
-        scheduler?.register(threadReminderJob({
-            dataDir, store: store as unknown as ThreadReminderSweepDeps['store'], onDue: deps.onRemindersDue,
-        }));
-        scheduler?.register({
-            id: 'project-chats:reconcile',
-            when: { every: PROJECT_CHATS_RECONCILE_MS },
-            enabled: () => true,
-            run: async () => { await reconcileChats(); },
-        });
-        // Shortly after start, then daily.
-        for (const when of [{ after: 60 * 1000 }, { every: RESOLVED_THREAD_ARCHIVE_EVERY_MS }]) {
-            scheduler?.register({
-                id: `project-threads:archive-resolved:${'after' in when ? 'start' : 'daily'}`,
-                when,
-                run: async signal => {
-                    await archiveResolvedThreads({
-                        dataDir,
-                        store: store as unknown as ResolvedThreadArchiverDeps['store'],
-                        settings: deps.archiveSettings,
-                        readActiveIds: deps.activeChats,
-                        pullRequestTaskIds: taskIds => pullRequestTaskIdsFromDatabase(store.getDatabase?.(), taskIds),
-                        log,
-                    }, signal);
-                },
-            });
+/** Moves the chats once now. */
+export function startProjectUpkeep(deps: ProjectUpkeepDeps): ProjectUpkeep {
+    let running: Promise<void> | undefined;
+    let again = false;
+    /** One at a time: a call while one runs queues a single follow-up, so a burst of project edits costs at most two. */
+    const reconcileChats = () => {
+        if (running) {
+            again = true;
+            return running;
         }
-    }
+        running = (async () => {
+            do {
+                again = false;
+                await internalChannel().call('projects', 'reconcile_chats', {}, RECONCILE_TIMEOUT_MS)
+                    .catch((error: unknown) => deps.log(`[project-chats] reconcile failed: ${error instanceof Error ? error.message : String(error)}`));
+            } while (again);
+        })().finally(() => { running = undefined; });
+        return running;
+    };
+    void reconcileChats();
     return {
         reconcileChats,
         front: {

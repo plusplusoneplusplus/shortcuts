@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as http from 'http';
 import * as fs from 'fs/promises';
 import * as path from 'path';
@@ -7,6 +7,7 @@ import { execFileSync } from 'child_process';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiTestRoutes } from '../helpers/api-routes-with-messages';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
+import { closeGitServers } from './helpers/git-server';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 
@@ -121,7 +122,6 @@ describe('git patch apply API integration', () => {
     let tmpRoot: string;
     let sourceRoot: string;
     let targetRoot: string;
-    let broadcastGitChanged: ReturnType<typeof vi.fn>;
 
     const SOURCE_WS = 'ws-source-patch';
     const TARGET_WS = 'ws-target-patch';
@@ -132,7 +132,6 @@ describe('git patch apply API integration', () => {
         tmpRoot = repos.root;
         sourceRoot = repos.source;
         targetRoot = repos.target;
-        broadcastGitChanged = vi.fn();
 
         const store = createMockProcessStore({
             initialWorkspaces: [
@@ -156,9 +155,8 @@ describe('git patch apply API integration', () => {
             store,
             undefined,
             repos.dataDir,
-            () => ({ broadcastGitChanged }) as any,
         );
-        registerGitRestRoutes(routes, { store, dataDir: repos.dataDir, getWsServer: () => ({ broadcastGitChanged }) as any });
+        registerGitRestRoutes(routes, { store, dataDir: repos.dataDir });
         server = http.createServer(createRouter({ routes, spaHtml: '<html></html>' }));
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
         port = (server.address() as any).port;
@@ -166,6 +164,7 @@ describe('git patch apply API integration', () => {
 
     afterEach(async () => {
         await new Promise<void>((resolve) => server.close(() => resolve()));
+        await closeGitServers();
         await fs.rm(tmpRoot, { recursive: true, force: true });
     });
 
@@ -219,7 +218,6 @@ describe('git patch apply API integration', () => {
         expect(subject).toBe('Apply transferred patch');
         expect(authorName).toBe('Patch Author');
         expect(authorEmail).toBe('patch-author@example.test');
-        expect(broadcastGitChanged).toHaveBeenCalledWith(TARGET_WS, 'patch-apply');
 
         const latestRes = await request(`${base()}/api/workspaces/${TARGET_WS}/git/ops/latest?op=cherry-pick-transfer`);
         expect(latestRes.status, latestRes.body).toBe(200);

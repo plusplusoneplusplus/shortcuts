@@ -11,15 +11,14 @@ import * as path from 'path';
 import { fromJson, type JsonValue } from '@bufbuild/protobuf';
 import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import { GitService, SettingScopeKind, SettingService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { createExecutionServer, workspaceRequest } from '../helpers/bare-server';
+import { createExecutionServer, workspaceRequest, type RustServer } from '../helpers/rust-server';
 import { safeRm } from '../helpers/safe-rm';
-import type { ExecutionServer } from '../../src/server/types';
 import { getNotesRoot } from '../../src/server/notes/notes-paths';
-import { DEFAULT_AUTOCOMMIT_INTERVAL_MS } from '../../src/server/notes/git/notes-git-timer-manager';
+
+const DEFAULT_AUTOCOMMIT_INTERVAL_MS = 30 * 60 * 1_000;
 
 describe('notes auto-commit over RPC', () => {
-    let server: ExecutionServer | undefined;
+    let server: RustServer | undefined;
     let dataDir: string;
     let workspaceDir: string;
     const wsId = 'autocommit-test-ws';
@@ -40,8 +39,7 @@ describe('notes auto-commit over RPC', () => {
     });
 
     async function start() {
-        const store = new SqliteProcessStore({ dbPath: ':memory:' });
-        server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
+        server = await createExecutionServer({ dataDir });
         const res = await workspaceRequest(`${server.url}/api/workspaces`, {
             method: 'POST',
             body: JSON.stringify({ id: wsId, name: 'Test Workspace', rootPath: workspaceDir }),

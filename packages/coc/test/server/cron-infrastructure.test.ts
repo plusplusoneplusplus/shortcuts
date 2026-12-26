@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
-import { initializeDatabase } from '@plusplusoneplusplus/forge';
+import { initializeDatabase, type ProcessStore } from '@plusplusoneplusplus/forge';
 import { NativeCronStore as CronStore } from '@plusplusoneplusplus/coc-native';
+import { createCronInfrastructure } from '../../src/server/infrastructure/cron-infrastructure';
 
 // ============================================================================
 // Helpers
@@ -56,50 +57,6 @@ describe('Cron Infrastructure', () => {
         try { db.close(); } catch { /* ok */ }
     });
 
-    describe('server shutdown flow', () => {
-        it('shutdownAll cancels active timers without pausing crons', async () => {
-            // Import directly for unit-level testing
-            const { CronExecutor } = await import('../../src/server/cron/cron-executor');
-            const { BackgroundScheduler } = await import('../../src/server/schedule/background-scheduler');
-
-            const scheduler = new BackgroundScheduler();
-            const cron1 = makeCron({ id: 'cron_shutdown_1' });
-            const cron2 = makeCron({ id: 'cron_shutdown_2' });
-            cronStore.insert(cron1);
-            cronStore.insert(cron2);
-
-            const executor = new CronExecutor({
-                store: cronStore,
-                processStore: {
-                    getProcess: vi.fn().mockResolvedValue({ status: 'completed' }),
-                } as any,
-                scheduler,
-                queueManager: null,
-                emit: vi.fn(),
-                resolveWorkspaceId: vi.fn().mockResolvedValue('ws-test'),
-            });
-
-            // Arm timers first
-            executor.armAll();
-            expect(scheduler.has('cron:cron_shutdown_1')).toBe(true);
-            expect(scheduler.has('cron:cron_shutdown_2')).toBe(true);
-
-            executor.shutdownAll();
-
-            // Timers should be cancelled
-            expect(scheduler.has('cron:cron_shutdown_1')).toBe(false);
-            expect(scheduler.has('cron:cron_shutdown_2')).toBe(false);
-
-            // Crons should remain active for restart continuity.
-            const l1 = cronStore.getById('cron_shutdown_1');
-            const l2 = cronStore.getById('cron_shutdown_2');
-            expect(l1!.status).toBe('active');
-            expect(l1!.pausedReason).toBeNull();
-            expect(l2!.status).toBe('active');
-            expect(l2!.pausedReason).toBeNull();
-        });
-    });
-
     describe('workspaceId backfill', () => {
         it('backfills workspaceId for legacy rows on startup', async () => {
             // Insert legacy rows without workspaceId
@@ -107,37 +64,12 @@ describe('Cron Infrastructure', () => {
             cronStore.insert(makeCron({ id: 'cron_legacy2', processId: 'proc_unresolvable' }));
             cronStore.insert(makeCron({ id: 'cron_existing', processId: 'proc_already', workspaceId: 'ws-existing' }));
 
-            const { CronExecutor } = await import('../../src/server/cron/cron-executor');
-            const { BackgroundScheduler } = await import('../../src/server/schedule/background-scheduler');
-
-            const resolveWorkspaceId = vi.fn(async (processId: string) => {
-                if (processId === 'proc_resolvable') return 'ws-resolved';
-                return undefined;
-            });
-
-            const scheduler = new BackgroundScheduler();
-            const executor = new CronExecutor({
-                store: cronStore,
-                processStore: { getProcess: vi.fn().mockResolvedValue(null) } as any,
-                scheduler,
-                queueManager: null,
+            await createCronInfrastructure({
+                dataDir: '',
+                store: { getDatabase: () => db } as unknown as ProcessStore,
                 emit: vi.fn(),
-                resolveWorkspaceId,
+                resolveWorkspaceId: async processId => (processId === 'proc_resolvable' ? 'ws-resolved' : undefined),
             });
-
-            // Simulate what createCronInfrastructure does
-            executor.armAll();
-
-            const allCrons = cronStore.getAll();
-            for (const cron of allCrons) {
-                if (cron.workspaceId == null) {
-                    const wsId = await resolveWorkspaceId(cron.processId);
-                    if (wsId) {
-                        cron.workspaceId = wsId;
-                        cronStore.update(cron);
-                    }
-                }
-            }
 
             // Resolvable cron should be backfilled
             const legacy1 = cronStore.getById('cron_legacy1')!;
@@ -150,8 +82,6 @@ describe('Cron Infrastructure', () => {
             // Already-set workspaceId remains unchanged
             const existing = cronStore.getById('cron_existing')!;
             expect(existing.workspaceId).toBe('ws-existing');
-
-            await scheduler.shutdown();
         });
     });
 });

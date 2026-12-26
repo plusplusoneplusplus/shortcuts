@@ -549,6 +549,16 @@ pub fn chats_with_stored_answer(database: &Database) -> Result<Vec<String>> {
     chat_ids(database, "json_extract(metadata, '$.__pendingAskUserAnswer') IS NOT NULL")
 }
 
+/// The chats with an open card that asks for a secret; only the type of the
+/// stored cards is looked at.
+pub fn chats_with_secret_card(database: &Database) -> Result<Vec<String>> {
+    chat_ids(
+        database,
+        "json_valid(metadata) \
+         AND json_extract(metadata, '$.__pendingAskUser') LIKE '%sensitive-input%'",
+    )
+}
+
 /// The finished chats with a plan to continue after a restart.
 pub fn chats_with_restart_plan(database: &Database) -> Result<Vec<String>> {
     chat_ids(

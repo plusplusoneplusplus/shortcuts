@@ -90,7 +90,6 @@ mod notes_git;
 mod notes_index;
 mod notes_roots;
 mod notes_sync;
-mod peer_channel;
 mod plugin_store;
 mod plugins;
 mod preferences;

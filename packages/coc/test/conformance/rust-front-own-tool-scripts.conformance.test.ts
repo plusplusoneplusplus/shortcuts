@@ -1,6 +1,6 @@
 /**
  * Tool scripts in coc-server's own engine (`script_engine.rs`), which a server
- * archive uses because it has no Node: the suite of the Node runner must pass
+ * archive uses because it has no Node: the suite for tool scripts must pass
  * there too. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';

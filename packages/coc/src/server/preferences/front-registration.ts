@@ -1,17 +1,17 @@
 /**
  * What `coc-server` asks and tells about settings: its SettingService and
  * ExtensionService (`rust/server/src/services/`) read and save the files; the
- * live config, sync, timers and page notices are this server's.
+ * live config and page notices are this server's.
  */
+import { internalChannel } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import type { FrontRegistration } from '../front-events';
-import { notifyRepoPreferencesChanged, readRepoPreferences } from '../preferences-handler';
+import { notifyRepoPreferencesChanged } from '../preferences-handler';
 import type { TasksFileOps } from '../tasks/tasks-file-ops';
 import { TRUSTED_READ_ONLY_DIRS } from '../tasks/tasks-handler-utils';
-import { applyRepoPreferencesLiveEffects, type RepoPreferencesLiveEffectsOptions } from './live-effects';
 
-export interface SettingsFrontDeps extends RepoPreferencesLiveEffectsOptions {
+export interface SettingsFrontDeps {
     dataDir: string;
     store: Pick<ProcessStore, 'getWorkspaces'>;
     runtimeConfig: Pick<RuntimeConfigService, 'config' | 'configPath' | 'revision' | 'sources' | 'saved'>;
@@ -29,12 +29,14 @@ export function repoPreferencesFrontRegistration(deps: SettingsFrontDeps): Front
             /** The front saved a repo's settings; `sync`: "changed" when its notes sync may have to start again. */
             'repo-settings-saved': {
                 fields: ['workspaceId', 'sync'],
-                handle: ({ workspaceId, sync }) => {
-                    notifyRepoPreferencesChanged(dataDir, workspaceId);
-                    const preferences = readRepoPreferences(dataDir, workspaceId);
-                    applyRepoPreferencesLiveEffects({
-                        ...deps, workspaceId, preferences,
-                        kind: 'patch', patch: sync === 'changed' ? { sync: preferences.sync } : {},
+                handle: ({ workspaceId: repoId, sync }) => {
+                    notifyRepoPreferencesChanged(dataDir, repoId);
+                    const channel = internalChannel();
+                    Promise.all([
+                        channel.call('git_ops', 'auto_pull_changed', { repoId }),
+                        channel.call('notes_sync', 'changed', { repoId, sync: sync === 'changed' }),
+                    ]).catch((error: unknown) => {
+                        process.stderr.write(`[preferences] Failed to apply the settings of '${repoId}': ${error instanceof Error ? error.message : String(error)}\n`);
                     });
                 },
             },
