@@ -71,7 +71,10 @@ test.describe('Chat list search — titles and messages', () => {
         await gotoActivity(page, serverUrl, ws.wsId);
         await expect(page.locator('[data-task-id="ts-title"]').first()).toBeVisible({ timeout: 10_000 });
 
-        // Focus is on the page, not on a text field: the list takes Ctrl+F / ⌘F and shows its search box.
+        // Ctrl+F / ⌘F from the list opens its search box. The empty chat's composer in the detail pane has focus
+        // when the page opens, and Ctrl+F there is the browser's own find, so first focus the list: its selected
+        // scope tab, which focusing does not change.
+        await page.getByRole('tablist', { name: 'Activity scope' }).getByRole('tab', { selected: true }).focus();
         await page.keyboard.press('ControlOrMeta+f');
         await expect(page.locator('[data-testid="queue-search-input"]')).toBeFocused();
 
