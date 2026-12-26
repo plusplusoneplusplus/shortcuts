@@ -7,6 +7,7 @@
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Barrier;
 use std::time::{Duration, SystemTime};
 
 use coc_native_core::notes_fs::{
@@ -74,6 +75,16 @@ fn set_mtime(path: &Path, millis: u64) {
     file.set_modified(time).expect("set mtime");
 }
 
+/// The names in `dir`, sorted: a leftover temporary file shows up here.
+fn entries(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .expect("list")
+        .map(|entry| entry.expect("entry").file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
 // ── Reading ─────────────────────────────────────────────────────────────────
 
 #[test]
@@ -133,6 +144,8 @@ fn write_to_a_folder_keeps_the_original_rename_error() {
     };
     assert_eq!(actual.raw_os_error(), expected.raw_os_error());
     assert!(folder.is_dir());
+    // The failed write's temporary file is gone again.
+    assert_eq!(entries(root.path()), ["folder", "reference.tmp"]);
 }
 
 #[test]
@@ -265,7 +278,7 @@ fn write_replaces_the_file_atomically() {
     write_note(root.path(), "note.md", "short", None, selected_root()).expect("write");
 
     assert_eq!(fs::read_to_string(&target).unwrap(), "short");
-    assert!(!root.path().join("note.md.tmp").exists());
+    assert_eq!(entries(root.path()), ["note.md"]);
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
@@ -420,7 +433,7 @@ fn write_round_trips_through_read() {
 #[test]
 fn write_refuses_a_page_symlinked_outside_a_selected_root() {
     // The refusal comes from the path check, before anything is created — so
-    // neither the note nor its `.tmp` sibling can land outside the collection.
+    // neither the note nor its temporary sibling can land outside the collection.
     use std::os::unix::fs::symlink;
 
     let root = TempDir::new("write-temp-symlink");
@@ -436,5 +449,124 @@ fn write_refuses_a_page_symlinked_outside_a_selected_root() {
 
     assert!(matches!(error, ContentError::Denied(_)), "got {error:?}");
     assert_eq!(fs::read_to_string(&target).unwrap(), "outside");
-    assert!(!outside.path().join("linked.md.tmp").exists());
+    assert_eq!(entries(outside.path()), ["linked.md"]);
+    assert_eq!(entries(root.path()), ["linked.md"]);
+}
+
+// ── Saves at the same time ──────────────────────────────────────────────────
+
+/// One save of `note.md` per text, all let go at the same moment.
+fn saves_at_once(
+    root: &Path,
+    texts: &[String],
+    expected: Option<f64>,
+) -> Vec<Result<WriteOutcome, ContentError>> {
+    let start = Barrier::new(texts.len());
+    std::thread::scope(|scope| {
+        let saves: Vec<_> = texts
+            .iter()
+            .map(|text| {
+                let start = &start;
+                scope.spawn(move || {
+                    start.wait();
+                    write_note(root, "note.md", text, expected, selected_root())
+                })
+            })
+            .collect();
+        saves.into_iter().map(|save| save.join().expect("saver")).collect()
+    })
+}
+
+/// Saves sent at once from the same revision: exactly one is told "saved",
+/// the note holds its text, every other save gets the conflict with that text,
+/// and no temporary file stays. Without the note's write lock and a temporary
+/// file per save, a round ends with two winners, or with an error for one save
+/// while the note holds its text.
+fn one_save_wins_from_one_revision(label: &str, savers: usize, rounds: u64) {
+    let root = TempDir::new(label);
+    let target = root.path().join("note.md");
+    for round in 0..rounds {
+        write_file(&target, "base\n");
+        let base = 1_600_000_000_000 + round;
+        set_mtime(&target, base);
+        let texts: Vec<String> =
+            (0..savers).map(|saver| format!("round {round}, saver {saver}\n")).collect();
+
+        let saves = saves_at_once(root.path(), &texts, Some(base as f64));
+
+        let mut winners = Vec::new();
+        for (text, save) in texts.iter().zip(&saves) {
+            match save {
+                Ok(WriteOutcome::Written { .. }) => winners.push(text.as_str()),
+                Ok(WriteOutcome::Conflict { .. }) => {}
+                Err(error) => panic!("round {round}: a save failed: {error:?}"),
+            }
+        }
+        assert_eq!(winners.len(), 1, "round {round}: told saved: {winners:?}");
+        let held = fs::read_to_string(&target).unwrap();
+        assert_eq!(held, winners[0], "round {round}");
+        for save in &saves {
+            if let Ok(WriteOutcome::Conflict { current_content, .. }) = save {
+                assert_eq!(current_content, &held, "round {round}");
+            }
+        }
+        assert_eq!(entries(root.path()), ["note.md"], "round {round}");
+    }
+}
+
+#[test]
+fn of_two_saves_from_one_revision_exactly_one_wins() {
+    one_save_wins_from_one_revision("two-saves", 2, 200);
+}
+
+#[test]
+fn of_eight_saves_from_one_revision_exactly_one_wins() {
+    one_save_wins_from_one_revision("eight-saves", 8, 100);
+}
+
+/// Saves without a base revision all win, one after another: the note ends
+/// with one of the texts whole, never a mix, and no temporary file stays.
+#[test]
+fn saves_without_a_base_at_once_leave_one_whole_text() {
+    let root = TempDir::new("saves-without-base");
+    for round in 0..100 {
+        // Of different lengths, so a text written over a longer one shows.
+        let texts: Vec<String> =
+            (0..4).map(|saver| format!("{round}-{saver};").repeat(500 * (saver + 1))).collect();
+
+        let saves = saves_at_once(root.path(), &texts, None);
+
+        for save in &saves {
+            assert!(matches!(save, Ok(WriteOutcome::Written { .. })), "round {round}: {save:?}");
+        }
+        let held = fs::read_to_string(root.path().join("note.md")).unwrap();
+        assert!(texts.contains(&held), "round {round}: the note holds a mix");
+        assert_eq!(entries(root.path()), ["note.md"], "round {round}");
+    }
+}
+
+/// A note name of 250 bytes: an umlaut and Chinese characters (2 and 3 bytes
+/// each). File names may have 255 bytes, so a temporary name that repeated
+/// the note's name would be too long.
+fn long_note_name() -> String {
+    let name = format!("Üab{}.md", "灯".repeat(81));
+    assert_eq!(name.len(), 250);
+    name
+}
+
+#[test]
+fn a_note_with_a_250_byte_name_saves() {
+    let root = TempDir::new("long-name");
+    let name = long_note_name();
+
+    write_note(root.path(), &name, "eins\n", None, selected_root()).expect("first save");
+    let WriteOutcome::Written { mtime_ms } =
+        write_note(root.path(), &name, "zwei\n", None, selected_root()).expect("second save")
+    else {
+        panic!("expected a save");
+    };
+    let read = read_note(root.path(), &name, selected_root()).expect("read");
+    assert_eq!(read.content, "zwei\n");
+    assert_eq!(read.mtime_ms, mtime_ms);
+    assert_eq!(entries(root.path()), [name]);
 }

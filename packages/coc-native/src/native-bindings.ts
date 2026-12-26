@@ -11023,7 +11023,7 @@ export interface WorkspaceSkillsRequest {
 export declare function writeLanguageServerConfig(dataDir: string, workspaceId: string, config: string, keepOmitted?: boolean | undefined | null): string
 
 /**
- * Autosave one note through a `.tmp` sibling and a rename, so no reader ever
+ * Autosave one note through a temporary sibling and a rename, so no reader ever
  * observes a half-written file. Resolves with a `conflict` result rather than
  * rejecting when `expectedMtime` no longer matches disk.
  */

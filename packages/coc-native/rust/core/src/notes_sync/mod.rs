@@ -20,6 +20,8 @@
 //! - [`git`]: every git command the mirror runs and how its answer is read.
 //!
 //! - [`files`]: the mirror copy's I/O around the planner.
+//! - [`copy_back`]: the copy back into the notes folder, note by note, so a
+//!   note saved during the sync is not overwritten.
 //! - [`lock`]: the lock that keeps two syncs off one mirror.
 //! - [`run`]: a whole sync in order, pinned by
 //!   `tests/fixtures/sync_run/golden.json`.
@@ -28,6 +30,7 @@
 //! TypeScript.
 
 pub mod conflict;
+pub mod copy_back;
 pub mod files;
 pub mod git;
 pub mod lock;

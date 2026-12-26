@@ -11,6 +11,9 @@ use coc_base::workspace::Host;
 use coc_native_core::forge_git::repo::{ExecOptions, RepoGit};
 use coc_native_core::forge_git::transport::{ProcessSpawner, Route};
 use coc_native_core::forge_skills::node_path::dirname;
+use coc_native_core::notes_fs::{
+    write_note as save_note, ContentOptions, WriteOutcome, NOTE_TEMP_SUFFIX,
+};
 use coc_native_core::notes_git::{
     Budget, CommitResult, DiffFile, FileVersion, GitAt, LogEntry, NotesGit, NotesGitError,
     NotesGitRunner, NotesStatus, NETWORK_GIT_TIMEOUT_MS,
@@ -467,8 +470,8 @@ fn dunce_canonical(p: &Path) -> String {
     c.strip_prefix(r"\\?\").map(str::to_owned).unwrap_or(c)
 }
 
-/// Restoring onto a directory fails with Node's `rename` text and leaves the
-/// `.tmp` file, as the TypeScript did (Windows words it differently).
+/// Restoring onto a directory fails with Node's `rename` text (Windows words
+/// it differently) and removes its temporary file again.
 #[cfg(unix)]
 #[test]
 fn restore_onto_directory_reads_like_node() {
@@ -484,11 +487,20 @@ fn restore_onto_directory_reads_like_node() {
     let hash = g.commit(Some("one"), None).unwrap().hash.unwrap();
     let err = g.restore_file("sub/deep", &hash).unwrap_err();
     assert_eq!(err.status, None);
-    assert_eq!(
-        err.message,
-        format!("EISDIR: illegal operation on a directory, rename '{notes}/sub/deep.tmp' -> '{notes}/sub/deep'")
-    );
-    assert!(Path::new(&notes).join("sub/deep.tmp").exists());
+    let rename = format!("EISDIR: illegal operation on a directory, rename '{notes}/sub/.");
+    let onto = format!("{NOTE_TEMP_SUFFIX}' -> '{notes}/sub/deep'");
+    assert!(err.message.starts_with(&rename) && err.message.ends_with(&onto), "{}", err.message);
+    assert_eq!(names_in(&Path::new(&notes).join("sub")), ["deep"]);
+}
+
+/// The names in `dir`, sorted: a leftover temporary file shows up here.
+fn names_in(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
 }
 
 /// Names git quotes when it prints them without `-z`.
@@ -621,4 +633,124 @@ fn restore_writes_the_exact_bytes_of_the_version() {
         assert_eq!(std::fs::read(&file).unwrap(), b"zwei", "{name:?}");
     }
     assert!(g.status().unwrap().clean);
+}
+
+/// A save from the note's revision sent at the same moment as restoring a
+/// version: both end without an error and the note holds one whole text, and
+/// a save told "saved" is not lost to a restore that ran before it. No
+/// temporary file stays.
+#[test]
+fn a_save_at_the_same_time_as_a_restore() {
+    git_env();
+    let scratch = tempfile::tempdir().unwrap();
+    let notes = notes_dir(&dunce_canonical(scratch.path()));
+    let mut runner = Runner { notes: notes.clone() };
+    let mut g = NotesGit::new(notes.clone(), &mut runner);
+    g.init().unwrap();
+    write_note(&notes, "note.md", "eins\n");
+    let version = g.commit(Some("eins"), None).unwrap().hash.unwrap();
+    let note = Path::new(&notes).join("note.md");
+    let selected = ContentOptions { is_default_root: false, allowed_prefixes: &[] };
+
+    for round in 0..30u64 {
+        write_note(&notes, "note.md", "zwei\n");
+        let base =
+            std::time::UNIX_EPOCH + std::time::Duration::from_millis(1_600_000_000_000 + round);
+        std::fs::OpenOptions::new().write(true).open(&note).unwrap().set_modified(base).unwrap();
+        let base = (1_600_000_000_000 + round) as f64;
+        let start = std::sync::Barrier::new(2);
+
+        let (restored, saved) = std::thread::scope(|scope| {
+            let restore = scope.spawn(|| {
+                let mut runner = Runner { notes: notes.clone() };
+                let mut g = NotesGit::new(notes.clone(), &mut runner);
+                start.wait();
+                g.restore_file("note.md", &version)
+            });
+            let save = scope.spawn(|| {
+                start.wait();
+                save_note(Path::new(&notes), "note.md", "drei\n", Some(base), selected)
+            });
+            (restore.join().unwrap(), save.join().unwrap())
+        });
+
+        let restored = restored.unwrap_or_else(|error| panic!("round {round}: {error:?}"));
+        let held = std::fs::read_to_string(&note).unwrap();
+        match saved {
+            // The restore came first: the save is told, and nothing of it lands.
+            Ok(WriteOutcome::Conflict { current_content, current_mtime }) => {
+                assert_eq!(held, "eins\n", "round {round}");
+                assert_eq!(current_content, "eins\n", "round {round}");
+                assert_eq!(current_mtime.round(), restored.round(), "round {round}");
+            }
+            // The save came first, and the restore then replaced it.
+            Ok(WriteOutcome::Written { .. }) => assert_eq!(held, "eins\n", "round {round}"),
+            Err(error) => panic!("round {round}: the save failed: {error:?}"),
+        }
+        assert_eq!(names_in(Path::new(&notes)), [".git", ".gitignore", "note.md"], "round {round}");
+    }
+}
+
+/// A temporary file a save left behind (a crash between write and rename) is
+/// never committed and never shown: alone it is no change, and the notes are
+/// clean.
+#[test]
+fn a_leftover_temporary_file_is_not_committed() {
+    git_env();
+    let scratch = tempfile::tempdir().unwrap();
+    let notes = notes_dir(&dunce_canonical(scratch.path()));
+    let mut runner = Runner { notes: notes.clone() };
+    let mut g = NotesGit::new(notes.clone(), &mut runner);
+    g.init().unwrap();
+    let leftover = format!("sub/.0123{NOTE_TEMP_SUFFIX}");
+    let top_leftover = format!(".4567{NOTE_TEMP_SUFFIX}");
+    write_note(&notes, &leftover, "half a note");
+    write_note(&notes, &top_leftover, "another half");
+
+    // Alone, they are no change: the notes are clean.
+    let status = g.status().unwrap();
+    assert!(status.clean && status.total_changes == 0, "{status:?}");
+    assert!(status.untracked.is_empty() && status.unstaged.is_empty(), "{status:?}");
+    assert!(g.diff(None).unwrap().is_empty());
+    assert!(!g.commit(None, None).unwrap().committed);
+
+    write_note(&notes, "sub/note.md", "eins\n");
+    let status = g.status().unwrap();
+    assert_eq!(status.untracked, ["sub/"]);
+    assert_eq!(status.total_changes, 1);
+    let commit = g.commit(None, None).unwrap().hash.unwrap();
+    let files = g.diff(Some(commit.as_str())).unwrap();
+    assert_eq!(paths_and_statuses(&files), [("sub/note.md".to_owned(), "A".to_owned())]);
+    assert!(g.status().unwrap().clean);
+
+    write_note(&notes, "sub/note.md", "zwei\n");
+    let status = g.status().unwrap();
+    assert_eq!(status.unstaged, ["sub/note.md"]);
+    assert!(status.untracked.is_empty() && status.total_changes == 1, "{status:?}");
+    let changes = g.diff(None).unwrap();
+    assert_eq!(paths_and_statuses(&changes), [("sub/note.md".to_owned(), "M".to_owned())]);
+    assert!(Path::new(&notes).join(&leftover).exists());
+    assert!(Path::new(&notes).join(&top_leftover).exists());
+}
+
+/// Restoring a note whose name has 250 bytes (an umlaut and Chinese
+/// characters): the temporary file beside it must not repeat that name.
+#[test]
+fn restore_a_note_with_a_250_byte_name() {
+    git_env();
+    let scratch = tempfile::tempdir().unwrap();
+    let notes = notes_dir(&dunce_canonical(scratch.path()));
+    let mut runner = Runner { notes: notes.clone() };
+    let mut g = NotesGit::new(notes.clone(), &mut runner);
+    g.init().unwrap();
+    let name = format!("Üab{}.md", "灯".repeat(81));
+    assert_eq!(name.len(), 250);
+    write_note(&notes, &name, "eins\n");
+    let version = g.commit(Some("eins"), None).unwrap().hash.unwrap();
+    write_note(&notes, &name, "zwei\n");
+
+    g.restore_file(&name, &version).unwrap();
+
+    assert_eq!(std::fs::read_to_string(Path::new(&notes).join(&name)).unwrap(), "eins\n");
+    assert_eq!(names_in(Path::new(&notes)), [".git".to_owned(), ".gitignore".to_owned(), name]);
 }

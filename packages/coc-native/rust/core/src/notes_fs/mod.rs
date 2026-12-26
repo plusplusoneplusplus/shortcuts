@@ -13,6 +13,7 @@ pub mod path_safety;
 pub mod sorted;
 pub mod timestamp;
 pub mod tree;
+pub mod write_lock;
 
 pub use content::{
     read_note, resolve_content_path, write_note, ContentError, ContentOptions, NoteContent,
@@ -39,3 +40,6 @@ pub use path_safety::{
 pub use sorted::{apply_order, sort_tree, SortedEntry};
 pub use timestamp::{format_iso_instant, js_round, unix_millis, unix_millis_f64};
 pub use tree::{scan_notes_tree, NotesTree, TreeEntry, TreeEntryKind, TreeOptions};
+pub use write_lock::{
+    lock_note_paths, move_revision_past, note_temp_path, NoteWriteGuard, NOTE_TEMP_SUFFIX,
+};

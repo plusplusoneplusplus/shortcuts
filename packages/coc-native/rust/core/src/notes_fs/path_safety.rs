@@ -159,7 +159,7 @@ fn is_anchor(c: &Component<'_>) -> bool {
 }
 
 /// `path.relative(from, to)`, lexically. Used to hand a path that was built by
-/// string concatenation (the autosave `.tmp` sibling) back to
+/// string concatenation (the autosave temporary sibling) back to
 /// [`resolve_safe_notes_path`], which only accepts root-relative input; a
 /// result that climbs out with `..` is exactly what that check must reject.
 pub fn lexical_relative(from: &Path, to: &Path) -> PathBuf {
