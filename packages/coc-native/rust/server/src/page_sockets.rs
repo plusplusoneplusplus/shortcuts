@@ -1,14 +1,8 @@
 //! The dashboard's own live connection, `/ws`
-//! (`COC_STORE_OWNER_PAGE_SOCKETS=server`): agent commands for the browser of
+//! (store `page_sockets`): agent commands for the browser of
 //! one open desktop window, and questions to one open dashboard. Which window
-//! serves what is decided by `coc_native_core::live_relays`, which the addon
-//! runs when Node owns the sockets; this module gives it sockets, time limits
-//! and callers.
-//!
-//! `/ws` is answered here for the pages the registry would answer
-//! (`Registry::socket`). Every other socket (a phone's, another server's)
-//! first passes Node's checks, and Node then hands it on over the internal
-//! channel's `page` route.
+//! serves what is decided by `coc_native_core::live_relays`; this module gives
+//! it sockets, time limits and callers.
 //!
 //! Node runs the agents, so it calls `execute`, `discover` and `takeovers`. An
 //! `execute` or `discover` is a stream of one line that stays open while a
@@ -503,7 +497,7 @@ impl PageSockets {
         self.state().disconnect(page);
     }
 
-    /// Serve Node's calls and the sockets it hands on.
+    /// Serve Node's calls.
     pub fn register(&self, registry: &mut internal::Registry) {
         let store = StoreId::PageSockets.as_str();
         let calls = [
@@ -530,7 +524,6 @@ impl PageSockets {
             let pages = pages.clone();
             async move { Ok(json!(pages.takeovers(&Js::from_value(&body)) as i64)) }
         });
-        registry.accept_sockets("page", self.sockets());
     }
 
     /// Answer the pages' live connections here.

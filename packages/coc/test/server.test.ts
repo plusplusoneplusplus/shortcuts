@@ -158,20 +158,7 @@ describe('Server', () => {
     });
 
     // ========================================================================
-    // 4. SPA fallback
-    // ========================================================================
-
-    it('should fall back to SPA shell for unknown paths', async () => {
-        server = await startTestServer();
-        const res = await request(`${server.url}/nonexistent/path`);
-
-        expect(res.status).toBe(200);
-        expect(res.headers['content-type']).toContain('text/html');
-        expect(res.body).toContain('<div id="app-root">');
-    });
-
-    // ========================================================================
-    // 5. JSON body parsing
+    // 4. JSON body parsing
     // ========================================================================
 
     it('should parse JSON request bodies', async () => {
@@ -198,7 +185,7 @@ describe('Server', () => {
             },
         ];
 
-        const handler = createRequestHandler({ routes, spaHtml: '<html></html>', store });
+        const handler = createRequestHandler({ routes, store });
         const httpServer = http.createServer(handler);
 
         await new Promise<void>((resolve) => {
@@ -226,7 +213,7 @@ describe('Server', () => {
     });
 
     // ========================================================================
-    // 6. Graceful shutdown
+    // 5. Graceful shutdown
     // ========================================================================
 
     it('should stop listening after close()', async () => {
@@ -239,7 +226,7 @@ describe('Server', () => {
     });
 
     // ========================================================================
-    // 7. Custom routes
+    // 6. Custom routes
     // ========================================================================
 
     it('should handle custom routes', async () => {
@@ -264,7 +251,7 @@ describe('Server', () => {
             },
         ];
 
-        const handler = createRequestHandler({ routes, spaHtml: '<html></html>', store });
+        const handler = createRequestHandler({ routes, store });
         const httpServer = http.createServer(handler);
 
         await new Promise<void>((resolve) => {
@@ -288,7 +275,7 @@ describe('Server', () => {
     });
 
     // ========================================================================
-    // 8. Regex route matching
+    // 7. Regex route matching
     // ========================================================================
 
     it('should match regex routes and capture params', async () => {
@@ -316,7 +303,7 @@ describe('Server', () => {
             },
         ];
 
-        const handler = createRequestHandler({ routes, spaHtml: '<html></html>', store });
+        const handler = createRequestHandler({ routes, store });
         const httpServer = http.createServer(handler);
 
         await new Promise<void>((resolve) => {

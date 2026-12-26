@@ -1,6 +1,6 @@
 /**
  * Base router implementation shared by the CoC servers.
- * Handles route matching, static file serving, and SPA fallback.
+ * Handles route matching and files.
  */
 
 import * as http from 'http';
@@ -40,12 +40,6 @@ const MIME_TYPES: Record<string, string> = {
 /** An SVG opened as a page shows its picture and never runs its scripts with the dashboard's origin. */
 export const SVG_CONTENT_SECURITY_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
 
-/** Only CoC's own pages may show the dashboard in a frame. */
-const DASHBOARD_FRAME_HEADERS = {
-    'Content-Security-Policy': "frame-ancestors 'self'",
-    'X-Frame-Options': 'SAMEORIGIN',
-};
-
 /** Default MIME type for unknown extensions */
 const DEFAULT_MIME = 'application/octet-stream';
 
@@ -75,29 +69,11 @@ export interface Route {
 }
 
 /**
- * Static file handler options.
- */
-export interface StaticFileHandler {
-    /**
-     * Custom path resolution logic.
-     * @param pathname - Request pathname
-     * @returns Filesystem path to serve, or undefined to skip
-     */
-    resolve: (pathname: string) => string | undefined;
-}
-
-/**
  * Router options.
  */
 export interface SharedRouterOptions {
     /** Route table */
     routes: Route[];
-    /** SPA HTML content or factory (served for non-API, non-static paths). A function is called on each request to support hot-reloading. */
-    spaHtml: string | (() => string);
-    /** Static file handlers (evaluated in order) */
-    staticHandlers?: StaticFileHandler[];
-    /** Optional ETag for the SPA HTML response. Enables conditional caching (304 Not Modified). */
-    spaETag?: string | (() => string | undefined);
     /** CORS policy. Defaults to {@link getDefaultCorsPolicy} when omitted. */
     corsPolicy?: import('./cors').CorsPolicy;
 }
@@ -112,10 +88,10 @@ export interface SharedRouterOptions {
  * Routes:
  *   OPTIONS *        → 204 (CORS preflight)
  *   GET/POST /api/*  → route table match or 404 JSON
- *   GET /*           → static handlers, then SPA fallback
+ *   anything else    → 404 JSON
  */
 export function createRouter(options: SharedRouterOptions): (req: http.IncomingMessage, res: http.ServerResponse) => void {
-    const { routes, spaHtml, staticHandlers = [], spaETag } = options;
+    const { routes } = options;
     const corsPolicy = options.corsPolicy ?? getDefaultCorsPolicy();
 
     return protectRequest((req: http.IncomingMessage, res: http.ServerResponse) => {
@@ -187,35 +163,7 @@ export function createRouter(options: SharedRouterOptions): (req: http.IncomingM
             return;
         }
 
-        for (const handler of staticHandlers) {
-            const filePath = handler.resolve(pathname);
-            if (filePath && serveStaticFile(filePath, res)) {
-                return;
-            }
-        }
-
-        // SPA fallback (index page or client-side routing)
-        const etag = typeof spaETag === 'function' ? spaETag() : spaETag;
-        if (etag) {
-            const ifNoneMatch = req.headers['if-none-match'];
-            if (ifNoneMatch === etag) {
-                res.writeHead(304, {
-                    ...DASHBOARD_FRAME_HEADERS,
-                    'ETag': etag,
-                    'Cache-Control': 'no-cache',
-                });
-                res.end();
-                return;
-            }
-        }
-        const html = typeof spaHtml === 'function' ? spaHtml() : spaHtml;
-        const headers: Record<string, string> = { 'Content-Type': 'text/html; charset=utf-8', ...DASHBOARD_FRAME_HEADERS };
-        if (etag) {
-            headers['ETag'] = etag;
-            headers['Cache-Control'] = 'no-cache';
-        }
-        res.writeHead(200, headers);
-        res.end(html);
+        send404(res);
     });
 }
 

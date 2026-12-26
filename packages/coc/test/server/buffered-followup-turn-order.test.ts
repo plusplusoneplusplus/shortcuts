@@ -14,7 +14,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { AIProcess } from '@plusplusoneplusplus/forge';
-import { createRequestHandler, generateDashboardHtml } from '../../src/server/index';
+import { createRequestHandler } from '../../src/server/index';
 import { registerApiTestRoutes } from '../helpers/api-routes-with-messages';
 import type { Route } from '@plusplusoneplusplus/coc-server';
 import { createMockBridge } from '../helpers/mock-sdk-service';
@@ -83,8 +83,7 @@ describe('Buffered follow-up turn order (regression)', () => {
 
         const routes: Route[] = [];
         registerApiTestRoutes(routes, store, bridge);
-        const spaHtml = generateDashboardHtml();
-        const handler = createRequestHandler({ routes, spaHtml, store });
+        const handler = createRequestHandler({ routes, store });
         server = http.createServer(handler);
         await new Promise<void>((resolve, reject) => {
             server!.on('error', reject);
@@ -139,8 +138,7 @@ describe('Buffered follow-up turn order (regression)', () => {
 
         const routes: Route[] = [];
         registerApiTestRoutes(routes, store, bridge);
-        const spaHtml = generateDashboardHtml();
-        const handler = createRequestHandler({ routes, spaHtml, store });
+        const handler = createRequestHandler({ routes, store });
         server = http.createServer(handler);
         await new Promise<void>((resolve, reject) => {
             server!.on('error', reject);
@@ -209,8 +207,7 @@ describe('Buffered follow-up turn order (regression)', () => {
 
         const routes: Route[] = [];
         registerApiTestRoutes(routes, store, bridge);
-        const spaHtml = generateDashboardHtml();
-        const handler = createRequestHandler({ routes, spaHtml, store });
+        const handler = createRequestHandler({ routes, store });
         server = http.createServer(handler);
         await new Promise<void>((resolve, reject) => {
             server!.on('error', reject);
@@ -261,8 +258,7 @@ describe('Buffered follow-up turn order (regression)', () => {
 
         const routes: Route[] = [];
         registerApiTestRoutes(routes, store, bridge);
-        const spaHtml = generateDashboardHtml();
-        const handler = createRequestHandler({ routes, spaHtml, store });
+        const handler = createRequestHandler({ routes, store });
         server = http.createServer(handler);
         await new Promise<void>((resolve, reject) => {
             server!.on('error', reject);

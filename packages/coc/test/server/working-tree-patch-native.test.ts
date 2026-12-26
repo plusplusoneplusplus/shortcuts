@@ -42,7 +42,7 @@ async function serve(workspaces: Array<{ id: string; rootPath: string }>) {
     const store = createMockProcessStore({ initialWorkspaces: workspaces.map(ws => ({ ...ws, name: ws.id })) });
     const routes: Route[] = [];
     registerGitRestRoutes(routes, { store });
-    const server = http.createServer(createRouter({ routes, spaHtml: '<html></html>' }));
+    const server = http.createServer(createRouter({ routes }));
     servers.push(server);
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
     return async (url: string) => {

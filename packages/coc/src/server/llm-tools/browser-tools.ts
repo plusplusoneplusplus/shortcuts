@@ -2,7 +2,7 @@
  * `browser`, native in coc-native's `llm_tools/browser.rs`, which also keeps
  * each conversation's selected tab, last snapshots and command order. This
  * file runs the commands on the control runtime and stores screenshots, unless
- * `coc-server` has the agents' tools and both browsers: then it runs the tool
+ * `coc-server` has the agents' tools: then it runs the tool
  * (`rust/server/src/agent_tools/browser.rs`).
  */
 
@@ -16,7 +16,7 @@ import { getServerLogger } from '../logging/server-logger';
 import type { BrowserCommand, BrowserCommandResult, BrowserControlRuntime } from '@plusplusoneplusplus/coc-shared/coc';
 import { callNativeToolSync, callServedOperation, nativeTool } from './native-tool';
 
-export const browserToolsRunInCocServer = (): boolean => (['agent_tools', 'page_sockets'] as const).every(store => storeOwner(store) === 'server');
+export const browserToolsRunInCocServer = (): boolean => storeOwner('agent_tools') === 'server';
 
 /** The browser data of every conversation, shared across turns, never provider sessions. */
 export class BrowserToolStateStore {

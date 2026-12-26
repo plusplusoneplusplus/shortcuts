@@ -10,7 +10,6 @@ import {
 } from '@plusplusoneplusplus/coc-native';
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { FrontRegistration } from '../front-events';
-import { createFrontSockets } from '../shared/front-sockets';
 import { setActiveLanguageServerHost, type ActiveLanguageServerHost } from './active';
 
 /** Starting a server and stopping an old one may take this long. */
@@ -27,17 +26,9 @@ export function createFrontLanguageServerHost(channel: Pick<InternalChannelClien
     };
 }
 
-/** The editors' sockets, passed on to `coc-server`, which ends its own processes. */
-export function createFrontLanguageServers(channel: Pick<InternalChannelClient, 'call' | 'upgrade'> = internalChannel()) {
-    const languageServerWsServer = createFrontSockets('language-server', channel);
-    const unregister = setActiveLanguageServerHost(createFrontLanguageServerHost(channel));
-    return {
-        languageServerWsServer,
-        dispose: async () => {
-            languageServerWsServer.closeAll();
-            unregister();
-        },
-    };
+/** Runs the rest of this server's calls through `coc-server`, which ends its own processes. */
+export function createFrontLanguageServers(channel?: Pick<InternalChannelClient, 'call'>) {
+    return { dispose: setActiveLanguageServerHost(createFrontLanguageServerHost(channel)) };
 }
 
 /** What `coc-server`'s language servers ask this server. */

@@ -7,11 +7,8 @@
 //! as a connection. When this process stops, the running ones are saved as
 //! exited with [`Terminals::stop`], so they can be restarted.
 //!
-//! `/ws/terminal` is answered here for the pages the registry would answer
-//! (`Registry::socket`). Every other socket (a phone's, another
-//! server's) first passes Node's checks, and Node then hands it on over the
-//! internal channel's `terminal` route. Whether terminals are on and where a
-//! repo is come from Node each time (`terminal-context`).
+//! Whether terminals are on and where a repo is come from Node each time
+//! (`terminal-context`).
 //!
 //! Node's side is coc's `server/terminal/front-terminals.ts`.
 
@@ -581,7 +578,6 @@ impl Terminals {
                 any.map_err(|error| ChannelError::new(ErrorCode::Internal, error))
             }
         });
-        registry.accept_sockets("terminal", self.sockets());
     }
 }
 

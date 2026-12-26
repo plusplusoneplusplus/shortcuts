@@ -34,7 +34,7 @@ describe('browser mode live config and durable owner-scoped activation', () => {
                 defaultChatStyle: 'default' }) };
         registerChatMessageTestRoutes(routes, ctx);
         registerChatSettingsTestRoutes(routes, { store, dataDir: dir } as any);
-        server = http.createServer(createRouter({ routes, spaHtml: '' }));
+        server = http.createServer(createRouter({ routes }));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(server.address() as import('net').AddressInfo).port}`;
     });
@@ -74,7 +74,7 @@ describe('browser mode live config and durable owner-scoped activation', () => {
         registerChatMessageTestRoutes(routes, apiCtx);
         registerChatSettingsTestRoutes(routes, { store, dataDir: dir } as any);
         await new Promise<void>(resolve => server.close(() => resolve()));
-        server = http.createServer(createRouter({ routes, spaHtml: '' }));
+        server = http.createServer(createRouter({ routes }));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(server.address() as import('net').AddressInfo).port}`;
         expect((await request('/api/processes/browser-chat?workspace=ws-browser', 'PATCH', { metadataPatch: { set: { browserMode: false } } })).status).toBe(200);

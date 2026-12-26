@@ -4,8 +4,8 @@
  */
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
-import { BrowserControlRelay } from '../../../src/server/streaming/browser-control-relay';
-import { DashboardDiscoveryRelay } from '../../../src/server/streaming/dashboard-discovery-relay';
+import { BrowserControlRelay } from '../../helpers/live-browser-relay';
+import { DashboardDiscoveryRelay } from '../../helpers/live-dashboard-relay';
 
 interface Script { relay: 'browser' | 'dashboard'; steps: unknown[]; happened: Record<string, unknown> }
 

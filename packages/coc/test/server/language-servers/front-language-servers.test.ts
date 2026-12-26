@@ -9,7 +9,7 @@ describe('language servers that coc-server owns', () => {
     it('is the host for the rest of the server until it closes', async () => {
         const answers: Record<string, unknown> = { states: [session], retry: true };
         const call = vi.fn(async (_store: string, op: string) => (answers[op] ?? null) as never);
-        const front = createFrontLanguageServers({ call, upgrade: vi.fn() });
+        const front = createFrontLanguageServers({ call });
         const host = getActiveLanguageServerHost()!;
         expect(await host.listStates('ws')).toEqual([session]);
         expect(await host.retry('ws', 's1')).toBe(true);
@@ -21,18 +21,18 @@ describe('language servers that coc-server owns', () => {
             ['language_servers', 'config-changed', { repoId: 'ws', sessionId: undefined }],
             ['language_servers', 'dispose', { repoId: 'ws', sessionId: undefined }],
         ]);
-        await front.dispose();
+        front.dispose();
         expect(getActiveLanguageServerHost()).toBeUndefined();
     });
 
     it('keeps the newer host when an older one closes, and does nothing without one', async () => {
-        const start = () => createFrontLanguageServers({ call: vi.fn(), upgrade: vi.fn() });
+        const start = () => createFrontLanguageServers({ call: vi.fn() });
         const older = start();
         const newer = start();
         const host = getActiveLanguageServerHost();
-        await older.dispose();
+        older.dispose();
         expect(getActiveLanguageServerHost()).toBe(host);
-        await newer.dispose();
+        newer.dispose();
         await expect(disposeLanguageServersForWorkspace('ws')).resolves.toBeUndefined();
     });
 

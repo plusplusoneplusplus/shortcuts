@@ -1,7 +1,7 @@
 /**
- * The dashboard's page, scripts and other files, and the icon, asked of Node
- * and of the Rust front (COC_STORE_OWNER_WEB_PAGES=server): the same addresses
- * must get the same answers, however they are written. Runs with
+ * The dashboard's page, scripts and other files, and the icon, of the
+ * Rust front: every address, however it is written, gets the answer of the
+ * snapshot. Runs with
  * COC_CONFORMANCE_TARGET=rust-front, and needs the built dashboard.
  */
 import * as fs from 'fs';
@@ -40,40 +40,39 @@ function unpacked({ headers, body }: Answer): Buffer {
     return encoding === 'br' ? zlib.brotliDecompressSync(body) : encoding === 'gzip' ? zlib.gunzipSync(body) : body;
 }
 
-/** What both servers must agree on: the body, and the headers that say how to read and keep it. */
+/** The answer as the snapshot keeps it, whatever build of the dashboard is there. */
 function shown(answer: Answer) {
     const { 'content-type': type, 'cache-control': cache, 'content-encoding': encoding, vary, etag, ...other } = answer.headers;
-    const isPage = other['x-frame-options'] !== undefined;
     const body = unpacked(answer);
-    return {
-        status: answer.status, type, cache, encoding, vary: vary?.split(', ').sort(),
-        // Each start has its own tag and version of the page.
-        etag: isPage ? typeof etag : etag,
+    const file = body.length > 0 && fs.readdirSync(DASHBOARD_DIST_DIR, { withFileTypes: true, recursive: true })
+        .filter(entry => entry.isFile()).map(entry => path.join(entry.parentPath, entry.name))
+        .find(name => fs.readFileSync(name).equals(body));
+    const headers = {
+        type, cache, encoding, vary, etag: etag && 'a tag',
         policy: other['content-security-policy'], frame: other['x-frame-options'], sniff: other['x-content-type-options'],
-        // Node refuses a broken address before it says which pages may read the answer.
-        ...(answer.status === 400 ? {} : { origin: other['access-control-allow-origin'], methods: other['access-control-allow-methods'] }),
-        body: isPage ? body.toString().replace(/version: '&quot;[0-9a-f]{16}&quot;'/, 'version') : body.toString('base64'),
+        origin: other['access-control-allow-origin'], methods: other['access-control-allow-methods'], headers: other['access-control-allow-headers'],
+    };
+    return {
+        status: answer.status, ...Object.fromEntries(Object.entries(headers).filter(([, value]) => value !== undefined)),
+        body: file ? `the file ${path.relative(DASHBOARD_DIST_DIR, file).replaceAll(path.sep, '/')}` : other['x-frame-options'] && body.length > 0 ? 'the page' : body.toString(),
     };
 }
 
 describe.skipIf(why !== undefined)(`the dashboard's pages and files${why ? ` (${why})` : ''}`, () => {
-    let node: RustFront;
     let rust: RustFront;
     beforeAll(async () => {
-        const start = (owner: string) => startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SETTINGS: 'server', COC_SERVICE_OWNER_SETTING_SERVICE: 'server', COC_STORE_OWNER_WEB_PAGES: owner,
-        }, false, undefined, ['serve:', '  serverName: "Lab <1> & \\"2\\""']);
-        [node, rust] = [await start('node'), await start('server')];
+        rust = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SETTINGS: 'server', COC_SERVICE_OWNER_SETTING_SERVICE: 'server', COC_STORE_OWNER_WEB_PAGES: 'server' },
+            false, undefined, ['serve:', '  serverName: "Lab <1> & \\"2\\""']);
     });
-    afterAll(async () => { await Promise.all([node, rust].map(front => front?.close())); });
+    afterAll(() => rust?.close());
 
-    const same = async (target: string, request: Ask = {}): Promise<Answer> => {
-        const [expected, ours] = [await ask(node, target, request), await ask(rust, target, request)];
-        expect(shown(ours), `${request.method ?? 'GET'} ${target} ${JSON.stringify(request.headers ?? {})}`).toEqual(shown(expected));
-        return ours;
-    };
-
-    it('answers every address like Node', async () => {
+    it('answers every address', async () => {
+        const seen: Record<string, unknown> = {};
+        const same = async (target: string, request: Ask = {}) => {
+            const answer = await ask(rust, target, request);
+            seen[`${request.method ?? 'GET'} ${target} ${JSON.stringify(request.headers ?? {})}`.replace(/(?<=bundle\.)(?!0{16})[0-9a-f]{16}/, 'HASH')] = shown(answer);
+            return answer;
+        };
         const page = (await same('/')).body.toString();
         expect(page).toContain('<title>CoC @ Lab &lt;1&gt; &amp; &quot;2&quot;</title>');
         const [css, js] = [...page.matchAll(/\/assets\/bundle\.[0-9a-f]{16}\.(?:css|js)/g)].map(match => match[0]);
@@ -93,30 +92,27 @@ describe.skipIf(why !== undefined)(`the dashboard's pages and files${why ? ` (${
         }
         expect((await same(js, { headers: { origin: 'http://localhost:1', 'accept-encoding': 'gzip, br' } })).headers['content-encoding']).toBe('br');
         expect((await same(css, { headers: { 'accept-encoding': 'br;q=0, gzip' } })).headers['content-encoding']).toBe('gzip');
-        expect(rust.log()).toContain('first answer here: GET /*');
-        expect(node.log()).not.toContain('GET /*');
+        expect(seen).toMatchSnapshot();
     });
 
-    it('says what browsers may send like Node', async () => {
+    it('says what browsers may send', async () => {
+        const seen: Record<string, unknown> = {};
         const asked = { 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type' };
         for (const target of ['/', '/api/raw?root=repo', '/api/none', '/rpc/coc.v1.FileService/GetFile', '/rpc/none', '/%', '/a%00b', '/mcp', '/remote/x', '/__coc_internal/v1/query/x']) {
             for (const origin of ['http://localhost:5173', 'https://example.com', undefined]) {
                 const headers = { ...asked, ...(origin ? { origin } : {}) };
-                await same(target, { method: 'OPTIONS', headers });
-                const [n, r] = [await ask(node, target, { method: 'OPTIONS', headers }), await ask(rust, target, { method: 'OPTIONS', headers })];
-                expect(r.headers['access-control-allow-headers'], target).toBe(n.headers['access-control-allow-headers']);
+                seen[`${target} from ${origin}`] = shown(await ask(rust, target, { method: 'OPTIONS', headers }));
             }
         }
+        expect(seen).toMatchSnapshot();
     });
 
     it('sends nothing again that the browser has', async () => {
         for (const target of ['/', '/editor.worker.js', '/assets/bundle.0000000000000000.css']) {
-            for (const front of [node, rust]) {
-                const etag = (await ask(front, target)).headers.etag!;
-                const again = await ask(front, target, { headers: { 'if-none-match': etag } });
-                expect([again.status, again.headers.etag, again.body.length], target).toEqual([304, etag, 0]);
-                expect(again.headers['x-frame-options'], target).toBe(target === '/' ? 'SAMEORIGIN' : undefined);
-            }
+            const etag = (await ask(rust, target)).headers.etag!;
+            const again = await ask(rust, target, { headers: { 'if-none-match': etag } });
+            expect([again.status, again.headers.etag, again.body.length], target).toEqual([304, etag, 0]);
+            expect(again.headers['x-frame-options'], target).toBe(target === '/' ? 'SAMEORIGIN' : undefined);
         }
     });
 
@@ -134,11 +130,11 @@ describe.skipIf(why !== undefined)(`the dashboard's pages and files${why ? ` (${
         expect(translated.body.toString()).toContain("language: 'zh-Hans'");
     });
 
-    it('has the same build id on the page and in the health check, and the same icon', async () => {
+    it('has the same build id on the page and in the health check, and an icon', async () => {
         const health = JSON.parse((await ask(rust, '/api/health')).body.toString()) as { dashboardBuild: string };
         expect((await ask(rust, '/')).body.toString()).toContain(`buildId: '${health.dashboardBuild}'`);
-        const [expected, ours] = [await ask(node, '/icon.svg'), await ask(rust, '/icon.svg')];
-        expect(ours.body.toString()).toBe(expected.body.toString());
-        expect([ours.headers['content-type'], ours.headers['cache-control']]).toEqual([expected.headers['content-type'], expected.headers['cache-control']]);
+        const icon = await ask(rust, '/icon.svg');
+        expect(icon.body.toString()).toMatch(/^<svg /);
+        expect([icon.headers['content-type'], icon.headers['cache-control']]).toEqual(['image/svg+xml', 'public, max-age=86400']);
     });
 });

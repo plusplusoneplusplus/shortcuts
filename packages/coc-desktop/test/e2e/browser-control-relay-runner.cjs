@@ -6,14 +6,8 @@ const path = require('node:path');
 app.setPath('userData', process.env.COC_BROWSER_E2E_USER_DATA);
 app.setPath('sessionData', path.join(process.env.COC_BROWSER_E2E_USER_DATA, 'session'));
 const { registerBrowserViewIpc, registerBrowserEmbedder, disposeBrowserViews } = require('../../dist/browser-view-host');
+const { PageSockets } = require('./load-page-sockets.cjs');
 const cocRoot = path.resolve(__dirname, '../../../coc');
-const serverCode = buildSync({
-    entryPoints: [path.join(cocRoot, 'src/server/streaming/websocket.ts')],
-    bundle: true, write: false, platform: 'node', format: 'cjs', packages: 'external',
-}).outputFiles[0].text;
-const serverModule = { exports: {} };
-new Function('require', 'module', 'exports', serverCode)(require, serverModule, serverModule.exports);
-const { ProcessWebSocketServer } = serverModule.exports;
 const renderer = buildSync({
     stdin: {
         resolveDir: cocRoot, loader: 'tsx',
@@ -64,8 +58,7 @@ const server = createServer((request, response) => {
         response.end('<!doctype html><style>.flex{display:flex}.flex-1{flex:1}.flex-col{flex-direction:column}.min-h-0{min-height:0}.flex-shrink-0{flex-shrink:0}</style><div id="root"></div><script src="/renderer.js"></script>');
     }
 });
-const sockets = new ProcessWebSocketServer();
-sockets.attach(server);
+const sockets = new PageSockets(server);
 // Answer site approval checks late, so the open and popup loads are always held while the turn's
 // next actions run, instead of only on slow runners.
 const navigationCheck = sockets.browserControl.navigationCheck.bind(sockets.browserControl);

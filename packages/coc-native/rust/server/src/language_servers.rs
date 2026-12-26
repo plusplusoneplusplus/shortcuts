@@ -3,11 +3,8 @@
 //! `coc_native_core::language_servers::host`; this module gives it sockets and
 //! callers.
 //!
-//! `/ws/language-server` is answered here for the pages the registry would
-//! answer (`Registry::socket`). Every other socket (a phone's, another
-//! server's) first passes Node's checks, and Node then hands it on over the
-//! internal channel's `language-server` route. Where a repo is and how many
-//! servers may run come from Node each time (`language-server-context`).
+//! Where a repo is and how many servers may run come from Node each time
+//! (`language-server-context`).
 //!
 //! Node's side is coc's `server/language-servers/front-language-servers.ts`.
 
@@ -311,7 +308,7 @@ impl LanguageServers {
         // What is still queued goes out; the writer ends with its last sender.
     }
 
-    /// Serve Node's calls and the sockets it hands on.
+    /// Serve Node's calls.
     pub fn register(&self, registry: &mut internal::Registry) {
         macro_rules! serve {
             ($op:literal, |$servers:ident, $repo:ident, $session:ident| $work:expr) => {
@@ -336,7 +333,6 @@ impl LanguageServers {
         serve!("dispose", |servers, repo, _session| {
             servers.dispose_workspace(&repo).await.map(Value::from)
         });
-        registry.accept_sockets("language-server", self.sockets());
     }
 
     /// Answer the editors' live connections here.

@@ -42,7 +42,7 @@ async function serve(workspaces: Array<{ id: string; rootPath: string }>) {
     const store = createMockProcessStore({ initialWorkspaces: workspaces.map(ws => ({ ...ws, name: ws.id })) });
     const routes: Route[] = [];
     registerGitRestRoutes(routes, { store });
-    const server = http.createServer(createRouter({ routes, spaHtml: '<html></html>' }));
+    const server = http.createServer(createRouter({ routes }));
     servers.push(server);
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
     return async (url: string) => {
@@ -78,7 +78,7 @@ const timer = setInterval(() => {
         git(repo.root, 'config', 'diff.block.textconv', `${quote(process.execPath)} ${quote(helper)} ${quote(repo.root)}`);
         fs.writeFileSync(path.join(repo.root, '.gitattributes'), '*.txt diff=block\n');
         const workspaces = createMockProcessStore({ initialWorkspaces: [{ id: 'one', name: 'One', rootPath: repo.root }] });
-        const server = http.createServer(withGitRpc(createRouter({ routes: [], spaHtml: '<html></html>' }), { store: workspaces }));
+        const server = http.createServer(withGitRpc(createRouter({ routes: [] }), { store: workspaces }));
         servers.push(server);
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         // GitService Diff over Connect JSON; dropping the connection cancels the call.

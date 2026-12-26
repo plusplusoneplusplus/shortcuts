@@ -15,7 +15,6 @@ import type { Duplex } from 'stream';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { LanguageServerClient, LanguageServerHost } from '@plusplusoneplusplus/coc-native';
 import { getServerLogger } from '../../src/server/logging/server-logger';
-import { protectWebSocketMessage } from '../../src/server/shared/websocket-message';
 
 /** Exported so a teardown test can identify this interval among all timers. */
 export const HEARTBEAT_INTERVAL_MS = 60_000;
@@ -46,7 +45,11 @@ export class LanguageServerWebSocketServer {
         return this.clients.size;
     }
 
-    handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void {
+    attach(server: http.Server): void {
+        server.on('upgrade', (req, socket, head) => this.handleUpgrade(req, socket, head));
+    }
+
+    private handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void {
         this.wss.handleUpgrade(req, socket, head, (ws) => {
             ws.on('error', err => {
                 getServerLogger().warn({ err }, 'Language-server WebSocket error');
@@ -100,14 +103,14 @@ export class LanguageServerWebSocketServer {
         // the document waits on "connecting…" for good.
         let client: BridgeClient | undefined;
         const early: string[] = [];
-        ws.on('message', protectWebSocketMessage(ws, (raw: Buffer | string) => {
+        ws.on('message', (raw: Buffer | string) => {
             const text = raw.toString('utf-8');
             if (client) {
-                return client.host.receive(text);
+                client.host.receive(text);
             } else {
                 early.push(text);
             }
-        }));
+        });
 
         let workspace: { rootPath: string } | undefined;
         try {

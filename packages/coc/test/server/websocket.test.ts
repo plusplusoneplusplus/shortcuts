@@ -1,22 +1,14 @@
 /**
- * Comprehensive tests for the ProcessWebSocketServer:
- * handshake, welcome message, process events (published to the change feed;
- * only process-updated rides /ws), heartbeat, shutdown,
- * and helper function unit tests.
- *
- * Uses port 0 (OS-assigned) for test isolation.
+ * What a whole server publishes to its change feed when its store or its
+ * folders change, and the summary of a process in it.
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import * as http from 'http';
-import { once } from 'node:events';
-import type { AddressInfo } from 'net';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { WebSocket } from 'ws';
 import { createExecutionServer } from '../../src/server/index';
-import { ProcessWebSocketServer, toProcessSummary } from '@plusplusoneplusplus/coc-server';
+import { toProcessSummary } from '@plusplusoneplusplus/coc-server';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import type { AIProcess } from '@plusplusoneplusplus/forge';
@@ -25,25 +17,6 @@ import { resolveTaskRoot } from '@plusplusoneplusplus/coc-native';
 // ============================================================================
 // Helpers
 // ============================================================================
-
-/** Create a WebSocket connection using the ws library client. */
-function connectWebSocket(port: number, wsPath = '/ws'): Promise<{ ws: WebSocket; messages: string[] }> {
-    return new Promise((resolve, reject) => {
-        const messages: string[] = [];
-        const ws = new WebSocket(`ws://localhost:${port}${wsPath}`);
-        ws.on('open', () => resolve({ ws, messages }));
-        ws.on('message', (data: Buffer | string) => {
-            const text = typeof data === 'string' ? data : data.toString('utf-8');
-            messages.push(text);
-        });
-        ws.on('error', reject);
-    });
-}
-
-/** Send a JSON message via ws client. */
-function sendMessage(ws: WebSocket, data: string): void {
-    ws.send(data);
-}
 
 /** Wait for a specific number of messages or timeout. */
 function waitForMessages(messages: string[], count: number, timeoutMs = 2000): Promise<void> {
@@ -90,7 +63,7 @@ function makeAIProcess(overrides: Partial<AIProcess> = {}): AIProcess {
 // Tests
 // ============================================================================
 
-describe('WebSocket Server', () => {
+describe('Published server events', () => {
     let server: ExecutionServer | undefined;
     let dataDir: string;
 
@@ -112,65 +85,6 @@ describe('WebSocket Server', () => {
         return server;
     }
 
-    // ========================================================================
-    // Handshake
-    // ========================================================================
-
-    describe('Handshake', () => {
-        it('should complete WebSocket handshake on /ws', async () => {
-            const srv = await startServer();
-            const { ws, messages } = await connectWebSocket(srv.port);
-            expect(ws.readyState).toBe(WebSocket.OPEN);
-            ws.close();
-        });
-
-        it('should reject upgrade to non-/ws path', async () => {
-            const srv = await startServer();
-            await expect(connectWebSocket(srv.port, '/other')).rejects.toThrow();
-        });
-    });
-
-    // ========================================================================
-    // Welcome Message
-    // ========================================================================
-
-    describe('Welcome Message', () => {
-        it('should send welcome message on connect', async () => {
-            const srv = await startServer();
-            const { ws, messages } = await connectWebSocket(srv.port);
-
-            await waitForMessages(messages, 1);
-
-            const welcome = JSON.parse(messages[0]);
-            expect(welcome.type).toBe('welcome');
-            expect(welcome.clientId).toBeDefined();
-            expect(typeof welcome.clientId).toBe('string');
-            expect(typeof welcome.timestamp).toBe('number');
-
-            ws.close();
-        });
-
-        it('should assign unique client IDs', async () => {
-            const srv = await startServer();
-            const conn1 = await connectWebSocket(srv.port);
-            const conn2 = await connectWebSocket(srv.port);
-
-            await waitForMessages(conn1.messages, 1);
-            await waitForMessages(conn2.messages, 1);
-
-            const id1 = JSON.parse(conn1.messages[0]).clientId;
-            const id2 = JSON.parse(conn2.messages[0]).clientId;
-            expect(id1).not.toBe(id2);
-
-            conn1.ws.close();
-            conn2.ws.close();
-        });
-    });
-
-    // ========================================================================
-    // Process Event Broadcasting
-    // ========================================================================
-
     describe('Process Events', () => {
         it('should publish process-added', async () => {
             const srv = await startServer();
@@ -186,34 +100,24 @@ describe('WebSocket Server', () => {
             expect(event.process.status).toBe('running');
         });
 
-        it('should send process-updated over /ws (the browser-control relay reads it)', async () => {
+        it('should publish process-updated', async () => {
             const srv = await startServer();
             const proc = makeAIProcess();
             await srv.store.addProcess(proc);
-
-            const { ws, messages } = await connectWebSocket(srv.port);
-            await waitForMessages(messages, 1); // welcome
+            const events = published(srv);
 
             await srv.store.updateProcess(proc.id, { status: 'completed' });
 
-            await waitForMessages(messages, 2);
-
-            const event = JSON.parse(messages[1]);
-            expect(event.type).toBe('process-updated');
-            expect(event.process.id).toBe(proc.id);
-            expect(event.process.status).toBe('completed');
-
-            ws.close();
+            await waitForMessages(events, 1);
+            expect(JSON.parse(events[0])).toMatchObject({ type: 'process-updated', process: { id: proc.id, status: 'completed' } });
         });
 
-        it('should publish process-removed and processes-cleared without sending them over /ws', async () => {
+        it('should publish process-removed and processes-cleared', async () => {
             const srv = await startServer();
             const proc1 = makeAIProcess();
             const proc2 = makeAIProcess();
             await srv.store.addProcess(proc1);
             await srv.store.addProcess(proc2);
-            const { ws, messages } = await connectWebSocket(srv.port);
-            await waitForMessages(messages, 1); // welcome
             const events = published(srv);
 
             await srv.store.removeProcess(proc1.id);
@@ -222,175 +126,6 @@ describe('WebSocket Server', () => {
             await waitForMessages(events, 2);
             expect(events.map(event => JSON.parse(event).type)).toEqual(['process-removed', 'processes-cleared']);
             expect(JSON.parse(events[0]).processId).toBe(proc1.id);
-            await delay(100);
-            expect(messages).toHaveLength(1);
-
-            ws.close();
-        });
-
-        it('should send process-updated to every client', async () => {
-            const srv = await startServer();
-            const proc = makeAIProcess();
-            await srv.store.addProcess(proc);
-            const conn1 = await connectWebSocket(srv.port);
-            const conn2 = await connectWebSocket(srv.port);
-            const conn3 = await connectWebSocket(srv.port);
-
-            await waitForMessages(conn1.messages, 1);
-            await waitForMessages(conn2.messages, 1);
-            await waitForMessages(conn3.messages, 1);
-
-            await srv.store.updateProcess(proc.id, { status: 'completed' });
-
-            for (const conn of [conn1, conn2, conn3]) {
-                await waitForMessages(conn.messages, 2);
-                const event = JSON.parse(conn.messages[1]);
-                expect(event.type).toBe('process-updated');
-                expect(event.process.id).toBe(proc.id);
-            }
-
-            conn1.ws.close();
-            conn2.ws.close();
-            conn3.ws.close();
-        });
-    });
-
-    // ========================================================================
-    // Heartbeat and Timeout
-    // ========================================================================
-
-    describe('Heartbeat and Timeout', () => {
-        it('should respond with pong on ping', async () => {
-            const srv = await startServer();
-            const { ws, messages } = await connectWebSocket(srv.port);
-            await waitForMessages(messages, 1); // welcome
-
-            sendMessage(ws, JSON.stringify({ type: 'ping' }));
-
-            await waitForMessages(messages, 2);
-
-            const pong = JSON.parse(messages[1]);
-            expect(pong.type).toBe('pong');
-
-            ws.close();
-        });
-
-        it('should remove connections after the client closes', async () => {
-            const wsServer = new ProcessWebSocketServer();
-            const httpServer = http.createServer();
-            let ws: WebSocket | undefined;
-            try {
-                await new Promise<void>((resolve) => httpServer.listen(0, 'localhost', resolve));
-                const addr = httpServer.address() as AddressInfo;
-                wsServer.attach(httpServer);
-                ({ ws } = await connectWebSocket(addr.port));
-                expect(wsServer.clientCount).toBe(1);
-
-                const closed = once(ws, 'close');
-                ws.close();
-                await closed;
-                // The peer's close event can precede the server's close event.
-                await vi.waitFor(() => expect(wsServer.clientCount).toBe(0));
-            } finally {
-                ws?.terminate();
-                wsServer.closeAll();
-                await new Promise<void>((resolve) => httpServer.close(() => resolve()));
-            }
-        });
-
-        it('should prune a connection that does not answer heartbeat pings', async () => {
-            // Control heartbeat ticks while leaving socket I/O and timeouts real.
-            vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-            const wsServer = new ProcessWebSocketServer();
-            const httpServer = http.createServer();
-            let ws: WebSocket | undefined;
-            try {
-                await new Promise<void>((resolve) => httpServer.listen(0, 'localhost', resolve));
-                const addr = httpServer.address() as AddressInfo;
-                wsServer.attach(httpServer);
-                ws = new WebSocket(`ws://localhost:${addr.port}/ws`, { autoPong: false });
-                await once(ws, 'open');
-                expect(wsServer.clientCount).toBe(1);
-
-                const ping = once(ws, 'ping');
-                vi.advanceTimersByTime(60_000);
-                await ping;
-                expect(wsServer.clientCount).toBe(1);
-
-                const closed = once(ws, 'close');
-                vi.advanceTimersByTime(60_000);
-                expect(wsServer.clientCount).toBe(0);
-                await closed;
-            } finally {
-                ws?.terminate();
-                wsServer.closeAll();
-                vi.useRealTimers();
-                await new Promise<void>((resolve) => httpServer.close(() => resolve()));
-            }
-        });
-
-        it('should keep active connections alive', async () => {
-            const srv = await startServer();
-            const { ws, messages } = await connectWebSocket(srv.port);
-            await waitForMessages(messages, 1);
-
-            // Send a ping to update lastSeen
-            sendMessage(ws, JSON.stringify({ type: 'ping' }));
-            await waitForMessages(messages, 2);
-
-            // Client should still be connected
-            expect(ws.readyState).toBe(WebSocket.OPEN);
-
-            ws.close();
-        });
-    });
-
-    // ========================================================================
-    // Shutdown
-    // ========================================================================
-
-    describe('Shutdown', () => {
-        it('should close all connections on closeAll', async () => {
-            const wsServer = new ProcessWebSocketServer();
-            const httpServer = http.createServer();
-
-            await new Promise<void>((resolve) => httpServer.listen(0, 'localhost', resolve));
-            const addr = httpServer.address() as AddressInfo;
-            wsServer.attach(httpServer);
-
-            const conn1 = await connectWebSocket(addr.port);
-            const conn2 = await connectWebSocket(addr.port);
-            expect(wsServer.clientCount).toBe(2);
-
-            wsServer.closeAll();
-
-            await delay(100);
-            expect(wsServer.clientCount).toBe(0);
-
-            httpServer.close();
-        });
-
-        it('should clear heartbeat interval on closeAll', async () => {
-            const wsServer = new ProcessWebSocketServer();
-            const httpServer = http.createServer();
-
-            await new Promise<void>((resolve) => httpServer.listen(0, 'localhost', resolve));
-            const addr = httpServer.address() as AddressInfo;
-            wsServer.attach(httpServer);
-
-            const { ws } = await connectWebSocket(addr.port);
-            expect(wsServer.clientCount).toBe(1);
-
-            wsServer.closeAll();
-
-            // After closeAll, clientCount should be 0 and no errors thrown
-            expect(wsServer.clientCount).toBe(0);
-
-            // Calling closeAll again should be safe (no-op)
-            wsServer.closeAll();
-            expect(wsServer.clientCount).toBe(0);
-
-            httpServer.close();
         });
     });
 

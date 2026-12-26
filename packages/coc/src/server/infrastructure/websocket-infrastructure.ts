@@ -5,9 +5,7 @@
  * on composition.
  */
 
-import * as http from 'http';
-import type { Duplex } from 'stream';
-import { ProcessWebSocketServer, toProcessSummary, attachWebSocketUpgradeHandler } from '../streaming/websocket';
+import { ProcessWebSocketServer, toProcessSummary } from '../streaming/websocket';
 import type { FrontPageSockets } from '../streaming/front-page-sockets';
 import { invalidateGitStatus } from '../git/repo-git-status';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
@@ -20,32 +18,24 @@ import { isRalphTask } from '@plusplusoneplusplus/coc-native';
 // ============================================================================
 
 /**
- * Creates a ProcessWebSocketServer, attaches it to the HTTP server, and wires
- * all event sources to it.
+ * Creates a ProcessWebSocketServer and wires all event sources to it.
  *
+ * @param frontPages      - The dashboard's `/ws` connections, which coc-server owns.
  * @param store           - Process store whose changes are forwarded over WS.
  * @param bridge          - Multi-repo bridge for drain and queue-change events.
  * @param registry        - Queue registry: which queues hold a chat's tasks, and their counts for the log.
  */
 export function createWebSocketInfrastructure(
-    server: http.Server,
+    frontPages: FrontPageSockets,
     store: ProcessStore,
     bridge: MultiRepoQueueRouter,
     registry: RepoQueueRegistry,
-    terminalWsServer?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
-    languageServerWsServer?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
     botManagedConversationsEnabled: () => boolean = () => false,
     onProcessModeChanged?: (process: AIProcess) => void,
     onProcessRemoved?: (process: AIProcess) => void,
     onProcessLifecycle?: NonNullable<ProcessStore['onProcessChange']>,
-    rpcWsServer?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
-    browserWsServer?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
-    frontPages?: FrontPageSockets,
-    allowedOrigins: () => readonly string[] = () => [],
 ): ProcessWebSocketServer {
     const wsServer = new ProcessWebSocketServer(frontPages);
-    wsServer.attachConnectionHandler();
-    attachWebSocketUpgradeHandler(server, wsServer, terminalWsServer, languageServerWsServer, rpcWsServer, browserWsServer, allowedOrigins);
 
     wsServer.onGitChanged(invalidateGitStatus);
 
@@ -137,7 +127,7 @@ export function createWebSocketInfrastructure(
             running += stats.running;
         }
         const taskInfo = event.taskId ? ` task=${event.taskId}` : '';
-        process.stderr.write(`[Queue] ${event.type}${taskInfo} — queued=${queued} running=${running} ws_clients=${wsServer.clientCount}\n`);
+        process.stderr.write(`[Queue] ${event.type}${taskInfo} — queued=${queued} running=${running}\n`);
         wsServer.broadcastProcessEvent({ type: 'queue-updated', repoId: event.repoId });
     }
     bridge.on('queueChange', signalQueue);

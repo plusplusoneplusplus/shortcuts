@@ -3,7 +3,7 @@ import type { DashboardDiscoveryRuntime, DashboardVisibleWorkspace } from '@plus
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { createListWorkspacesTool } from '../../../src/server/llm-tools/list-workspaces-tool';
 import { buildSendToConversationAddon } from '../../../src/server/executors/prompt-builder';
-import { DashboardDiscoveryRelay } from '../../../src/server/streaming/dashboard-discovery-relay';
+import { DashboardDiscoveryRelay } from '../../helpers/live-dashboard-relay';
 import type { WorkspaceDirectory } from '../../../src/server/servers/workspace-directory';
 
 function row(overrides: Partial<DashboardVisibleWorkspace> = {}): DashboardVisibleWorkspace {

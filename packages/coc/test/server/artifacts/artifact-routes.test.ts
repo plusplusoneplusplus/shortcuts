@@ -45,7 +45,7 @@ describe('artifact records', () => {
         store = new CanvasStore(dataDir);
         const routes: Route[] = [];
         registerCanvasRoutes(routes, dataDir);
-        handler = createRouter({ routes, spaHtml: '' });
+        handler = createRouter({ routes });
     });
     afterEach(() => fs.rmSync(dataDir, { recursive: true, force: true }));
 

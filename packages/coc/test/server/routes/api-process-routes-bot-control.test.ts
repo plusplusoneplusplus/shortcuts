@@ -52,7 +52,7 @@ describe('changes to a chat that a bot controls', () => {
             },
             getLiveFeatureFlags,
         }) as any);
-        const server = http.createServer(createRouter({ routes, spaHtml: '' }));
+        const server = http.createServer(createRouter({ routes }));
         servers.push(server);
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         const address = server.address();

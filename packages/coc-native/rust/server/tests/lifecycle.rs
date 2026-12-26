@@ -253,7 +253,7 @@ fn a_server_owned_service_is_answered_by_the_front() {
             .any(|service| method.starts_with(&format!("coc.v1.{service}Service/")))
             || method.contains("/schedules/")
             || method.contains("/api/admin/")
-            || *method == "GET /api/raw"
+            || ["GET /*", "GET /api/raw"].contains(method)
     };
     let switched: Vec<_> = line.split(", ").filter(|method| !always(method)).collect();
     assert_eq!(
@@ -278,11 +278,11 @@ fn a_server_owned_service_is_answered_by_the_front() {
     assert_eq!(status, 400, "{body}");
     assert_eq!(body, r#"{"code":"invalid_argument","message":"Enter the proxy address first."}"#);
     assert_eq!(post_json(loopback, port, "/rpc/coc.v1.SettingService/ListAccounts", "{}").0, 503);
-    assert_eq!(get(port, "/argv").0, 200);
+    assert_eq!(get(port, "/api/argv").0, 200);
     if let Some(ip) = non_loopback_ip() {
         assert_eq!(post_json(ip, port, CHECK_CLAUDE_PROXY, "{}").0, 400, "the gate is here");
     }
-    assert_eq!(get(port, "/exit?code=0").0, 200);
+    assert_eq!(get(port, "/api/exit?code=0").0, 200);
     assert_eq!(front.wait().code(), Some(0));
 }
 
@@ -296,7 +296,7 @@ fn a_service_kept_in_node_is_answered_by_the_child() {
     front.line("[coc-server] ready");
     let peer = "/rpc/coc.v1.PeerService/Exchange";
     assert_eq!(post_json(IpAddr::from([127, 0, 0, 1]), port, peer, "{}").0, 404);
-    assert_eq!(get(port, "/exit?code=0").0, 200);
+    assert_eq!(get(port, "/api/exit?code=0").0, 200);
     assert_eq!(front.wait().code(), Some(0));
 }
 
@@ -339,7 +339,7 @@ fn proxies_to_the_child_and_exits_with_its_code() {
     let mut front = Front::start(&node, &["-d", "some dir", "--mcp"], &[]);
     let port = front.port();
     front.line("[coc-server] ready");
-    let (status, body) = get(port, "/argv");
+    let (status, body) = get(port, "/api/argv");
     assert_eq!(status, 200);
     assert!(body.contains(r#""args":["serve","-p","#), "{body}");
     assert!(body.contains(r#""-H","127.0.0.1","--no-open","-d","some dir","--mcp"]"#), "{body}");
@@ -347,7 +347,7 @@ fn proxies_to_the_child_and_exits_with_its_code() {
     assert!(body.contains(r#""forwardedFor":"127.0.0.1""#), "{body}");
     assert!(body.contains(r#""secretLength":64,"marked":true"#), "{body}");
     assert!(body.contains(&format!(r#""host":"127.0.0.1","port":"{port}""#)), "{body}");
-    assert_eq!(get(port, "/exit?code=7").0, 200);
+    assert_eq!(get(port, "/api/exit?code=7").0, 200);
     assert_eq!(front.wait().code(), Some(7));
 }
 
@@ -362,7 +362,7 @@ fn requests_during_start_up_wait_for_health() {
     assert!(started.elapsed() >= Duration::from_millis(500), "held until the child was healthy");
     // Stop the child through the proxy: on Windows, killing coc-server would
     // leave it running.
-    assert_eq!(get(port, "/exit?code=0").0, 200);
+    assert_eq!(get(port, "/api/exit?code=0").0, 200);
     assert_eq!(front.wait().code(), Some(0));
 }
 
@@ -569,7 +569,6 @@ fn opens_its_data_folder_without_node() {
         &[
             ("COC_STORE_OWNER_SETTINGS", "server"),
             ("COC_STORE_OWNER_SQLITE", "server"),
-            ("COC_STORE_OWNER_WEB_PAGES", "server"),
             ("COC_STORE_OWNER_SCHEDULES", "server"),
             ("COC_SERVICE_OWNER_SERVER_SERVICE", "server"),
             ("COC_SERVICE_OWNER_SETTING_SERVICE", "server"),
@@ -752,12 +751,12 @@ fn serves_non_loopback_clients_with_their_address() {
     let mut front = Front::start(&node, &[], &["--host", "0.0.0.0", "--port", "0"]);
     let port = front.port();
     front.line("[coc-server] ready");
-    let (status, body) = get_from(ip, port, "/argv");
+    let (status, body) = get_from(ip, port, "/api/argv");
     assert_eq!(status, 200, "{body}");
     assert!(body.contains(&format!(r#""forwardedFor":"{ip}""#)), "{body}");
     assert!(body.contains(r#""marked":true"#), "{body}");
     assert!(body.contains(&format!(r#""host":"0.0.0.0","port":"{port}""#)), "{body}");
-    assert_eq!(get(port, "/exit?code=0").0, 200);
+    assert_eq!(get(port, "/api/exit?code=0").0, 200);
     assert_eq!(front.wait().code(), Some(0));
 }
 
@@ -770,7 +769,7 @@ fn the_child_reaches_the_internal_channel_with_its_secret_only() {
     let mut front = Front::start(&node, &[], &[]);
     let port = front.port();
     front.line("[coc-server] ready");
-    let (_, argv) = get(port, "/argv");
+    let (_, argv) = get(port, "/api/argv");
     let internal: u16 = argv
         .split(r#""internalPort":""#)
         .nth(1)
@@ -779,17 +778,18 @@ fn the_child_reaches_the_internal_channel_with_its_secret_only() {
         .unwrap_or_else(|| panic!("no internal port in {argv}"));
     assert_ne!(internal, port);
 
-    let (status, body) = get(port, "/internal?path=/__coc_internal/v1/ping&auth=good");
+    let (status, body) = get(port, "/api/internal?path=/__coc_internal/v1/ping&auth=good");
     assert_eq!(status, 200, "{body}");
     assert!(body.contains(r#""status":200,"version":"1""#), "{body}");
     assert!(body.contains(r#"\"protocol\":1"#), "{body}");
     for auth in ["bad", "none"] {
-        let (_, body) = get(port, &format!("/internal?path=/__coc_internal/v1/ping&auth={auth}"));
+        let (_, body) =
+            get(port, &format!("/api/internal?path=/__coc_internal/v1/ping&auth={auth}"));
         assert!(body.contains(r#""status":401"#), "{auth}: {body}");
         assert!(body.contains("unauthenticated"), "{auth}: {body}");
     }
     let (_, body) =
-        get(port, "/internal?path=/__coc_internal/v1/store/notes_index/search&auth=good");
+        get(port, "/api/internal?path=/__coc_internal/v1/store/notes_index/search&auth=good");
     assert!(body.contains(r#""status":404"#), "no store is served yet: {body}");
     // The test process has no secret either.
     let (status, body) = get(internal, "/__coc_internal/v1/ping");
@@ -797,7 +797,7 @@ fn the_child_reaches_the_internal_channel_with_its_secret_only() {
     // On the public port the path is the Node server's, as any other.
     assert_eq!(get(port, "/__coc_internal/v1/ping").0, 404);
 
-    assert_eq!(get(port, "/exit?code=0").0, 200);
+    assert_eq!(get(port, "/api/exit?code=0").0, 200);
     assert_eq!(front.wait().code(), Some(0));
 }
 
@@ -840,15 +840,15 @@ fn a_restart_asks_the_serve_loop_to_build_first() {
     let mut front = Front::start_with_env(&node, &[], &[], &env);
     let port = front.port();
     front.line("[coc-server] ready");
-    let (_, argv) = get(port, "/argv");
+    let (_, argv) = get(port, "/api/argv");
     assert!(argv.contains(&format!("\"serveLoop\":\"{pid}\"")), "{argv}");
 
     let restart = "/rpc/coc.v1.ServerService/RestartServer";
     let localhost = IpAddr::from([127, 0, 0, 1]);
     assert_eq!(post_json(localhost, port, restart, "{}"), (200, "{}".to_owned()));
     assert_eq!(serve_loop.wait().unwrap().code(), Some(7), "the loop got the signal");
-    assert_eq!(get(port, "/argv").0, 200, "the server still runs");
-    assert_eq!(get(port, "/exit?code=0").0, 200);
+    assert_eq!(get(port, "/api/argv").0, 200, "the server still runs");
+    assert_eq!(get(port, "/api/exit?code=0").0, 200);
     assert_eq!(front.wait().code(), Some(0));
 }
 
@@ -861,7 +861,7 @@ fn a_killed_front_does_not_leave_the_child_running() {
     let mut front = Front::start(&node, &["--stdin-commands"], &["--forward-stdin"]);
     let port = front.port();
     front.line("[coc-server] ready");
-    let (_, body) = get(port, "/argv");
+    let (_, body) = get(port, "/api/argv");
     let pid: libc::pid_t = body
         .split("\"pid\":")
         .nth(1)
@@ -952,7 +952,7 @@ fn the_last_release_s_chats_move_without_a_switch() {
         while !folder.path().join("chat-database-move.json").exists() {
             std::thread::sleep(Duration::from_millis(20));
         }
-        assert_eq!(get(port, "/exit?code=0").0, 200);
+        assert_eq!(get(port, "/api/exit?code=0").0, 200);
         assert_eq!(front.wait().code(), Some(0));
         said.extend(front.lines.iter());
         said.iter().any(|line| line.starts_with(MOVING))
@@ -998,7 +998,7 @@ fn a_killed_move_loses_nothing() {
             assert!(Instant::now() < deadline, "the move was not finished ({wait} ms)");
             std::thread::sleep(Duration::from_millis(20));
         }
-        assert_eq!(get(port, "/exit?code=0").0, 200);
+        assert_eq!(get(port, "/api/exit?code=0").0, 200);
         assert_eq!(front.wait().code(), Some(0));
         assert_eq!(rows(&folder.path().join("processes.db")), before, "{wait} ms");
         assert_eq!(rows(&folder.path().join("processes.db.before-rust")), before, "{wait} ms");

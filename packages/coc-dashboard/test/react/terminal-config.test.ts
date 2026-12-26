@@ -1,10 +1,6 @@
-/**
- * Tests for isTerminalEnabled() config utility and
- * terminalEnabled injection in generateDashboardHtml.
- */
+/** Tests for the isTerminalEnabled() config utility. */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { generateDashboardHtml } from '../../../coc/test/server/spa-test-helpers';
 
 // ── isTerminalEnabled ───────────────────────────────────────────────────────
 
@@ -40,24 +36,5 @@ describe('isTerminalEnabled', () => {
         (globalThis as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws' };
         const { isTerminalEnabled } = await import('../../src/react/utils/config');
         expect(isTerminalEnabled()).toBe(true);
-    });
-});
-
-// ── generateDashboardHtml — terminalEnabled injection ───────────────────────
-
-describe('generateDashboardHtml terminalEnabled', () => {
-    it('injects terminalEnabled: true into the features map when the flag is true', () => {
-        const html = generateDashboardHtml({ features: { terminalEnabled: true } });
-        expect(html).toContain('"terminalEnabled":true');
-    });
-
-    it('injects terminalEnabled: false into the features map when the flag is false', () => {
-        const html = generateDashboardHtml({ features: { terminalEnabled: false } });
-        expect(html).toContain('"terminalEnabled":false');
-    });
-
-    it('embeds an empty features map when no features are provided', () => {
-        const html = generateDashboardHtml({});
-        expect(html).toContain('features: {}');
     });
 });

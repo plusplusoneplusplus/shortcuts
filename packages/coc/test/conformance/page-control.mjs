@@ -9,9 +9,10 @@ import * as fs from 'node:fs';
 import * as http from 'node:http';
 import { ProcessWebSocketServer } from '../../dist/server/streaming/websocket.js';
 
-const { attachConnectionHandler } = ProcessWebSocketServer.prototype;
-ProcessWebSocketServer.prototype.attachConnectionHandler = function () {
-    attachConnectionHandler.call(this);
+// The server listens for Git changes on it once, while it starts.
+const { onGitChanged } = ProcessWebSocketServer.prototype;
+ProcessWebSocketServer.prototype.onGitChanged = function (listener) {
+    onGitChanged.call(this, listener);
     const server = http.createServer(async (req, res) => {
         let body = '';
         for await (const chunk of req) {body += chunk;}

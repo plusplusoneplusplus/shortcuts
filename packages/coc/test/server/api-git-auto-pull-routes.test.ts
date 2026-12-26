@@ -51,7 +51,7 @@ describe('GET /api/workspaces/:id/git/auto-pull', () => {
         const routes: Route[] = [];
         registerGitRestRoutes(routes, { store, dataDir });
         rpcUrl = (await gitServer({ store, dataDir })).url;
-        server = http.createServer(createRouter({ routes, spaHtml: '<html></html>' }));
+        server = http.createServer(createRouter({ routes }));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         port = (server.address() as any).port;
     });

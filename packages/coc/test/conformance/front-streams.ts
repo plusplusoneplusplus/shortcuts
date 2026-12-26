@@ -1,7 +1,8 @@
 /**
  * An open EventService.Watch stream, over HTTP in either encoding or over the
- * dashboard's WebSocket, with everything it has sent. With `node`, the
- * stream comes through Node, which passes it on from coc-server, so a test can compare the two.
+ * dashboard's WebSocket, with everything it has sent. With `node`, an HTTP
+ * stream comes through Node, which passes it on from coc-server, so a test can
+ * compare the two. Only coc-server opens WebSockets.
  */
 import * as http from 'http';
 import { gunzipSync } from 'zlib';
@@ -23,11 +24,11 @@ function envelope(message: Uint8Array): Buffer {
     return Buffer.concat([head, message]);
 }
 
-export function overHttp(baseUrl: string, transport: Transport, request: JsonValue, node: boolean): Promise<Stream> {
+export function overHttp(baseUrl: string, transport: Transport, request: JsonValue, node: boolean, method = METHOD): Promise<Stream> {
     const codec = transport === 'proto' ? 'proto' : 'json';
     const body = envelope(codec === 'proto' ? toBinary(WatchRequestSchema, fromJson(WatchRequestSchema, request)) : Buffer.from(JSON.stringify(request)));
     return new Promise((resolve, reject) => {
-        const req = http.request(new URL(`/rpc/${METHOD}${node ? '?node' : ''}`, baseUrl), {
+        const req = http.request(new URL(`/rpc/${method}${node ? '?node' : ''}`, baseUrl), {
             method: 'POST',
             headers: {
                 'content-type': `application/connect+${codec}`, 'connect-protocol-version': '1', 'content-length': body.length, origin: 'http://localhost:3000',
@@ -59,8 +60,8 @@ export function overHttp(baseUrl: string, transport: Transport, request: JsonVal
     });
 }
 
-export function overSocket(baseUrl: string, first: string, node: boolean): Promise<Stream> {
-    const ws = new WebSocket(`${baseUrl.replace('http', 'ws')}/ws/rpc${node ? '?node' : ''}`, { origin: 'http://localhost:3000' });
+export function overSocket(baseUrl: string, first: string): Promise<Stream> {
+    const ws = new WebSocket(`${baseUrl.replace('http', 'ws')}/ws/rpc`, { origin: 'http://localhost:3000' });
     const sent: string[] = [];
     ws.on('message', (data, binary) => { sent.push(`${binary ? 'binary ' : ''}${String(data)}`); });
     const ended = new Promise<void>(done => ws.once('close', (code, reason) => { sent.push(`close ${code} ${String(reason)}`); done(); }));
@@ -80,7 +81,7 @@ export const until = async (what: string, done: () => boolean) => {
     }
 };
 
-/** The same stream from coc-server directly and through Node. */
+/** The same stream twice: from coc-server directly and through Node, or over two WebSockets. */
 export const openBoth = (baseUrl: string, transport: Transport, request: JsonValue): Promise<Stream[]> => Promise.all([false, true].map(node => transport === 'socket'
-    ? overSocket(baseUrl, JSON.stringify({ method: METHOD, request }), node)
+    ? overSocket(baseUrl, JSON.stringify({ method: METHOD, request }))
     : overHttp(baseUrl, transport, request, node)));

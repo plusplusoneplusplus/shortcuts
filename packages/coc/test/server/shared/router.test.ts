@@ -120,7 +120,6 @@ describe('Route matching', () => {
                     },
                 },
             ],
-            spaHtml: '<html>SPA</html>',
         });
         server = result.server;
         baseUrl = result.baseUrl;
@@ -196,7 +195,6 @@ describe('Route matching', () => {
                     },
                 },
             ],
-            spaHtml: '',
         });
         try {
             const encodedId = encodeURIComponent('/home/user/project');
@@ -223,7 +221,6 @@ describe('Route matching', () => {
                     },
                 },
             ],
-            spaHtml: '',
         });
         try {
             const winId = 'C:\\Users\\foo\\project';
@@ -248,7 +245,6 @@ describe('Route matching', () => {
                 } },
                 { pattern: '/api/ok', handler: (_req, res) => sendJson(res, { ok: true }) },
             ],
-            spaHtml: '',
         });
         try {
             for (const [pathname, status] of [['/api/sync', 500], ['/api/async', 500], ['/api/decode/%25ZZ', 400]] as const) {
@@ -262,102 +258,6 @@ describe('Route matching', () => {
             log.mockRestore();
             await closeServer(result.server);
         }
-    });
-});
-
-// ============================================================================
-// Static File Serving Tests
-// ============================================================================
-
-describe('Static file serving', () => {
-    let server: http.Server;
-    let baseUrl: string;
-    let staticDir: string;
-
-    it('reports static resolver failures and continues serving', async () => {
-        const result = await createTestServer({
-            routes: [],
-            staticHandlers: [{ resolve: pathname => {
-                if (pathname === '/broken') {throw new Error('static failure');}
-                return undefined;
-            } }],
-            spaHtml: 'ok',
-        });
-        try {
-            expect((await request(`${result.baseUrl}/broken`)).status).toBe(500);
-            expect((await request(`${result.baseUrl}/`)).body).toBe('ok');
-        } finally {
-            await closeServer(result.server);
-        }
-    });
-
-    beforeAll(async () => {
-        staticDir = fs.mkdtempSync(path.join(os.tmpdir(), 'router-test-static-'));
-        fs.writeFileSync(path.join(staticDir, 'style.css'), 'body { color: red; }');
-        fs.writeFileSync(path.join(staticDir, 'app.js'), 'console.log("hi")');
-        fs.writeFileSync(path.join(staticDir, 'data.json'), '{"key":"value"}');
-        fs.mkdirSync(path.join(staticDir, 'images'), { recursive: true });
-        fs.writeFileSync(path.join(staticDir, 'images', 'logo.svg'), '<svg></svg>');
-        fs.writeFileSync(path.join(staticDir, 'unknown.xyz'), 'binary-data');
-        fs.mkdirSync(path.join(staticDir, 'subdir'), { recursive: true });
-
-        const result = await createTestServer({
-            routes: [],
-            spaHtml: '<html>SPA</html>',
-            staticHandlers: [
-                {
-                    resolve: (pathname) => {
-                        if (pathname === '/' || pathname === '/index.html') {
-                            return undefined;
-                        }
-                        return path.join(staticDir, pathname);
-                    },
-                },
-            ],
-        });
-        server = result.server;
-        baseUrl = result.baseUrl;
-    });
-
-    afterAll(async () => {
-        await closeServer(server);
-        fs.rmSync(staticDir, { recursive: true, force: true });
-    });
-
-    it('serves CSS with correct MIME type', async () => {
-        const res = await request(`${baseUrl}/style.css`);
-        expect(res.status).toBe(200);
-        expect(res.headers['content-type']).toBe('text/css; charset=utf-8');
-        expect(res.body).toBe('body { color: red; }');
-    });
-
-    it('serves nested files', async () => {
-        const res = await request(`${baseUrl}/images/logo.svg`);
-        expect(res.status).toBe(200);
-        expect(res.headers['content-type']).toBe('image/svg+xml');
-    });
-
-    it('uses octet-stream for unknown extensions', async () => {
-        const res = await request(`${baseUrl}/unknown.xyz`);
-        expect(res.status).toBe(200);
-        expect(res.headers['content-type']).toBe('application/octet-stream');
-    });
-
-    it('includes Cache-Control header', async () => {
-        const res = await request(`${baseUrl}/style.css`);
-        expect(res.headers['cache-control']).toBe('public, max-age=3600');
-    });
-
-    it('falls back to SPA for non-existent files', async () => {
-        const res = await request(`${baseUrl}/no-such-file.txt`);
-        expect(res.status).toBe(200);
-        expect(res.body).toBe('<html>SPA</html>');
-    });
-
-    it('falls back to SPA for directories', async () => {
-        const res = await request(`${baseUrl}/subdir`);
-        expect(res.status).toBe(200);
-        expect(res.body).toBe('<html>SPA</html>');
     });
 });
 
@@ -417,75 +317,6 @@ describe('serveStaticFile', () => {
 });
 
 // ============================================================================
-// SPA Fallback Tests
-// ============================================================================
-
-describe('SPA fallback', () => {
-    let server: http.Server;
-    let baseUrl: string;
-
-    beforeAll(async () => {
-        const result = await createTestServer({
-            routes: [],
-            spaHtml: '<html><body>My SPA</body></html>',
-        });
-        server = result.server;
-        baseUrl = result.baseUrl;
-    });
-
-    afterAll(async () => {
-        await closeServer(server);
-    });
-
-    it('serves SPA HTML for root path', async () => {
-        const res = await request(`${baseUrl}/`);
-        expect(res.status).toBe(200);
-        expect(res.headers['content-type']).toBe('text/html; charset=utf-8');
-        expect(res.body).toBe('<html><body>My SPA</body></html>');
-    });
-
-    it('does not serve SPA for /api/ paths', async () => {
-        const res = await request(`${baseUrl}/api/missing`);
-        expect(res.status).toBe(404);
-    });
-});
-
-describe('SPA fallback with function factory', () => {
-    let server: http.Server;
-    let baseUrl: string;
-    let callCount = 0;
-
-    beforeAll(async () => {
-        callCount = 0;
-        const result = await createTestServer({
-            routes: [],
-            spaHtml: () => {
-                callCount++;
-                return `<html><body>Call ${callCount}</body></html>`;
-            },
-        });
-        server = result.server;
-        baseUrl = result.baseUrl;
-    });
-
-    afterAll(async () => {
-        await closeServer(server);
-    });
-
-    it('calls the factory on each request', async () => {
-        const res1 = await request(`${baseUrl}/`);
-        expect(res1.status).toBe(200);
-        expect(res1.body).toBe('<html><body>Call 1</body></html>');
-
-        const res2 = await request(`${baseUrl}/other-path`);
-        expect(res2.status).toBe(200);
-        expect(res2.body).toBe('<html><body>Call 2</body></html>');
-
-        expect(callCount).toBe(2);
-    });
-});
-
-// ============================================================================
 // CORS Handling Tests
 // ============================================================================
 
@@ -502,7 +333,6 @@ describe('CORS handling', () => {
                     handler: (_req, res) => sendJson(res, { ok: true }),
                 },
             ],
-            spaHtml: '<html></html>',
         });
         server = result.server;
         baseUrl = result.baseUrl;
@@ -571,7 +401,6 @@ describe('Response helpers', () => {
                     handler: (_req, res) => send500(res, 'Server broke'),
                 },
             ],
-            spaHtml: '',
         });
         server = result.server;
         baseUrl = result.baseUrl;
@@ -635,7 +464,6 @@ describe('Body parsers', () => {
                     },
                 },
             ],
-            spaHtml: '',
         });
         server = result.server;
         baseUrl = result.baseUrl;
@@ -681,217 +509,6 @@ describe('Body parsers', () => {
         });
         expect(res.status).toBe(200);
         expect(JSON.parse(res.body)).toEqual({ received: 'plain text content' });
-    });
-});
-
-// ============================================================================
-// ETag / Conditional Caching Tests
-// ============================================================================
-
-describe('SPA ETag caching', () => {
-    let server: http.Server;
-    let baseUrl: string;
-
-    beforeAll(async () => {
-        const result = await createTestServer({
-            routes: [],
-            spaHtml: '<html>SPA with ETag</html>',
-            spaETag: '"abc123def456abcd"',
-        });
-        server = result.server;
-        baseUrl = result.baseUrl;
-    });
-
-    afterAll(async () => {
-        await closeServer(server);
-    });
-
-    it('includes ETag header on SPA response', async () => {
-        const res = await request(`${baseUrl}/`);
-        expect(res.status).toBe(200);
-        expect(res.headers['etag']).toBe('"abc123def456abcd"');
-    });
-
-    it('includes Cache-Control: no-cache on SPA response', async () => {
-        const res = await request(`${baseUrl}/`);
-        expect(res.headers['cache-control']).toBe('no-cache');
-    });
-
-    it('returns 304 when If-None-Match matches ETag', async () => {
-        const res = await request(`${baseUrl}/`, {
-            headers: { 'If-None-Match': '"abc123def456abcd"' },
-        });
-        expect(res.status).toBe(304);
-        expect(res.body).toBe('');
-        expect(res.headers['etag']).toBe('"abc123def456abcd"');
-        expect(res.headers['cache-control']).toBe('no-cache');
-    });
-
-    it('returns 200 when If-None-Match does not match', async () => {
-        const res = await request(`${baseUrl}/`, {
-            headers: { 'If-None-Match': '"differentetag123"' },
-        });
-        expect(res.status).toBe(200);
-        expect(res.body).toBe('<html>SPA with ETag</html>');
-    });
-});
-
-describe('SPA ETag with function factory', () => {
-    let server: http.Server;
-    let baseUrl: string;
-    let currentETag = '"first_etag_value"';
-
-    beforeAll(async () => {
-        const result = await createTestServer({
-            routes: [],
-            spaHtml: '<html>Dynamic ETag SPA</html>',
-            spaETag: () => currentETag,
-        });
-        server = result.server;
-        baseUrl = result.baseUrl;
-    });
-
-    afterAll(async () => {
-        await closeServer(server);
-    });
-
-    it('uses current ETag from function', async () => {
-        const res = await request(`${baseUrl}/`);
-        expect(res.headers['etag']).toBe('"first_etag_value"');
-    });
-
-    it('returns 304 when matching current dynamic ETag', async () => {
-        const res = await request(`${baseUrl}/`, {
-            headers: { 'If-None-Match': '"first_etag_value"' },
-        });
-        expect(res.status).toBe(304);
-    });
-
-    it('returns 200 when ETag changes', async () => {
-        currentETag = '"second_etag_value"';
-        const res = await request(`${baseUrl}/`, {
-            headers: { 'If-None-Match': '"first_etag_value"' },
-        });
-        expect(res.status).toBe(200);
-        expect(res.headers['etag']).toBe('"second_etag_value"');
-    });
-});
-
-describe('SPA without ETag (backward compatibility)', () => {
-    let server: http.Server;
-    let baseUrl: string;
-
-    beforeAll(async () => {
-        const result = await createTestServer({
-            routes: [],
-            spaHtml: '<html>No ETag SPA</html>',
-        });
-        server = result.server;
-        baseUrl = result.baseUrl;
-    });
-
-    afterAll(async () => {
-        await closeServer(server);
-    });
-
-    it('does not include ETag header', async () => {
-        const res = await request(`${baseUrl}/`);
-        expect(res.status).toBe(200);
-        expect(res.headers['etag']).toBeUndefined();
-    });
-
-    it('ignores If-None-Match header', async () => {
-        const res = await request(`${baseUrl}/`, {
-            headers: { 'If-None-Match': '"some-etag"' },
-        });
-        expect(res.status).toBe(200);
-        expect(res.body).toBe('<html>No ETag SPA</html>');
-    });
-});
-
-describe('SPA ETag with undefined factory return', () => {
-    let server: http.Server;
-    let baseUrl: string;
-
-    beforeAll(async () => {
-        const result = await createTestServer({
-            routes: [],
-            spaHtml: '<html>Maybe ETag SPA</html>',
-            spaETag: () => undefined,
-        });
-        server = result.server;
-        baseUrl = result.baseUrl;
-    });
-
-    afterAll(async () => {
-        await closeServer(server);
-    });
-
-    it('does not include ETag when factory returns undefined', async () => {
-        const res = await request(`${baseUrl}/`);
-        expect(res.status).toBe(200);
-        expect(res.headers['etag']).toBeUndefined();
-    });
-});
-
-describe('Multiple static handlers', () => {
-    let server: http.Server;
-    let baseUrl: string;
-    let dir1: string;
-    let dir2: string;
-
-    beforeAll(async () => {
-        dir1 = fs.mkdtempSync(path.join(os.tmpdir(), 'router-multi-1-'));
-        dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'router-multi-2-'));
-
-        fs.writeFileSync(path.join(dir1, 'shared.txt'), 'from-dir1');
-        fs.writeFileSync(path.join(dir2, 'shared.txt'), 'from-dir2');
-        fs.writeFileSync(path.join(dir2, 'only-dir2.txt'), 'only-in-dir2');
-
-        const result = await createTestServer({
-            routes: [],
-            spaHtml: '<html>SPA</html>',
-            staticHandlers: [
-                {
-                    resolve: (pathname) => {
-                        if (!pathname.startsWith('/first/')) return undefined;
-                        return path.join(dir1, pathname.slice('/first'.length));
-                    },
-                },
-                {
-                    resolve: (pathname) => {
-                        if (!pathname.startsWith('/second/')) return undefined;
-                        return path.join(dir2, pathname.slice('/second'.length));
-                    },
-                },
-            ],
-        });
-        server = result.server;
-        baseUrl = result.baseUrl;
-    });
-
-    afterAll(async () => {
-        await closeServer(server);
-        fs.rmSync(dir1, { recursive: true, force: true });
-        fs.rmSync(dir2, { recursive: true, force: true });
-    });
-
-    it('serves from first handler', async () => {
-        const res = await request(`${baseUrl}/first/shared.txt`);
-        expect(res.status).toBe(200);
-        expect(res.body).toBe('from-dir1');
-    });
-
-    it('serves from second handler', async () => {
-        const res = await request(`${baseUrl}/second/only-dir2.txt`);
-        expect(res.status).toBe(200);
-        expect(res.body).toBe('only-in-dir2');
-    });
-
-    it('falls through when handler returns undefined', async () => {
-        const res = await request(`${baseUrl}/other/file.txt`);
-        expect(res.status).toBe(200);
-        expect(res.body).toBe('<html>SPA</html>');
     });
 });
 

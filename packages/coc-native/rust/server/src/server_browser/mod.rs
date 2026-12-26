@@ -295,7 +295,7 @@ impl ServerBrowser {
         self.browser.stop().await;
     }
 
-    /// Serve Node's calls and the sockets it hands on.
+    /// Serve Node's calls.
     pub fn register(&self, registry: &mut internal::Registry) {
         let store = StoreId::ServerBrowser.as_str();
         let this = self.clone();
@@ -323,7 +323,6 @@ impl ServerBrowser {
                 Ok(Value::Null)
             }
         });
-        registry.accept_sockets("browser", self.viewers.sockets());
     }
 
     /// Answer the viewers' connections here.
