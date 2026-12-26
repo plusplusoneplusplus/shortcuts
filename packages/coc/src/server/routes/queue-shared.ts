@@ -507,7 +507,8 @@ export function validateAndParseTask(taskSpec: any): TaskValidationResult {
         : resolveModelForProvider(taskProvider, rawModel);
     if (resolvedModel.coerced) {
         // A default nobody chose is skipped; a chosen model the agent can't run is refused.
-        if (taskSpec.config?.modelIsDefault !== true) {
+        const tiered = !!taskSpec.config?.effortTier && taskSpec.config?.customModelEffort !== true;
+        if (taskSpec.config?.modelIsDefault !== true && !tiered) {
             return { valid: false, error: modelMismatchText(taskProvider, resolvedModel.requestedModel ?? '') };
         }
         getLogger().warn(
