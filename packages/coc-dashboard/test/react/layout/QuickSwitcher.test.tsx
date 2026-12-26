@@ -26,7 +26,8 @@ vi.mock('../../../src/react/repos/repoGroupService', async importOriginal => ({
     listSandboxThreads,
 }));
 vi.mock('../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => ({ processes: { summaries, search } }),
+    // `search` fakes chatReads.findChats: chats by title, then by message.
+    getSpaCocClient: () => ({ processes: { summaries, findChats: search } }),
     getSpaCocClientErrorMessage: (_err: unknown, fallback: string) => fallback,
 }));
 
@@ -158,6 +159,26 @@ describe('QuickSwitcher', () => {
         expect(screen.getByRole('listbox').querySelector('img')).toBeNull();
         fireEvent.keyDown(input, { key: 'Enter' });
         expect(window.location.hash).toBe('#repos/ws-b/chats/content');
+    });
+
+    it('shows an older chat whose title matches though it was not loaded, before message matches', async () => {
+        search.mockResolvedValue({ results: [
+            { processId: 'old', workspaceId: 'ws-b', processTitle: 'Quarterly ledger cleanup', snippet: '', startTime: '2024-01-05T00:00:00Z', promptPreview: '' },
+            { processId: 'newer', workspaceId: 'ws-a', processTitle: 'Other words', snippet: 'the <mark>ledger</mark> is here', startTime: '2026-12-20T00:00:00Z', promptPreview: '' },
+        ] });
+        render(<QuickSwitcher />);
+        pressCtrlK();
+        await waitFor(() => expect(screen.getByText('Fix flaky test')).toBeTruthy());
+        const input = screen.getByRole('combobox');
+        fireEvent.change(input, { target: { value: 'ledger clean' } });
+        await waitFor(() => expect(search).toHaveBeenCalledWith({ q: 'ledger clean', limit: 60 }, expect.anything()));
+        await waitFor(() => expect(screen.getByText('Quarterly ledger cleanup')).toBeTruthy());
+        const rows = screen.getAllByRole('option').map(row => row.textContent ?? '');
+        expect(rows.findIndex(row => row.includes('Quarterly ledger cleanup')))
+            .toBeLessThan(rows.findIndex(row => row.includes('Other words')));
+        expect(rows.filter(row => row.includes('Quarterly ledger cleanup'))).toHaveLength(1);
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(window.location.hash).toBe('#repos/ws-b/chats/old');
     });
 
     it('ignores stale responses even when the transport ignores abort', async () => {
