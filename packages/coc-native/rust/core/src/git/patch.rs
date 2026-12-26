@@ -269,6 +269,8 @@ fn patch_args(
         "-M",
         "-C",
         "--no-color",
+        // Else the ids get longer as the repository grows.
+        "--abbrev=7",
         "--src-prefix=a/",
         "--dst-prefix=b/",
     ]

@@ -33,10 +33,11 @@ const DIFFERENCES_FOUND: i32 = 1;
 /// The command, minus the two paths.
 ///
 /// `--no-ext-diff` keeps a user's configured external diff driver out of the
-/// way, `--no-prefix` drops the `a/`/`b/` git would otherwise invent for two
-/// temp files, and `--` stops a path that begins with a dash being read as an
-/// option.
-const FLAGS: [&str; 5] = ["diff", "--no-ext-diff", "--no-index", "--no-prefix", "--"];
+/// way, `--abbrev=7` keeps the ids from growing with the repository this process
+/// happens to run in, `--no-prefix` drops the `a/`/`b/` git would otherwise
+/// invent for two temp files, and `--` stops a path that begins with a dash
+/// being read as an option.
+const FLAGS: [&str; 6] = ["diff", "--no-ext-diff", "--abbrev=7", "--no-index", "--no-prefix", "--"];
 
 /// Render `git diff --no-index` of `before` against `after`, with the headers
 /// relabelled.

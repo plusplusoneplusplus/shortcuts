@@ -14,9 +14,7 @@ function plain(text: string, folders: Record<string, string>): string {
     for (const [folder, as] of Object.entries(folders)) {
         for (const written of [folder, encodeURIComponent(folder)]) {text = text.replaceAll(written, as);}
     }
-    return text.replaceAll(`"machine":"${hostname()}"`, '"machine":"MACHINE"').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'TIME').replace(/"mtimeMs":[\d.]+/g, '"mtimeMs":0').replace(/"revision":"\d{10,}[\d.]*"/g, '"revision":"TIME"')
-        // Git shortens blob names by the size of the repository it runs in.
-        .replace(/index ([0-9a-f]{7})[0-9a-f]*\.\.([0-9a-f]{7})[0-9a-f]*/g, 'index $1..$2');
+    return text.replaceAll(`"machine":"${hostname()}"`, '"machine":"MACHINE"').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'TIME').replace(/"mtimeMs":[\d.]+/g, '"mtimeMs":0').replace(/"revision":"\d{10,}[\d.]*"/g, '"revision":"TIME"');
 }
 
 const brief = (text: string) => text.length > 1500 ? `${text.length} characters, ${createHash('sha256').update(text).digest('hex')}` : text;

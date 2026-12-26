@@ -202,7 +202,7 @@ describe('parseGitPatch worker boundary', () => {
         const args = await pending;
         expect(args).toEqual([
             '--literal-pathspecs', 'diff-tree', '--root', '--diff-merges=first-parent', '-r', '-p',
-            '--no-commit-id', '-M', '-C', '--no-color', '--src-prefix=a/', '--dst-prefix=b/',
+            '--no-commit-id', '-M', '-C', '--no-color', '--abbrev=7', '--src-prefix=a/', '--dst-prefix=b/',
             '-U0', '--end-of-options', 'HEAD', '--', '[ab].txt',
         ]);
     });
@@ -361,7 +361,7 @@ describe('prepareGitRevisionPatch worker boundary', () => {
                     : mode === 'comparison' ? [options.base, options.head] : [options.base];
                 expect(await pending).toEqual([
                     '--literal-pathspecs', ...prefix,
-                    '-M', '-C', '--no-color', '--src-prefix=a/', '--dst-prefix=b/',
+                    '-M', '-C', '--no-color', '--abbrev=7', '--src-prefix=a/', '--dst-prefix=b/',
                     ...(options.context == null ? [] : [`-U${options.context}`]),
                     '--end-of-options', ...revisions, '--',
                     ...(options.file == null ? [] : [options.file]),

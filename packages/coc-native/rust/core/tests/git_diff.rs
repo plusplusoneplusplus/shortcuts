@@ -47,7 +47,7 @@ fn real_git_diff(before: &str, after: &str) -> String {
     std::fs::write(&before_path, before).expect("write");
     std::fs::write(&after_path, after).expect("write");
     let output = Command::new("git")
-        .args(["diff", "--no-ext-diff", "--no-index", "--no-prefix", "--"])
+        .args(["diff", "--no-ext-diff", "--abbrev=7", "--no-index", "--no-prefix", "--"])
         .arg(&before_path)
         .arg(&after_path)
         .output()
@@ -199,6 +199,7 @@ fn accepts_the_exit_code_that_means_the_files_differ() {
     let args = vec![
         "diff".to_string(),
         "--no-ext-diff".to_string(),
+        "--abbrev=7".to_string(),
         "--no-index".to_string(),
         "--no-prefix".to_string(),
         "--".to_string(),
@@ -212,6 +213,35 @@ fn accepts_the_exit_code_that_means_the_files_differ() {
     let accepted = diff_no_index("one\n", "two\n", BEFORE_LABEL, AFTER_LABEL, &options())
         .expect("the diff accepts it");
     assert!(accepted.contains("\n-one\n+two"), "{accepted}");
+}
+
+#[test]
+fn ids_have_the_same_length_everywhere() {
+    use coc_native_core::git::patch::commit_patch_args;
+    let _guard = TEMP_DIRS.read().unwrap();
+    let ids = |patch: &str| {
+        let line = patch.lines().find_map(|line| line.strip_prefix("index ")).unwrap().to_owned();
+        line.split(' ').next().unwrap().split("..").map(str::len).collect::<Vec<_>>()
+    };
+    let rendered = diff_no_index("one\n", "two\n", BEFORE_LABEL, AFTER_LABEL, &options()).unwrap();
+    assert_eq!(ids(&rendered), [7, 7], "{rendered}");
+
+    let dir = tempfile::tempdir().unwrap();
+    let git = |args: &[&str]| {
+        let mut all = vec!["-C".to_owned(), dir.path().to_string_lossy().into_owned()];
+        all.extend(["-c", "user.name=T", "-c", "user.email=t@example.com"].map(str::to_owned));
+        all.extend(args.iter().map(|arg| (*arg).to_owned()));
+        run_git_global(&all, &options()).unwrap()
+    };
+    git(&["init", "-q"]);
+    // As in a repository with very many objects.
+    git(&["config", "core.abbrev", "12"]);
+    std::fs::write(dir.path().join("a"), "one\n").unwrap();
+    git(&["add", "a"]);
+    git(&["commit", "-qm", "one"]);
+    let args = commit_patch_args("HEAD", None, None);
+    let patch = git(&args.iter().map(String::as_str).collect::<Vec<_>>());
+    assert_eq!(ids(&patch), [7, 7], "{patch}");
 }
 
 #[test]
@@ -308,7 +338,10 @@ fn a_failure_still_reads_as_git_diff_failed() {
         .expect_err("eight bytes cannot hold a diff");
     assert_eq!(error.kind, GitErrorKind::MaxBuffer);
     let text = error.to_string();
-    assert!(text.starts_with("git diff --no-ext-diff --no-index --no-prefix -- "), "{text}");
+    assert!(
+        text.starts_with("git diff --no-ext-diff --abbrev=7 --no-index --no-prefix -- "),
+        "{text}"
+    );
     assert!(text.contains(" failed: "), "{text}");
 }
 
