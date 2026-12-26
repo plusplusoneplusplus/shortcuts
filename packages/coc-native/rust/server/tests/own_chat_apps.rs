@@ -23,6 +23,7 @@ use coc_server::stores::Stores;
 use coc_server::teams_chats::client::Network;
 use coc_server::teams_connection::{Pace, TeamsConnection};
 use coc_server::teams_launches::{Launches, OwnCommand};
+use coc_server::turn_writes::Line;
 use coc_server::whatsapp_answers::OwnChats;
 use coc_server::without_node::stand_in;
 use common::graph::{network, page, post, sign_in, Graph, AFTER, ME, POSTS, SEND, TENANT};
@@ -336,6 +337,111 @@ async fn a_message_from_the_group_becomes_a_chat_that_asks_there() {
     server.seen("Which database?").await;
     let calls = server.phone.lock().unwrap().calls.join("\n");
     assert_eq!(calls.matches("Which ").count(), 1, "{calls}");
+}
+
+const SECRETS: &str = "features:\n  sensitiveInput: true\n";
+
+/// A message of the group that became a chat; its task and the chat's id.
+async fn from_the_group(server: &Server) -> (String, String) {
+    server.begin().await;
+    server.seen("start").await;
+    let message = json!({
+        "chatJid": GROUP, "senderJid": GROUP, "fromMe": true, "messageId": "M1", "text": "Run it",
+    });
+    let observer = server.phone.lock().unwrap().observer.clone().unwrap();
+    observer.on_message(inbound(&message)).await;
+    server.seen("react 1@g.us M1").await;
+    let queue = server.stores.queue.as_ref().unwrap();
+    let waiting = queue.read(None, |queue| {
+        let tasks = queue.tasks.items().map(|task| task.prop("id").js_string());
+        tasks.collect::<Vec<_>>()
+    });
+    let task = waiting.concat().pop().unwrap();
+    let chat = format!("queue_{task}");
+    (task, chat)
+}
+
+const SECRET: &str = r#"{ "questionId": "s", "batchId": "b", "question": "Cookie?",
+    "type": "sensitive-input", "sink": "browser.cookies" }"#;
+const PLAIN: &str =
+    r#"{ "questionId": "p", "batchId": "b", "question": "Color?", "type": "text" }"#;
+
+/// Waits for `questions` in a turn of `chat` whose request number is
+/// `request`. If the user has an `answer`, it is given on the first card. What
+/// the wait answered, and the questions of the cards that were shown.
+async fn wait_for(
+    server: &Server,
+    chat: &str,
+    request: &str,
+    questions: &[&str],
+    answer: Option<Value>,
+) -> (Value, Vec<String>) {
+    let payload = json!({ "kind": "chat", "workspaceId": "w1", "relayRequestId": request });
+    let opened = json!({ "chatId": chat, "first": true, "mode": "ask", "payload": payload });
+    server.ask("turn-tools", json!({ "turn": "asks", "request": opened })).await;
+    let questions: Vec<Value> = questions.iter().map(|one| one.parse().unwrap()).collect();
+    let request = json!({ "op": "askUser.wait", "args": [questions] }).to_string();
+    let call = json!({ "turn": "asks", "tool": "ask_user", "request": request });
+    let live = server.stores.chats.as_ref().unwrap().live_turns().begin(chat);
+    let (_, mut lines) = live.follow();
+    let shown_by = |event: &Js| {
+        (event.prop("type").js_string() == "ask-user")
+            .then(|| event.prop("askUser").prop("questionId").js_string())
+    };
+    let user = async {
+        let mut shown = Vec::new();
+        if let Some(answer) = answer {
+            let card = loop {
+                let line = lines.recv().await.expect("the events end before a card");
+                let Line::Event { event, .. } = line else { continue };
+                if let Some(card) = shown_by(&event) {
+                    break card;
+                }
+            };
+            shown.push(card);
+            let args = json!({ "batch": "b", "answers": [answer] });
+            let body = json!({ "chatId": chat, "act": "answer", "args": args });
+            server.own.answer("chat-act", &body).await.unwrap().unwrap();
+        }
+        shown
+    };
+    let limit = Duration::from_secs(20);
+    let (said, mut shown) = tokio::time::timeout(limit, async {
+        tokio::join!(server.ask("agent-tool-op", call), user)
+    })
+    .await
+    .expect("the call ends");
+    while let Ok(Line::Event { event, .. }) = lines.try_recv() {
+        shown.extend(shown_by(&event));
+    }
+    let said: Value = serde_json::from_str(said.as_str().unwrap()).unwrap();
+    (said["ok"].clone(), shown)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_secret_of_a_request_that_a_chat_app_started_is_not_asked_on_a_page() {
+    let server = start(true, SECRETS).await;
+    let (task, chat) = from_the_group(&server).await;
+    let (said, shown) = wait_for(&server, &chat, &task, &[SECRET], None).await;
+    assert!(shown.is_empty(), "{shown:?}");
+    assert_eq!((&said[0]["skipped"], &said[0]["reason"]), (&json!(true), &json!("unavailable")));
+    assert!(said[0]["guidance"].as_str().unwrap().contains("CoC desktop"), "{said}");
+    // Mixed: the question is still asked, the secret has no card.
+    let red = json!({ "questionId": "p", "answer": "red" });
+    let (said, shown) = wait_for(&server, &chat, &task, &[SECRET, PLAIN], Some(red)).await;
+    assert_eq!(shown, ["p"], "{said}");
+    assert_eq!(said[0]["reason"], "unavailable", "{said}");
+    assert_eq!(said[1]["answer"], "red", "{said}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_secret_of_a_request_that_no_chat_app_knows_gets_its_card() {
+    let server = start(true, SECRETS).await;
+    let (_, chat) = from_the_group(&server).await;
+    let skip = json!({ "questionId": "s", "skipped": true });
+    let (said, shown) = wait_for(&server, &chat, "unknown-request", &[SECRET], Some(skip)).await;
+    assert_eq!(shown, ["s"], "{said}");
+    assert_eq!(said[0]["reason"], "user-skipped", "{said}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
