@@ -7,7 +7,7 @@ import { buildChatToolBundle } from '../../../src/server/executors/chat-tool-bui
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { CONFIG_FILE_NAME } from '../../../src/config';
 import { BrowserToolStateStore } from '../../../src/server/llm-tools/browser-tools';
-import { BrowserControlRelay } from '../../../src/server/streaming/browser-control-relay';
+import { BrowserControlRelay } from '../../helpers/live-browser-relay';
 import { behindCocServer } from '../../helpers/coc-server-channel';
 
 const WS_ID = 'ws-tools';

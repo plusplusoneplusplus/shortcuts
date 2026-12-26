@@ -10,6 +10,7 @@ import { FollowUpExecutor } from '../../../src/server/executors/follow-up-execut
 import type { ChatModeAIOptions, ChatModeExecutorOptions } from '../../../src/server/executors/chat-base-executor';
 import type { ChatProvider } from '../../../src/server/tasks/task-types';
 import { ConversationToolInventoryStore } from '@plusplusoneplusplus/coc-native';
+import { FrontPageSockets } from '../../../src/server/streaming/front-page-sockets';
 import { ProcessWebSocketServer } from '../../../src/server/streaming/websocket';
 import { createMockProcessStore } from '../../helpers/mock-process-store';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
@@ -95,7 +96,7 @@ describe('chat startup tool inventory persistence', () => {
         db.prepare('INSERT INTO processes (id, workspace_id, status, start_time) VALUES (?, ?, ?, ?)')
             .run(processId, 'owner', 'completed', new Date().toISOString());
         inventoryStore = new ConversationToolInventoryStore(db);
-        wsServer = new ProcessWebSocketServer();
+        wsServer = new ProcessWebSocketServer(new FrontPageSockets('data'));
         vi.spyOn(wsServer, 'broadcastProcessEvent');
         processes = createMockProcessStore({ initialProcesses: [processFixture()] });
         sdk.resetAll();
@@ -113,7 +114,7 @@ describe('chat startup tool inventory persistence', () => {
         if (inventory.state !== 'pending') throw new Error('Expected pending inventory');
         return inventory.turn.provider;
     }
-    afterEach(() => { wsServer.closeAll(); db.close(); });
+    afterEach(() => { db.close(); });
 
     it.each(['first', 'follow-up', 'automated'] as const)(
         'notifies the exact owner after durable pending/capture on %s starts, without descriptors or status changes',

@@ -20,7 +20,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { resolveClangdRuntime } from '@plusplusoneplusplus/coc-native';
 import { HostSession, parseExternalResourceUri } from './host-harness';
 import { LanguageServerWebSocketServer } from '../../helpers/language-server-sockets';
-import { attachWebSocketUpgradeHandler, ProcessWebSocketServer } from '../../../src/server/streaming/websocket';
 import {
     COC_SEMANTIC_TOKENS_LEGEND,
     readSemanticTokensSupport,
@@ -202,7 +201,7 @@ describeWithClangd('real clangd semantic tokens for an external header', () => {
             getWorkspaces: async () => [{ id: WORKSPACE_ID, rootPath: workspace }],
         }, host);
         server = http.createServer();
-        attachWebSocketUpgradeHandler(server, new ProcessWebSocketServer(), undefined, bridge);
+        bridge.attach(server);
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         const port = (server.address() as AddressInfo).port;
         socket = new WebSocket(

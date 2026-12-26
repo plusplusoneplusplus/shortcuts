@@ -11,7 +11,7 @@ import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { AIProcess } from '@plusplusoneplusplus/forge';
 import type { Attachment } from '../../src/agents';
-import { createRequestHandler, generateDashboardHtml } from '../../src/server/index';
+import { createRequestHandler } from '../../src/server/index';
 import { registerApiTestRoutes } from '../helpers/api-routes-with-messages';
 import type { QueueExecutorBridge } from '../../src/server/queue/queue-executor-bridge';
 import type { Route } from '@plusplusoneplusplus/coc-server';
@@ -102,8 +102,7 @@ describe('POST /api/processes/:id/message — image attachments', () => {
         const routes: Route[] = [];
         registerApiTestRoutes(routes, store, mockBridge);
 
-        const spaHtml = generateDashboardHtml();
-        const handler = createRequestHandler({ routes, spaHtml, store });
+        const handler = createRequestHandler({ routes, store });
         server = http.createServer(handler);
 
         await new Promise<void>((resolve, reject) => {

@@ -21,7 +21,7 @@ import { createMockSDKService } from '../../helpers/mock-sdk-service';
 const FIXTURE = path.resolve(__dirname, '../../../../coc-native/rust/server/tests/fixtures/own_turn_tools.json');
 const CHAT = toQueueProcessId('task');
 /** The stores whose tools coc-server runs. */
-const OWNED = ['AGENT_TOOLS', 'CANVAS_EXTENSIONS', 'CHAT_TIMERS', 'COMMENTS', 'MCP_CLIENT', 'PAGE_SOCKETS', 'SERVER_BROWSER', 'TOOL_SCRIPTS'];
+const OWNED = ['AGENT_TOOLS', 'CANVAS_EXTENSIONS', 'CHAT_TIMERS', 'COMMENTS', 'MCP_CLIENT', 'SERVER_BROWSER', 'TOOL_SCRIPTS'];
 const ALL_ON = {
     kusto: { enabled: true }, features: { chatPad: true }, LLMToolSystemOne: { enabled: true }, browserControl: { serverBrowserEnabled: true, appPreviewEnabled: true },
 };

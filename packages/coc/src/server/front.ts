@@ -37,7 +37,7 @@ export const FRONT_HEADER = 'x-coc-front';
 export const DEVICE_HEADER = 'x-coc-device';
 /**
  * Marks a request that another CoC server relays for a phone (see
- * servers/remote-proxy.ts), whose own credential stays behind. It only takes
+ * `rust/server/src/remote_relay.rs`), whose own credential stays behind. It only takes
  * rights away, so nothing is gained by sending it.
  */
 export const RELAYED_PHONE_HEADER = 'x-coc-phone';

@@ -1,5 +1,5 @@
 //! What a page asks of another CoC server through this one (`remote_relay`):
-//! coc's `remote-proxy.test.ts`, and what must stay refused.
+//! what must stay refused.
 
 use std::convert::Infallible;
 use std::net::SocketAddr;

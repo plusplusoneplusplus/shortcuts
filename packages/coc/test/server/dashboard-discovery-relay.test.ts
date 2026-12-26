@@ -1,8 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createServer } from 'node:http';
-import { WebSocket } from 'ws';
-import { DashboardDiscoveryRelay } from '../../src/server/streaming/dashboard-discovery-relay';
-import { ProcessWebSocketServer } from '../../src/server/streaming/websocket';
+import { DashboardDiscoveryRelay } from '../helpers/live-dashboard-relay';
 
 const client = (id: string) => ({ id, send: vi.fn<(data: string) => void>() });
 const request = (target: ReturnType<typeof client>) => JSON.parse(target.send.mock.calls.at(-1)![0]).request;
@@ -172,81 +169,5 @@ describe('dashboard workspace discovery relay', () => {
         await expect(one).rejects.toThrow('disconnected');
         await expect(two).rejects.toThrow('disconnected');
         expect(vi.getTimerCount()).toBe(0);
-    });
-});
-
-async function barrier(socket: WebSocket) {
-    const pong = new Promise<void>(resolve => {
-        const listener = (data: unknown) => {
-            if (JSON.parse(String(data)).type !== 'pong') return;
-            socket.off('message', listener);
-            resolve();
-        };
-        socket.on('message', listener);
-    });
-    socket.send(JSON.stringify({ type: 'ping' }));
-    await pong;
-}
-
-describe('dashboard discovery on real WebSocket connections', () => {
-    it('wires capability, results, withdrawal, close and shutdown without broadcasts or cross-socket delivery', async () => {
-        const server = createServer(), sockets = new ProcessWebSocketServer();
-        sockets.attach(server);
-        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-        const url = `ws://127.0.0.1:${(server.address() as { port: number }).port}/ws`;
-        const a = new WebSocket(url), b = new WebSocket(url);
-        const observed: string[] = [];
-        b.on('message', data => observed.push(JSON.parse(String(data)).type));
-        const broadcasts = vi.fn();
-        sockets.onProcessEvent(broadcasts);
-        try {
-            await Promise.all([a, b].map(socket => new Promise<void>(resolve => socket.once('open', resolve))));
-            a.send(JSON.stringify({ type: 'dashboard-discovery-capability', workspaceId: 'owner', revision: 'r', focused: true }));
-            await barrier(a);
-            a.on('message', data => {
-                const message = JSON.parse(String(data));
-                if (message.type === 'dashboard-workspaces-request') a.send(JSON.stringify({
-                    type: 'dashboard-workspaces-result', reply: { id: message.request.id, ok: true, workspaces: [workspace()] },
-                }));
-                if (message.type === 'dashboard-chats-request') a.send(JSON.stringify({
-                    type: 'dashboard-chats-result', reply: { id: message.request.id, ok: true, result: {
-                        target: message.request.query.target, serverLabel: 'Remote', workspaceLabel: 'Project',
-                        serverKind: 'devtunnel', verification: 'verified', total: 1,
-                        conversations: [{ processId: 'chat', title: 'Release plan' }],
-                    } },
-                }));
-            });
-            await expect(sockets.dashboardDiscovery.listWorkspaces('owner')).resolves.toEqual([workspace()]);
-            await expect(sockets.dashboardDiscovery.searchChats('owner', {
-                target: { serverIdentity: 'destination', workspaceId: 'same-workspace' }, title: 'release', limit: 10, offset: 0,
-            })).resolves.toMatchObject({ total: 1, conversations: [{ processId: 'chat', title: 'Release plan' }] });
-            a.removeAllListeners('message');
-            const withdrawn = sockets.dashboardDiscovery.listWorkspaces('owner');
-            const withdrawnAssertion = expect(withdrawn).rejects.toThrow('disconnected');
-            a.send(JSON.stringify({ type: 'dashboard-discovery-clear' }));
-            await withdrawnAssertion;
-            await barrier(a);
-            await expect(sockets.dashboardDiscovery.listWorkspaces('owner')).rejects.toThrow('No dashboard');
-            a.send(JSON.stringify({ type: 'dashboard-discovery-capability', workspaceId: 'owner', revision: 'r2', focused: true }));
-            await barrier(a);
-            const closed = sockets.dashboardDiscovery.listWorkspaces('owner');
-            const closedAssertion = expect(closed).rejects.toThrow('disconnected');
-            a.close();
-            await closedAssertion;
-            await barrier(b);
-            expect(observed).not.toContain('dashboard-workspaces-request');
-            expect(observed).not.toContain('dashboard-chats-request');
-            expect(observed).not.toContain('dashboard-discovery-cancel');
-            b.send(JSON.stringify({ type: 'dashboard-discovery-capability', workspaceId: 'owner', revision: 'r', focused: true }));
-            await barrier(b);
-            const shutdown = sockets.dashboardDiscovery.listWorkspaces('owner');
-            const shutdownAssertion = expect(shutdown).rejects.toThrow('disconnected');
-            sockets.closeAll();
-            await shutdownAssertion;
-            expect(broadcasts).not.toHaveBeenCalled();
-        } finally {
-            a.terminate(); b.terminate(); sockets.closeAll();
-            await new Promise<void>(resolve => server.close(() => resolve()));
-        }
     });
 });

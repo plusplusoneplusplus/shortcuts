@@ -488,8 +488,8 @@ impl Front {
     }
 
     /// The address of a WebSocket on the public port, or on Node's channel.
-    pub fn socket(&self, on_channel: bool, path: &str) -> String {
-        format!("ws://{}{path}", if on_channel { self.channel } else { self.public })
+    pub fn socket(&self, path: &str) -> String {
+        format!("ws://{}{path}", self.public)
     }
 
     /// A `BatchReads` call with this body; the answer's envelopes as text.

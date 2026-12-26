@@ -1,9 +1,7 @@
 /**
- * The dashboard's `/ws` run by the Rust front (COC_STORE_OWNER_PAGE_SOCKETS=server).
- * The same pages, agent commands and questions run against a server whose
- * sockets are Node's and one whose sockets are coc-server's; every page must
- * get the same messages and every caller the same answer. Runs with
- * COC_CONFORMANCE_TARGET=rust-front.
+ * The dashboard's `/ws`, which coc-server serves: what every page gets and
+ * what every caller is answered, for the same pages, agent commands and
+ * questions. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';
@@ -36,11 +34,10 @@ interface Server {
 const frame = { id: 'f-one', origin: 'https://fixture.test', name: '', document: 'd-one', status: 'ready', depth: 0 };
 const framed = { frame: 'f-one', document: 'd-one', frames: [frame] };
 
-async function start(owner: 'node' | 'server'): Promise<Server> {
+async function start(): Promise<Server> {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-pages-'));
     const portFile = path.join(dir, 'port');
     const front: RustFront = await startRustFront('127.0.0.1', {
-        COC_STORE_OWNER_PAGE_SOCKETS: owner,
         COC_PAGE_CONTROL: portFile,
         NODE_OPTIONS: `--import=${pathToFileURL(path.join(__dirname, 'page-control.mjs')).href}`,
     });
@@ -93,21 +90,21 @@ function normalized(events: unknown): unknown {
 }
 
 describe.skipIf(why !== undefined)(`Rust front page sockets${why ? ` [skipped: ${why}]` : ''}`, () => {
-    let servers: Server[];
-    beforeAll(async () => { servers = await Promise.all([start('node'), start('server')]); });
-    afterAll(async () => { await Promise.all((servers ?? []).map(server => server.close())); });
+    let server: Server;
+    beforeAll(async () => { server = await start(); });
+    afterAll(() => server?.close());
 
-    /** Runs a scenario on both servers; what it returns must be the same. */
-    async function both(scenario: (server: Server) => Promise<unknown>): Promise<any> {
-        const [node, rust] = await Promise.all(servers.map(async server => normalized(await scenario(server))));
-        expect(rust).toEqual(node);
-        return rust;
+    /** What a scenario returns, as recorded. */
+    async function recorded(scenario: () => Promise<unknown>): Promise<any> {
+        const got = normalized(await scenario());
+        expect(got).toMatchSnapshot();
+        return got;
     }
     /** Every message sent before this one has been taken up. */
     const taken = async (page: Page) => { page.send({ type: 'ping' }); await page.next('pong'); };
 
     it('greets a page, answers its ping and passes over what it does not know', async () => {
-        const got = await both(async server => {
+        const got = await recorded(async () => {
             const page = await server.page();
             for (const message of ['no json', 'null', '7', '[]', { type: 'nothing' }, { type: 5 }, { type: 'browser-capability' }]) {page.send(message);}
             await taken(page);
@@ -117,18 +114,15 @@ describe.skipIf(why !== undefined)(`Rust front page sockets${why ? ` [skipped: $
         expect(got).toEqual([{ type: 'welcome', clientId: 'id-0', timestamp: 0 }, { type: 'pong' }]);
     });
 
-    it('lets in the same pages', async () => {
-        for (const server of servers) {
-            await expect(server.page('http://evil.example')).rejects.toThrow('403');
-            // coc-server leaves this spelling of a loopback origin to Node, which hands the socket on.
-            const page = await server.page('http://LOCALHOST:3000');
-            await taken(page);
-            await page.close();
-        }
+    it('lets in only its own pages', async () => {
+        await expect(server.page('http://evil.example')).rejects.toThrow('403');
+        const page = await server.page('http://127.0.0.1:3000');
+        await taken(page);
+        await page.close();
     });
 
     it('asks the most recently focused dashboard and checks its answer', async () => {
-        const answers = await both(async server => {
+        const answers = await recorded(async () => {
             const [first, second] = [await server.page(), await server.page()];
             const out: unknown[] = [await server.call('dashboardDiscovery', 'listWorkspaces', 'w')];
             for (const page of [first, second]) {
@@ -170,7 +164,7 @@ describe.skipIf(why !== undefined)(`Rust front page sockets${why ? ` [skipped: $
     });
 
     it('runs an agent\'s browser commands in one window under the live settings', async () => {
-        const answers = await both(async server => {
+        const answers = await recorded(async () => {
             const execute = (command: Message, ...rest: unknown[]) => server.call('browserControl', 'execute', 'w', 'p', command, ...rest);
             const out: unknown[] = [await execute({ action: 'snapshot' })];
             const page = await server.page();

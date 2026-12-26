@@ -8,25 +8,20 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { ProcessWebSocketServer, type ServerMessage, type WSClient } from '../../src/server/streaming/websocket';
-
-function createMockClient(id: string): WSClient {
-    return { socket: {} as any, id, send: vi.fn(), close: vi.fn(), lastSeen: Date.now() };
-}
-
-function addClientToServer(server: ProcessWebSocketServer, client: WSClient): void {
-    (server as any).clients.add(client);
-}
+import { FrontPageSockets } from '../../src/server/streaming/front-page-sockets';
+import { ProcessWebSocketServer, type ServerMessage } from '../../src/server/streaming/websocket';
 
 describe('ProcessWebSocketServer publishing', () => {
     let server: ProcessWebSocketServer;
-    let client: WSClient;
+    /** What the `/ws` pages get. */
+    let toPages: ReturnType<typeof vi.fn>;
     let published: Array<{ message: ServerMessage; workspaceId: string | undefined }>;
 
     beforeEach(() => {
-        server = new ProcessWebSocketServer();
-        client = createMockClient('c1');
-        addClientToServer(server, client);
+        const pages = new FrontPageSockets('data');
+        server = new ProcessWebSocketServer(pages);
+        toPages = vi.fn();
+        pages.listen(toPages);
         published = [];
         server.onProcessEvent((message, workspaceId) => published.push({ message, workspaceId }));
     });
@@ -42,7 +37,7 @@ describe('ProcessWebSocketServer publishing', () => {
             message: { type: 'git-changed', workspaceId: 'ws-1', trigger: 'stage', timestamp: expect.any(Number) },
             workspaceId: 'ws-1',
         }]);
-        expect(client.send).not.toHaveBeenCalled();
+        expect(toPages).not.toHaveBeenCalled();
     });
 
     it('publishes a refreshed git-info to the change feed without calling git listeners', () => {
@@ -63,7 +58,7 @@ describe('ProcessWebSocketServer publishing', () => {
 
         expect(published).toHaveLength(1);
         expect((published[0].message as { filePath: string }).filePath).toBe(filePath);
-        expect(client.send).not.toHaveBeenCalled();
+        expect(toPages).not.toHaveBeenCalled();
     });
 
     it('publishes every event with its workspace, sending /ws clients only process-updated', () => {
@@ -77,7 +72,17 @@ describe('ProcessWebSocketServer publishing', () => {
         expect(published.map(({ message, workspaceId }) => [message.type, workspaceId])).toEqual([
             ['workspace-topology-changed', 'ws-a'], ['process-added', 'ws-a'], ['process-updated', 'ws-a'],
         ]);
-        expect(client.send).toHaveBeenCalledExactlyOnceWith(JSON.stringify(updated));
+        expect(toPages.mock.calls).toEqual([[{ finish: { workspaceId: 'ws-a', processId: 'p' } }], [{ all: JSON.stringify(updated) }]]);
+    });
+
+    it.each<ServerMessage & { workspaceId: string }>([
+        { type: 'tool-inventory-changed', workspaceId: 'ws-1', processId: 'proc-1', turnId: 'new-turn', state: 'pending' },
+        { type: 'tasks-changed', workspaceId: 'ws-1', timestamp: 1 },
+    ])('publishes $type unchanged with its workspace', message => {
+        server.broadcastProcessEvent(message);
+
+        expect(published).toEqual([{ message, workspaceId: 'ws-1' }]);
+        expect(toPages).not.toHaveBeenCalled();
     });
 
     it('keeps publishing when a listener throws', () => {

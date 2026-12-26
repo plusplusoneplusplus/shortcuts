@@ -61,7 +61,7 @@ describe('Lens chat fresh binding API endpoints', () => {
         // Commit chat bindings are served only by GitService; the helper answers the old URLs over it.
         registerGitRestRoutes(routes, { store, madeUpCommits: true });
         chats = (await gitServer({ store })).store;
-        const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
+        const handleRequest = createRouter({ routes });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
         const address = server.address();

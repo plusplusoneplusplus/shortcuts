@@ -3,10 +3,11 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { validateBrowserApprovalUrl } from '@plusplusoneplusplus/coc-shared/coc';
-import {
-    BrowserNavigationApprovals, addBrowserApprovedSite, browserApprovalSite,
-    readBrowserApprovedSites,
-} from '../../../src/server/llm-tools/browser-navigation-approval';
+import { browserApprovalSite } from '@plusplusoneplusplus/coc-native';
+import { callNativeToolSync } from '../../../src/server/llm-tools/native-tool';
+
+const readBrowserApprovedSites = (dataDir: string): string[] => callNativeToolSync('browserSites.list', { dataDir });
+const addBrowserApprovedSite = (dataDir: string, site: string) => callNativeToolSync('browserSites.add', { dataDir, site });
 
 /** Global "Always allow" list file, shared by every workspace. */
 const getBrowserApprovedSitesPath = (dataDir: string) => path.join(dataDir, 'browser-approved-sites.json');
@@ -79,11 +80,9 @@ describe('default browser approved sites', () => {
 
     it('allows the default sites when no list was saved, without writing a file', () => {
         expect(readBrowserApprovedSites(dataDir)).toEqual([...DEFAULT_BROWSER_APPROVED_SITES].sort());
-        const approvals = new BrowserNavigationApprovals(dataDir);
         for (const url of ['https://login.microsoftonline.com/common/oauth2', 'https://accounts.google.com/signin', 'https://github.com/login', 'https://appleid.apple.com/']) {
-            expect(approvals.isAllowed('ws1', 'p1', browserApprovalSite(url)!)).toBe(true);
+            expect(readBrowserApprovedSites(dataDir)).toContain(browserApprovalSite(url)!);
         }
-        expect(approvals.isAllowed('ws1', 'p1', 'example.com')).toBe(false);
         expect(fs.readdirSync(dataDir)).toEqual([]);
     });
 
@@ -92,7 +91,6 @@ describe('default browser approved sites', () => {
         expect(readBrowserApprovedSites(dataDir)).toEqual([...DEFAULT_BROWSER_APPROVED_SITES, 'example.com'].sort());
         writeBrowserApprovedSites(dataDir, readBrowserApprovedSites(dataDir).filter(site => site !== 'google.com'));
         expect(readBrowserApprovedSites(dataDir)).not.toContain('google.com');
-        expect(new BrowserNavigationApprovals(dataDir).isAllowed('ws1', 'p1', 'google.com')).toBe(false);
     });
 
     it('still reads a corrupt list as empty', () => {
@@ -110,7 +108,7 @@ describe('default browser approved sites', () => {
     });
 });
 
-describe('BrowserNavigationApprovals', () => {
+describe('browser approved sites', () => {
     let dataDir: string;
 
     beforeEach(() => {
@@ -122,31 +120,9 @@ describe('BrowserNavigationApprovals', () => {
         fs.rmSync(dataDir, { recursive: true, force: true });
     });
 
-    it('scopes "Allow once" to one conversation', () => {
-        const approvals = new BrowserNavigationApprovals(dataDir);
-        expect(approvals.isAllowed('ws1', 'p1', 'google.com')).toBe(false);
-        approvals.allowOnce('ws1', 'p1', 'google.com');
-        expect(approvals.isAllowed('ws1', 'p1', 'google.com')).toBe(true);
-        expect(approvals.isAllowed('ws1', 'p2', 'google.com')).toBe(false);
-        expect(approvals.isAllowed('ws2', 'p1', 'google.com')).toBe(false);
-        expect(readBrowserApprovedSites(dataDir)).toEqual([]);
-        approvals.forgetConversation('ws1', 'p1');
-        expect(approvals.isAllowed('ws1', 'p1', 'google.com')).toBe(false);
-    });
-
-    it('keeps "Always allow" for every workspace and across restarts', () => {
-        new BrowserNavigationApprovals(dataDir).allowAlways('GitHub.com');
-        const restarted = new BrowserNavigationApprovals(dataDir);
-        expect(restarted.isAllowed('ws1', 'p1', 'github.com')).toBe(true);
-        expect(restarted.isAllowed('ws2', 'p9', 'github.com')).toBe(true);
+    it('saves a site as its root domain', () => {
+        addBrowserApprovedSite(dataDir, 'GitHub.com');
         expect(readBrowserApprovedSites(dataDir)).toEqual(['github.com']);
-    });
-
-    it('stops allowing a site once it is removed from the global list', () => {
-        const approvals = new BrowserNavigationApprovals(dataDir);
-        approvals.allowAlways('bbc.co.uk');
-        writeBrowserApprovedSites(dataDir, []);
-        expect(approvals.isAllowed('ws1', 'p1', 'bbc.co.uk')).toBe(false);
     });
 
     it('stores a sorted, de-duplicated list and ignores corrupt files', () => {

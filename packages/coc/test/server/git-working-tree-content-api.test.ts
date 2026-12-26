@@ -104,7 +104,7 @@ describe('GET /api/workspaces/:id/git/changes/files/*/content', () => {
         const routes: Route[] = [];
         registerApiRoutes(routes, store);
         registerGitRestRoutes(routes, { store: store });
-        server = http.createServer(createRouter({ routes, spaHtml: '<html></html>' }));
+        server = http.createServer(createRouter({ routes }));
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
         port = (server.address() as any).port;
     });

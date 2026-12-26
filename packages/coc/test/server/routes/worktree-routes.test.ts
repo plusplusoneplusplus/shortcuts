@@ -146,7 +146,7 @@ describe('Git worktree management routes (AC-06)', () => {
             dataDir,
         });
 
-        const router = createRouter({ routes, spaHtml: '' });
+        const router = createRouter({ routes });
         server = http.createServer(router);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
         const addr = server.address() as { port: number };
