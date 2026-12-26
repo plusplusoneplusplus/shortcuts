@@ -783,7 +783,8 @@ fn the_child_reaches_the_internal_channel_with_its_secret_only() {
     assert!(body.contains(r#""status":200,"version":"1""#), "{body}");
     assert!(body.contains(r#"\"protocol\":1"#), "{body}");
     for auth in ["bad", "none"] {
-        let (_, body) = get(port, &format!("/api/internal?path=/__coc_internal/v1/ping&auth={auth}"));
+        let (_, body) =
+            get(port, &format!("/api/internal?path=/__coc_internal/v1/ping&auth={auth}"));
         assert!(body.contains(r#""status":401"#), "{auth}: {body}");
         assert!(body.contains("unauthenticated"), "{auth}: {body}");
     }
