@@ -3,19 +3,17 @@
 //! The other sign-ins are compared with Node's by coc's
 //! `test/conformance/rust-front-mcp-sign-ins.conformance.test.ts`.
 
-mod common;
-
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::common::graph::{ME, TENANT};
+use crate::common::microsoft::Microsoft;
+use crate::common::{Answers, Front};
 use coc_native_core::store::process_ops::register_workspace_json;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::mcp_sign_ins::McpSignIns;
 use coc_server::stores::Stores;
 use coc_server::teams_sign_in::TeamsSignIn;
-use common::graph::{ME, TENANT};
-use common::microsoft::Microsoft;
-use common::{Answers, Front};
 use serde_json::{json, Value};
 
 const OTHER: &str = "33333333-3333-4333-8333-333333333333";

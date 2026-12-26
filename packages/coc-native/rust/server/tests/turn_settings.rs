@@ -1,13 +1,12 @@
 //! What a chat turn runs on, from the chat's records on disk and what Node says.
 
-mod common;
-
+use crate::common;
+use crate::common::{node_answering, NodeAnswer};
 use coc_server::chat_database::ChatDatabase;
 use coc_server::chat_turns::{Ask, Settings};
 use coc_server::rpc::Upstream;
 use coc_server::turn_settings;
 use coc_server::turns::Turn;
-use common::{node_answering, NodeAnswer};
 use serde_json::{json, Value};
 
 const PIXEL: &str = "data:image/png;base64,iVBORw0KGgo=";

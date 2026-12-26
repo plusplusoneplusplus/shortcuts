@@ -2,10 +2,8 @@
 //! the shells, `/ws/terminal` and the terminal methods of `ServerService`. The session rules are tested in coc-native-core.
 #![cfg(unix)]
 
-mod common;
-
+use crate::common::Front;
 use coc_server::terminals::Terminals;
-use common::Front;
 use futures_util::{SinkExt, StreamExt};
 use hyper::StatusCode;
 use serde_json::{json, Value};

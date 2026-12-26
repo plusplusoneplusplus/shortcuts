@@ -3,8 +3,7 @@
 //! server that records what it is asked and told. The answers' bytes are
 //! compared with Node's in coc's `rust-front-automations.conformance.test.ts`.
 
-mod common;
-
+use crate::common;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use coc_native_core::sqlite::Database;
@@ -18,7 +17,7 @@ use coc_server::services::automation_service::automation_id;
 use coc_server::stores::Stores;
 use serde_json::{json, Value};
 
-use common::{Answers, Front, NodeAnswer};
+use crate::common::{Answers, Front, NodeAnswer};
 
 const CHANGED: &str = "/__coc_internal/v1/event/schedule-changed";
 

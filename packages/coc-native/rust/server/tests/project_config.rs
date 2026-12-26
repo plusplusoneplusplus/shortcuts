@@ -1,13 +1,11 @@
 //! `ExportProject` and `ImportProject` through the proxy, with the projects
 //! here and the accounts, plugins and remote servers in a fake Node server.
 
-mod common;
-
 use std::collections::BTreeMap;
 use std::fs;
 use std::sync::{Arc, Mutex};
 
-use common::{Front, NodeAnswer};
+use crate::common::{Front, NodeAnswer};
 use serde_json::{json, Value};
 
 const EXPORT: &str = "ProjectService/ExportProject";
