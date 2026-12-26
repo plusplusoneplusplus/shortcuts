@@ -29,6 +29,7 @@ use hyper::{Response, StatusCode, Uri};
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
 use tokio::sync::Mutex;
+use tokio::task::JoinHandle;
 use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::proxy::{self, Front, ProxyBody};
@@ -188,6 +189,18 @@ struct Options {
 struct Port {
     address: SocketAddr,
     _open: DropGuard,
+    /// Takes the port's connections; it ends, and lets the port go, once the
+    /// port is closed.
+    serving: JoinHandle<()>,
+}
+
+impl Port {
+    /// Closes the port, and returns once it takes no connection.
+    async fn close(self) {
+        let Port { serving, _open, .. } = self;
+        drop(_open);
+        let _ = serving.await;
+    }
 }
 
 #[derive(Default)]
@@ -279,7 +292,10 @@ impl PhonePorts {
 
     /// Its requests that are under way still get an answer.
     pub async fn close_pairing(&self) {
-        self.ports.lock().await.pairing = None;
+        let pairing = self.ports.lock().await.pairing.take();
+        if let Some(port) = pairing {
+            port.close().await;
+        }
     }
 
     fn opened(&self) -> Result<(&Options, &Front), String> {
@@ -421,8 +437,8 @@ fn serve(
     grace: Duration,
 ) -> Port {
     let closed = CancellationToken::new();
-    tokio::spawn(front.clone().serve(listener, Some(door), closed.clone(), grace));
-    Port { address, _open: closed.drop_guard() }
+    let serving = tokio::spawn(front.clone().serve(listener, Some(door), closed.clone(), grace));
+    Port { address, _open: closed.drop_guard(), serving }
 }
 
 fn saved_port(data_dir: &Path, file: &str) -> Option<u16> {
