@@ -828,19 +828,17 @@ pub(crate) fn waiting_request(message: &Js) -> Js {
     }
 }
 
-/// The model a waiting message runs with: its own, if its provider has it.
+/// The model a waiting message runs with: its own.
 pub(crate) fn waiting_model(chat: &Js, message: &Js) -> Result<Js, String> {
     // The provider the message was accepted for wins over the chat's.
     let provider = known_provider(&message.prop("provider"))
         .or_else(|| known_provider(&chat.prop("metadata").prop("provider")))
         .unwrap_or("copilot");
     let model = models::resolve(provider, &message.prop("model"))?;
+    // A model the provider can't run stays on the message: its turn fails
+    // with that when it runs.
     if model.prop("coerced") == Js::Bool(true) {
-        eprintln!(
-            "[coc-server] Dropping buffered model '{}' for process {} because provider '{provider}' does not support it; using provider default.",
-            model.prop("requestedModel").js_string(),
-            chat.prop("id").js_string()
-        );
+        return Ok(model.prop("requestedModel"));
     }
     Ok(model.prop("model"))
 }

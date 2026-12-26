@@ -12,6 +12,7 @@
 use serde_json::Value;
 
 use super::{js_string, js_trim, truthy};
+use crate::agent_rules::models::mismatch;
 use crate::cron::CronClock;
 use crate::shared_helpers;
 use crate::transcripts::json::Json;
@@ -235,6 +236,22 @@ fn trimmed_string(value: Option<&Json>) -> Option<Json> {
     value.map(|value| Json::Str(js_trim(&js_string(value)).to_owned()))
 }
 
+/// Refuses a model that the schedule's own agent can't run. A schedule
+/// without an agent has none to compare with.
+fn check_model_fits(body: &Json) -> Result<(), String> {
+    if matches!(body.get("targetType"), Some(Json::Str(kind)) if kind == "script") {
+        return Ok(());
+    }
+    let model = match body.get("model") {
+        Some(Json::Str(model)) => js_trim(model),
+        _ => return Ok(()),
+    };
+    match normalize_schedule_provider(body.get("provider")) {
+        Some(provider) => mismatch(provider, model).map_or(Ok(()), Err),
+        None => Ok(()),
+    }
+}
+
 /// `parseScheduleCreateBody`: the create fields with every default applied.
 pub fn parse_schedule_create_body(body: &Json) -> ParseResult {
     parse_schedule_create_body_in(body, &CronClock::system())
@@ -243,6 +260,7 @@ pub fn parse_schedule_create_body(body: &Json) -> ParseResult {
 /// [`parse_schedule_create_body`] judging the cron in the schedule's own zone.
 pub fn parse_schedule_create_body_in(body: &Json, clock: &CronClock) -> ParseResult {
     validate_schedule_input_in(body, clock)?;
+    check_model_fits(body)?;
     let events = parse_events(body.get("events"))?;
     let mut fields: Vec<Field> = vec![
         ("name".into(), trimmed_string(body.get("name"))),
@@ -284,6 +302,7 @@ pub fn parse_schedule_update_body_in(body: &Json, clock: &CronClock) -> ParseRes
     if let Some(error) = validate_shared_fields(body) {
         return Err(error);
     }
+    check_model_fits(body)?;
     let events = parse_events(body.get("events"))?;
 
     // A blank/null provider clears a pinned provider.
@@ -380,6 +399,44 @@ mod tests {
     fn update_keeps_a_cleared_provider_as_undefined() {
         let fields = parse_schedule_update_body(&body(r#"{"provider":""}"#)).unwrap();
         assert_eq!(fields, vec![("provider".to_owned(), None)]);
+    }
+
+    #[test]
+    fn a_model_the_schedules_agent_cannot_run_is_refused() {
+        let create = |provider: &str, model: &str| {
+            let text = format!(
+                r#"{{"name":"n","target":"t","cron":"0 9 * * *","provider":"{provider}","model":"{model}"}}"#
+            );
+            parse_schedule_create_body(&body(&text))
+        };
+        let update = |provider: &str, model: &str| {
+            let text = format!(r#"{{"provider":"{provider}","model":"{model}"}}"#);
+            parse_schedule_update_body(&body(&text))
+        };
+        for (provider, name, model) in [
+            ("claude", "Claude", "no-such-model-xyz"),
+            ("codex", "Codex", "claude-sonnet-4.6"),
+            ("copilot", "Copilot", "codex-mini"),
+        ] {
+            let said = format!(
+                "The model {model} can't be used with {name}. Pick one of {name}'s models, or leave the model out."
+            );
+            assert_eq!(create(provider, model).unwrap_err(), said);
+            assert_eq!(update(provider, model).unwrap_err(), said);
+        }
+        for (provider, model) in [
+            ("claude", "claude-something-new"),
+            ("codex", "gpt-9-new"),
+            ("copilot", "no-such-model-xyz"),
+            ("claude", ""),
+            ("codex", "default"),
+        ] {
+            assert!(create(provider, model).is_ok(), "{provider} {model}");
+            assert!(update(provider, model).is_ok(), "{provider} {model}");
+        }
+        // With no agent named there is none to refuse the model.
+        let bare = parse_schedule_update_body(&body(r#"{"model":"no-such-model-xyz"}"#));
+        assert!(bare.is_ok());
     }
 
     #[test]

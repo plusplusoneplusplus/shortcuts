@@ -242,6 +242,10 @@ fn dream_task(repo: &str, manual: bool, config: &Js, auto: bool) -> Result<Js, S
         asked.push(("model", model));
     }
     asked.push(("timeoutMs", timeout));
+    // A model of the dream settings with no agent of its own is a default.
+    if named("model").is_some() && named("provider").is_none() {
+        asked.push(("modelIsDefault", Js::Bool(true)));
+    }
     let mut task = Js::obj(vec![
         ("type", Js::str(DREAM_RUN)),
         ("priority", Js::str(priority)),
@@ -281,13 +285,11 @@ pub(crate) fn prepare_dream(task: &mut Js, default: &str, auto: bool) -> Result<
         |value: Js| matches!(&value, Js::Str(text) if !text.trim().is_empty()).then_some(value);
     let raw = given(asked.prop("model")).or_else(|| given(payload.prop("model")));
     if let Some(raw) = raw {
-        let resolved = models::resolve_for_provider(&Js::str(&*provider), &raw)?;
-        if resolved.prop("coerced").truthy() {
-            eprintln!(
-                "[Queue] Dropping model '{}' because provider '{provider}' does not support it; using provider default.",
-                text(&resolved, "requestedModel")
-            );
-        }
+        let resolve = match asked.prop("modelIsDefault") == Js::Bool(true) {
+            true => models::resolve_for_provider,
+            false => models::resolve_chosen,
+        };
+        let resolved = resolve(&Js::str(&*provider), &raw)?;
         match resolved.prop("model") {
             model @ Js::Str(_) => {
                 asked.set("model", model.clone());

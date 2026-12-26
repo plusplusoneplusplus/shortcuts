@@ -11,7 +11,7 @@
 use std::path::Path;
 
 use crate::agent_rules::models::{
-    effort_tiers, is_effort_tier, merge_effort_tiers, resolve_for_provider,
+    effort_tiers, is_effort_tier, merge_effort_tiers, resolve_chosen, resolve_for_provider,
 };
 use crate::attachments::{accept, process_message, remove_temp, Payload, SavedFile, Upload};
 use crate::devtunnel::js::{utf16_len, utf16_prefix};
@@ -294,8 +294,9 @@ fn given(value: Js) -> Js {
     }
 }
 
-/// The asked model, unless the provider can't run it. Auto routing picks the
-/// provider later, so there the model stays.
+/// The asked model, refused when the provider can't run it (a tier's own
+/// model is dropped instead). Auto routing picks
+/// the provider later, so there the model stays.
 fn task_model(kind: &str, payload: &Js, config: &Js) -> Result<Js, String> {
     let named = payload.prop("provider");
     let named = provider(&named).filter(|_| matches!(kind, "chat" | "dream-run"));
@@ -311,13 +312,14 @@ fn task_model(kind: &str, payload: &Js, config: &Js) -> Result<Js, String> {
         return Ok(filled(&asked).map_or(Js::Undef, Js::str));
     }
     let named = named.unwrap_or("copilot");
-    let resolved = resolve_for_provider(&Js::str(named), &asked)?;
-    if resolved.prop("coerced") == Js::Bool(true) {
-        eprintln!(
-            "[Queue] Dropping model '{}' because provider '{named}' does not support it; using provider default.",
-            resolved.prop("requestedModel").js_string()
-        );
-    }
+    // The dashboard sends a tier's model along with the tier: that is the
+    // tier's default, and the tier fills in a fit one.
+    let tiered =
+        config.prop("effortTier").truthy() && config.prop("customModelEffort") != Js::Bool(true);
+    let resolved = match tiered {
+        true => resolve_for_provider(&Js::str(named), &asked)?,
+        false => resolve_chosen(&Js::str(named), &asked)?,
+    };
     Ok(resolved.prop("model"))
 }
 
@@ -522,8 +524,19 @@ pub(super) fn apply_tier(payload: &Js, config: &mut Js, settings: &Settings) -> 
         let chosen = available(&named, &key, configured, &asked_effort, models, true)?;
         config.set("model", chosen.0);
         config.set("reasoningEffort", chosen.1);
+        mark_default(config, &named);
     }
     Ok(())
+}
+
+/// A tier's model that its provider can't run was nobody's choice: it is
+/// skipped when the chat starts, as a default is.
+fn mark_default(config: &mut Js, provider: &Js) {
+    let model = config.prop("model");
+    let unfit = resolve_for_provider(provider, &model).is_ok_and(|a| a.prop("coerced").truthy());
+    if unfit {
+        config.set("modelIsDefault", Js::Bool(true));
+    }
 }
 
 type ModelEffort = (Js, Js);
@@ -656,12 +669,52 @@ mod tests {
     #[test]
     fn fills_in_what_a_task_leaves_open() {
         let input = parsed(
-            r#"{"type":"chat","prompt":" Hello ","workspaceId":"ws","config":{"model":"codex-x","prGate":{"autoMerge":true}}}"#,
+            r#"{"type":"chat","prompt":" Hello ","workspaceId":"ws","config":{"model":"default","prGate":{"autoMerge":true}}}"#,
         );
         assert_eq!(
             input.unwrap().stringify().unwrap(),
             r#"{"type":"chat","priority":"normal","payload":{"kind":"chat","mode":"autopilot","prompt":"Hello","workspaceId":"ws"},"config":{"retryOnFailure":false,"prGate":{"autoMerge":true,"chainId":"chain-1"}},"displayName":"Hello"}"#
         );
+    }
+
+    #[test]
+    fn a_chosen_model_the_agent_cannot_run_is_refused_before_anything_is_queued() {
+        let spec = |provider: &str, model: &str| {
+            format!(r#"{{"type":"chat","payload":{{"provider":"{provider}","model":"{model}"}}}}"#)
+        };
+        for (provider, name, model) in [
+            ("claude", "Claude", "no-such-model-xyz"),
+            ("codex", "Codex", "claude-sonnet-4.6"),
+            ("copilot", "Copilot", "claude-provider-default"),
+        ] {
+            assert_eq!(
+                parsed(&spec(provider, model)).unwrap_err(),
+                format!("The model {model} can't be used with {name}. Pick one of {name}'s models, or leave the model out.")
+            );
+            let config = format!(
+                r#"{{"type":"chat","payload":{{"provider":"{provider}"}},"config":{{"model":"{model}"}}}}"#
+            );
+            assert!(parsed(&config).is_err());
+        }
+        for (provider, model) in [
+            ("claude", "claude-something-new"),
+            ("codex", "gpt-9-new"),
+            ("copilot", "no-such-model-xyz"),
+            ("claude", "default"),
+            ("codex", ""),
+            ("copilot", "provider-default"),
+        ] {
+            assert!(parsed(&spec(provider, model)).is_ok(), "{provider} {model}");
+        }
+        let tiered = r#"{"type":"chat","payload":{"provider":"claude","model":"gpt-6"},"config":{"effortTier":"high"}}"#;
+        assert!(parsed(tiered).is_ok());
+        // A tier's model that the agent can't run is nobody's choice.
+        let tiers = js(r#"{"high":{"model":"gpt-mine","reasoningEffort":null}}"#);
+        let settings = Settings { tiers, ..settings() };
+        let tier =
+            r#"{"type":"chat","payload":{"provider":"claude"},"config":{"effortTier":"high"}}"#;
+        let config = prepared(tier, &settings).unwrap().prop("config");
+        assert_eq!(config.prop("modelIsDefault"), Js::Bool(true));
     }
 
     #[test]
