@@ -19,6 +19,8 @@
 //! every other. Git runs through the caller's `exec` (`execGitAsync`: stdout
 //! with one trailing line ending removed, failures `git <args> failed: …`).
 
+use coc_base::js_text::js_trim;
+
 use crate::language_servers::runtimes::npath::NodePath;
 use crate::transcripts::json::Json;
 
@@ -154,25 +156,6 @@ impl FileHistoryPage {
             ("hasMore".to_owned(), Json::Bool(self.has_more)),
         ])
     }
-}
-
-/// JavaScript's `WhiteSpace` and `LineTerminator`, which `trim` strips.
-fn is_js_whitespace(ch: char) -> bool {
-    matches!(
-        ch,
-        '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200A}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202F}'
-                | '\u{205F}'
-                | '\u{3000}'
-                | '\u{FEFF}'
-    )
-}
-
-fn js_trim(text: &str) -> &str {
-    text.trim_matches(is_js_whitespace)
 }
 
 /// Parse `git log --follow --name-status -z` output. `file_path` is the

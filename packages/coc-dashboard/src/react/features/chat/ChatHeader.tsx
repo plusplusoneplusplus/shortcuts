@@ -33,9 +33,9 @@ import { tr } from '../../../i18n';
  *   - Disabled state preserves the existing 40% opacity contract used across the SPA
  */
 const ICON_BTN_CLASS =
-    'inline-flex items-center justify-center w-[26px] h-[26px] [@media(pointer:coarse)]:w-9 [@media(pointer:coarse)]:h-9 rounded text-[#848484] '
-    + 'hover:text-[#1e1e1e] dark:hover:text-[#cccccc] '
-    + 'hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d] '
+    'inline-flex items-center justify-center w-[26px] h-[26px] [@media(pointer:coarse)]:w-9 [@media(pointer:coarse)]:h-9 rounded text-ink-faint '
+    + 'hover:text-ink dark:hover:text-ink-dark '
+    + 'hover:bg-hover dark:hover:bg-raised-dark '
     + 'disabled:opacity-40 disabled:cursor-not-allowed '
     + 'transition-colors flex-shrink-0';
 
@@ -470,7 +470,7 @@ export function ChatHeader({
                 wrapsActions ? 'flex-wrap items-center' : 'items-center',
                 variant === 'floating'
                     ? 'px-2 py-1'
-                    : 'px-4 py-1 border-b border-[#e0e0e0] dark:border-[#3c3c3c]',
+                    : 'px-4 py-1 border-b border-line dark:border-line-dark',
             )}
         >
             {/* Left side — flexes to the remaining width and clips its own overflow so the title truncates rather than
@@ -481,7 +481,7 @@ export function ChatHeader({
             >
                 {onBack && variant !== 'floating' && (
                     <button
-                        className="inline-flex items-center justify-center px-2 text-sm text-[#5b4bdb] hover:text-[#4a3bcc] dark:text-[#8577f5] dark:hover:text-[#a69cf8] mr-1 flex-shrink-0"
+                        className="inline-flex items-center justify-center px-2 text-sm text-accent hover:text-accent-strong dark:text-accent-dark dark:hover:text-[#a69cf8] mr-1 flex-shrink-0"
                         onClick={onBack}
                         data-testid="activity-chat-back-btn"
                     >
@@ -492,7 +492,7 @@ export function ChatHeader({
                     className={cn(
                         // Truncate on every tier: the title is the only left-group child allowed to shrink
                         // (`min-w-0`), so it yields space first and never forces the desktop header to wrap.
-                        'text-sm font-medium text-[#1e1e1e] dark:text-[#cccccc] min-w-0 truncate',
+                        'text-sm font-medium text-ink dark:text-ink-dark min-w-0 truncate',
                         onRenameTitle && 'cursor-text select-none',
                     )}
                     title={onRenameTitle ? tr('chat.doubleClickToRename') : undefined}
@@ -552,7 +552,7 @@ export function ChatHeader({
                 {variant !== 'floating' && (
                     <span
                         aria-hidden="true"
-                        className="hidden sm:inline-block w-px self-stretch my-1 mx-1 bg-[#e0e0e0] dark:bg-[#3c3c3c] flex-shrink-0"
+                        className="hidden sm:inline-block w-px self-stretch my-1 mx-1 bg-line dark:bg-line-dark flex-shrink-0"
                     />
                 )}
                 {/* Action group. `gap-0.5` ties the icon buttons together visually as a single cluster (matches
@@ -568,7 +568,7 @@ export function ChatHeader({
                         onClick={onToggleExplorer}
                         className={cn(
                             ICON_BTN_CLASS,
-                            explorerOpen && 'text-[#5b4bdb] dark:text-[#8577f5] bg-[#e8e8e8] dark:bg-[#2d2d2d]',
+                            explorerOpen && 'text-accent dark:text-accent-dark bg-hover dark:bg-raised-dark',
                         )}
                     >
                         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

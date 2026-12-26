@@ -637,8 +637,8 @@ describe('AskUserInline', () => {
             );
             const yesLabel = screen.getByTestId('ask-user-yes-radio').closest('label');
             const noLabel = screen.getByTestId('ask-user-no-radio').closest('label');
-            expect(yesLabel?.className).toContain('dark:text-[#cccccc]');
-            expect(noLabel?.className).toContain('dark:text-[#cccccc]');
+            expect(yesLabel?.className).toContain('dark:text-ink-dark');
+            expect(noLabel?.className).toContain('dark:text-ink-dark');
         });
 
         it('gives confirm option labels a dark-mode text color', () => {
@@ -651,8 +651,8 @@ describe('AskUserInline', () => {
             );
             const confirmLabel = screen.getByTestId('ask-user-confirm-radio').closest('label');
             const cancelLabel = screen.getByTestId('ask-user-cancel-radio').closest('label');
-            expect(confirmLabel?.className).toContain('dark:text-[#cccccc]');
-            expect(cancelLabel?.className).toContain('dark:text-[#cccccc]');
+            expect(confirmLabel?.className).toContain('dark:text-ink-dark');
+            expect(cancelLabel?.className).toContain('dark:text-ink-dark');
         });
     });
 

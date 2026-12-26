@@ -216,19 +216,6 @@ async fn client_front_header_is_replaced() {
     assert!(!body.contains("guessed"), "{body}");
     // The peer the front saw is last; the client's claim stays to its left.
     assert!(body.contains("x-forwarded-for: 127.0.0.1, 127.0.0.1\n"), "{body}");
-
-    let mut stream = TcpStream::connect(proxy).await.unwrap();
-    stream
-        .write_all(
-            b"GET /ws HTTP/1.1\r\nHost: front.example\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\
-              Sec-WebSocket-Key: k\r\nX-Coc-Front: guessed\r\nX-Forwarded-For: 100.64.0.9\r\n\r\n",
-        )
-        .await
-        .unwrap();
-    let head = read_head(&mut stream).await;
-    assert!(head.starts_with("http/1.1 101"), "{head}");
-    assert!(head.contains(&format!("x-seen-front: {SECRET}\r\n")), "{head}");
-    assert!(head.contains("x-seen-forwarded-for: 100.64.0.9, 127.0.0.1\r\n"), "{head}");
 }
 
 #[tokio::test]
@@ -315,40 +302,20 @@ async fn read_head(stream: &mut TcpStream) -> String {
     String::from_utf8(head).unwrap().to_ascii_lowercase()
 }
 
+/// Every socket is opened here, so an unknown one never reaches Node.
 #[tokio::test]
-async fn websocket_upgrade_echoes_both_ways() {
+async fn an_unknown_upgrade_is_refused_here() {
     let (proxy, _) = ready_proxy().await;
-    let mut stream = TcpStream::connect(proxy).await.unwrap();
-    stream
-        .write_all(
-            b"GET /ws?client=1 HTTP/1.1\r\nHost: front.example\r\nConnection: Upgrade\r\n\
-              Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: abc==\r\n\r\n",
-        )
-        .await
-        .unwrap();
-    let head = read_head(&mut stream).await;
-    assert!(head.starts_with("http/1.1 101"), "{head}");
-    assert!(head.contains("upgrade: websocket\r\n"), "{head}");
-    assert!(head.contains("connection: upgrade\r\n"), "{head}");
-    assert!(head.contains("sec-websocket-accept: accept-abc==\r\n"), "{head}");
-    for message in [&b"hello"[..], b"\x81\x05world", &[0u8, 255, 10, 13]] {
-        stream.write_all(message).await.unwrap();
-        let mut echoed = vec![0u8; message.len()];
-        tokio::time::timeout(STEP, stream.read_exact(&mut echoed)).await.unwrap().unwrap();
-        assert_eq!(echoed, message);
+    for (origin, status) in [("", "404"), ("Origin: https://other.example\r\n", "403")] {
+        let mut stream = TcpStream::connect(proxy).await.unwrap();
+        let ask = format!(
+            "GET /ws HTTP/1.1\r\nHost: x\r\n{origin}Connection: Upgrade\r\n\
+             Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: k\r\n\r\n"
+        );
+        stream.write_all(ask.as_bytes()).await.unwrap();
+        let head = read_head(&mut stream).await;
+        assert!(head.starts_with(&format!("http/1.1 {status}")), "{head}");
     }
-}
-
-#[tokio::test]
-async fn refused_upgrade_passes_the_upstream_answer() {
-    let (proxy, _) = ready_proxy().await;
-    let mut stream = TcpStream::connect(proxy).await.unwrap();
-    stream
-        .write_all(b"GET /not-ws HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Key: k\r\n\r\n")
-        .await
-        .unwrap();
-    let head = read_head(&mut stream).await;
-    assert!(head.starts_with("http/1.1 400"), "{head}");
 }
 
 /// `HEAD` answers without a length must not claim that the page is empty.
@@ -395,14 +362,6 @@ async fn dead_upstream_is_502() {
     let res = sender.send_request(get("/api/health")).await.unwrap();
     assert_eq!(res.status(), StatusCode::BAD_GATEWAY);
     assert_eq!(res.headers()["content-type"], "application/json");
-    let mut stream = TcpStream::connect(proxy).await.unwrap();
-    stream
-        .write_all(
-            b"GET /ws HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n",
-        )
-        .await
-        .unwrap();
-    assert!(read_head(&mut stream).await.starts_with("http/1.1 502"));
     drop(tx);
 }
 

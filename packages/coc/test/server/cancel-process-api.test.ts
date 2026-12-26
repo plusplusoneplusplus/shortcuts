@@ -12,7 +12,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { AIProcess } from '@plusplusoneplusplus/forge';
-import { createRequestHandler, registerApiRoutes, generateDashboardHtml } from '../../src/server/index';
+import { createRequestHandler, registerApiRoutes } from '../../src/server/index';
 import type { QueueExecutorBridge } from '../../src/server/queue/queue-executor-bridge';
 import type { Route } from '@plusplusoneplusplus/coc-server';
 import { createMockBridge } from '../helpers/mock-sdk-service';
@@ -64,8 +64,7 @@ describe('POST /api/processes/:id/cancel — bridge.cancelProcess integration', 
         const routes: Route[] = [];
         registerApiRoutes(routes, store, bridge);
         registerChatSettingsTestRoutes(routes, { store, bridge });
-        const spaHtml = generateDashboardHtml();
-        const handler = createRequestHandler({ routes, spaHtml, store });
+        const handler = createRequestHandler({ routes, store });
         server = http.createServer(handler);
         await new Promise<void>((resolve, reject) => {
             server!.on('error', reject);

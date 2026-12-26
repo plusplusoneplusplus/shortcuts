@@ -26,14 +26,12 @@ pub mod run;
 pub mod selection;
 pub mod store;
 
+pub(crate) use crate::transcripts::json::truthy;
+pub(crate) use coc_base::js_text::utf16_len;
+
 use crate::transcripts::json::{write_js_number, Json};
 
 pub use crate::schedules::js_trim;
-
-/// `value.length`: UTF-16 code units.
-pub(crate) fn utf16_len(value: &str) -> usize {
-    value.encode_utf16().count()
-}
 
 /// `value.slice(0, end)` in UTF-16 code units. A surrogate pair cut in half
 /// keeps its first half as U+FFFD, the character Node writes for it when the
@@ -77,17 +75,6 @@ pub(crate) fn field<'a>(value: Option<&'a Json>, key: &str) -> Option<&'a Json> 
 /// `typeof obj?.[key] === 'string' ? obj[key] : undefined`.
 pub(crate) fn field_str<'a>(value: Option<&'a Json>, key: &str) -> Option<&'a str> {
     field(value, key).and_then(Json::as_str)
-}
-
-/// JavaScript truthiness of a JSON value (`undefined` when absent).
-pub(crate) fn truthy(value: Option<&Json>) -> bool {
-    match value {
-        None | Some(Json::Null) => false,
-        Some(Json::Bool(b)) => *b,
-        Some(Json::Num(n)) => *n != 0.0 && !n.is_nan(),
-        Some(Json::Str(s)) => !s.is_empty(),
-        Some(Json::Arr(_) | Json::Obj(_)) => true,
-    }
 }
 
 /// `Number.isInteger(value)`.

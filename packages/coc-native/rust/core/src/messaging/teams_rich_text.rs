@@ -14,7 +14,7 @@ use markup5ever_rcdom::{Handle, NodeData, RcDom};
 use regex::Regex;
 
 use super::teams::code_span;
-use crate::connector::js::is_js_whitespace;
+use crate::connector::js::is_js_space;
 use crate::schedules::js_trim;
 
 /// Around the message, so the parser keeps all of it in one place.
@@ -73,7 +73,7 @@ fn child(parent: &Handle, wanted: &str) -> Option<Handle> {
 }
 
 fn js_blank(text: &str) -> bool {
-    text.chars().all(is_js_whitespace)
+    text.chars().all(is_js_space)
 }
 
 fn is_ascii_space(c: char) -> bool {
@@ -239,10 +239,10 @@ impl Tree {
         let (mut leading, mut trailing) = ("", "");
         if !node.is(BLOCKS) {
             // Spaces at its edges go outside, unless there is one already.
-            let start = text.len() - text.trim_start_matches(is_js_whitespace).len();
+            let start = text.len() - text.trim_start_matches(is_js_space).len();
             leading = &text[..start];
             if start < text.len() {
-                trailing = &text[text.trim_end_matches(is_js_whitespace).len()..];
+                trailing = &text[text.trim_end_matches(is_js_space).len()..];
             }
             let ascii = leading.trim_start_matches(is_ascii_space);
             if ascii.len() < leading.len() && self.has_space(previous, true) {
@@ -303,7 +303,7 @@ pub fn rich_text(html: &str) -> String {
     }
     let text = tree.content(0);
     let text = text.trim_start_matches(['\t', '\r', '\n']);
-    text.trim_end_matches(is_js_whitespace).to_owned()
+    text.trim_end_matches(is_js_space).to_owned()
 }
 
 #[cfg(test)]

@@ -30,8 +30,7 @@ use crate::internal;
 use crate::own_answers::OwnAnswers;
 use crate::own_chat_activity;
 use crate::phone_ports::decoded_path;
-use crate::proxy::is_upgrade;
-use crate::services::{add_http_cors, from_elsewhere, Answer, Code, Codec, ConnectError, SERVED};
+use crate::services::{add_http_cors, Answer, Code, Codec, ConnectError, SERVED};
 use crate::streams;
 
 /// The switches that leave to Node what this process then misses, for its log.
@@ -95,10 +94,6 @@ fn refuse(
 ) -> Response<Full<Bytes>> {
     if let Some(answer) = no_such_route(answers, req) {
         return answer;
-    }
-    if is_upgrade(req.headers()) && from_elsewhere(req.headers()) {
-        let forbidden = r#"{"error":"Forbidden"}"#;
-        return json_answer(StatusCode::FORBIDDEN, forbidden.into());
     }
     let what = asked_for(answers, req);
     let news = asked.lock().unwrap_or_else(PoisonError::into_inner).insert(what.clone());

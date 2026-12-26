@@ -150,17 +150,6 @@ fn ghes_graphql_url(base_url: &str) -> Option<String> {
     trimmed.strip_suffix("/api/v3").map(|root| format!("{root}/api/graphql"))
 }
 
-/// JavaScript truthiness of a JSON value.
-fn truthy(value: &Json) -> bool {
-    match value {
-        Json::Null => false,
-        Json::Bool(b) => *b,
-        Json::Num(n) => *n != 0.0 && !n.is_nan(),
-        Json::Str(s) => !s.is_empty(),
-        Json::Arr(_) | Json::Obj(_) => true,
-    }
-}
-
 /// `_buildMessageForResponseErrors`.
 pub fn graphql_error_message(errors: &Json) -> String {
     let lines: Vec<String> = match errors {
@@ -190,7 +179,7 @@ pub fn finish_graphql(
         // A string or empty body has no `errors` or `data` member.
         return Ok(GraphqlResponse { response, data: None });
     };
-    if body.get("errors").is_some_and(truthy) {
+    if body.get("errors").is_some_and(Json::truthy) {
         return Err(GraphqlResponseError {
             message: graphql_error_message(body.get("errors").expect("checked")),
             request: request.options.clone(),

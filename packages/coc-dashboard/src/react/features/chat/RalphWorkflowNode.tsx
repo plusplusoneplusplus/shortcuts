@@ -20,7 +20,7 @@ export interface RalphWorkflowNodeProps {
 }
 
 const STATUS_DOT: Record<string, string> = {
-    running: 'bg-[#5b4bdb] dark:bg-[#8577f5] animate-pulse shadow-[0_0_0_3px_rgba(91,75,219,0.22)]',
+    running: 'bg-accent dark:bg-accent-dark animate-pulse shadow-[0_0_0_3px_rgba(91,75,219,0.22)]',
     completed: 'bg-emerald-500',
     failed: 'bg-rose-500',
     cancelled: 'bg-zinc-400 dark:bg-zinc-500',
@@ -101,8 +101,8 @@ export function RalphWorkflowNode({
                 'group flex w-full gap-3 rounded-md border border-zinc-200 bg-white px-3 py-2 text-left [container-type:inline-size]',
                 'shadow-sm hover:bg-zinc-50',
                 'dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800',
-                isCurrent && 'ring-1 ring-[#5b4bdb]/40',
-                isSelected && 'border-[#5b4bdb] bg-[#e8f3fc] dark:border-[#8577f5] dark:bg-[#0e2a44]',
+                isCurrent && 'ring-1 ring-accent/40',
+                isSelected && 'border-accent bg-[#e8f3fc] dark:border-accent-dark dark:bg-[#0e2a44]',
             )}
         >
             <span

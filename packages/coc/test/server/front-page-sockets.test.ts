@@ -5,7 +5,7 @@ import { ProcessWebSocketServer } from '../../src/server/streaming/websocket';
 
 function pages(answer: object = {}) {
     const channel = {
-        call: vi.fn(async () => 3), upgrade: vi.fn(),
+        call: vi.fn(async () => 3),
         stream: vi.fn(async (_store: string, _op: string, _body: unknown, onLine: (line: unknown) => void) => { onLine(answer); }),
     };
     const front = new FrontPageSockets('data', channel as never);
@@ -32,11 +32,6 @@ describe('front page sockets', () => {
         ]);
     });
 
-    it('has no stream for a server that owns its sockets', () => {
-        const open = pageSocketsFrontRegistration({ getWsServer: () => new ProcessWebSocketServer() }).streams!['page-updates'];
-        expect(open({}, () => {})).toBeUndefined();
-    });
-
     it('answers with what the window said, or why not', async () => {
         const good = pages({ answer: '{"text":"hi"}' });
         await expect(good.server.browserControl.execute('w', 'p', { action: 'snapshot' }, undefined, undefined, 't')).resolves.toEqual({ text: 'hi' });
@@ -59,14 +54,5 @@ describe('front page sockets', () => {
         expect(turns.size).toBe(1);
         await expect(execute()).rejects.toThrow('stopped by the user');
         expect(channel.stream).toHaveBeenCalledTimes(2);
-    });
-
-    it('hands the sockets on once this server let them in', () => {
-        const { channel, server } = pages();
-        const socket = { on: vi.fn(), destroy: vi.fn() };
-        server.handleUpgrade({} as never, socket as never, Buffer.alloc(0));
-        expect(channel.upgrade).toHaveBeenCalledWith('page', {}, socket, Buffer.alloc(0));
-        server.closeAll();
-        expect(socket.destroy).toHaveBeenCalled();
     });
 });

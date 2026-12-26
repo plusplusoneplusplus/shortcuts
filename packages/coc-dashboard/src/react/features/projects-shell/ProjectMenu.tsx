@@ -85,7 +85,7 @@ export function ProjectRenameInput({ project, onSubmit, onCancel }: { project: S
     };
     return (
         <div className="flex flex-col gap-0.5 px-1 py-0.5">
-            <div className="flex items-center gap-2 rounded-md bg-white px-1 py-1 ring-1 ring-[#5b4bdb] dark:bg-[#1e1e1e]">
+            <div className="flex items-center gap-2 rounded-md bg-white px-1 py-1 ring-1 ring-accent dark:bg-page-dark">
                 <ProjectIcon icon={project.icon} color={project.color} />
                 <input ref={ref} value={value} disabled={busy} onChange={e => setValue(e.target.value)} aria-label={tr('projects.projectName')} data-testid="projects-rename-input"
                     onKeyDown={e => {
@@ -93,7 +93,7 @@ export function ProjectRenameInput({ project, onSubmit, onCancel }: { project: S
                         else if (e.key === 'Escape') { e.preventDefault(); onCancel(); }
                     }}
                     onBlur={() => { if (!busy) void submit(); }}
-                    className="min-w-0 flex-1 bg-transparent text-[13px] text-[#1e1e1e] outline-none dark:text-[#e0e0e0]" />
+                    className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none dark:text-[#e0e0e0]" />
             </div>
             {error && <div role="alert" className="px-1 text-[11.5px] text-[#dc2626]">{error}</div>}
         </div>
@@ -165,8 +165,8 @@ export function AppearancePicker({ icon, color, onIcon, onColor }: {
                     {PROJECT_ICON_KEYS.map(key => (
                         <button key={key} type="button" role="radio" aria-checked={icon === key} aria-label={key} title={key}
                             onClick={() => onIcon(icon === key ? null : key)} data-testid="projects-icon-option" data-key={key}
-                            className={cn('flex h-9 items-center justify-center rounded-md border hover:bg-[#f0f0f0] dark:hover:bg-[#2a2d2e]',
-                                icon === key ? 'border-[#5b4bdb] bg-[#eaf3fc] dark:border-[#8577f5] dark:bg-[#2d3540]' : 'border-transparent bg-[#f7f7f7] dark:bg-[#1e1e1e]')}
+                            className={cn('flex h-9 items-center justify-center rounded-md border hover:bg-hover-soft dark:hover:bg-hover-dark',
+                                icon === key ? 'border-accent bg-[#eaf3fc] dark:border-accent-dark dark:bg-[#2d3540]' : 'border-transparent bg-[#f7f7f7] dark:bg-page-dark')}
                             style={icon === key && color ? { color: PROJECT_COLORS[color]?.fg } : undefined}>
                             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">{PROJECT_ICONS[key]}</svg>
                         </button>
@@ -216,9 +216,9 @@ export function DeleteProjectDialog({ project, onClose, onDelete, onArchive }: {
                 {!project.archived && <Button variant="secondary" onClick={act(onArchive, tr('projects.couldNotArchiveTheProject'))} disabled={busy} data-testid="projects-delete-archive-instead">{tr('projects.archiveInstead')}</Button>}
                 <Button variant="danger" onClick={act(onDelete, tr('projects.couldNotDeleteTheProject'))} disabled={busy} data-testid="projects-delete-confirm">{busy ? tr('common.deleting') : tr('projects.deleteProject')}</Button>
             </>}>
-            <div className="flex flex-col gap-2 text-[13px] text-[#3c3c3c] dark:text-[#cccccc]" data-testid="projects-delete-dialog">
+            <div className="flex flex-col gap-2 text-[13px] text-[#3c3c3c] dark:text-ink-dark" data-testid="projects-delete-dialog">
                 <p className="m-0"><Tr k="projects.thisRemovesTheProjectFromCoC" tags={{ b: <strong /> }} /></p>
-                <p className="m-0 text-[#616161] dark:text-[#a0a0a0]">{tr('projects.youCantUndoThisFromThe')}</p>
+                <p className="m-0 text-ink-soft dark:text-ink-dark-soft">{tr('projects.youCantUndoThisFromThe')}</p>
                 {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
             </div>
         </Dialog>

@@ -23,7 +23,7 @@ export function JsonResponseView({ content }: JsonResponseViewProps) {
     if (parsed === null) return null;
 
     return (
-        <div className="json-response-view rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#ffffff] dark:bg-[#1e1e1e] overflow-auto max-h-[600px] p-3 font-mono text-xs">
+        <div className="json-response-view rounded border border-line dark:border-line-dark bg-[#ffffff] dark:bg-page-dark overflow-auto max-h-[600px] p-3 font-mono text-xs">
             <JsonView
                 value={parsed}
                 collapsed={3}

@@ -20,16 +20,16 @@ export function BrowserNavigationApprovalCard({ prompt }: { prompt: BrowserNavig
     };
     const button = 'rounded px-2 py-0.5 text-xs disabled:opacity-50';
     return <div role="alert" data-testid="browser-navigation-approval"
-        className="rounded-md border border-amber-300 bg-amber-50/80 p-3 text-sm text-[#1f2328] dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-[#cccccc]">
+        className="rounded-md border border-amber-300 bg-amber-50/80 p-3 text-sm text-gh-ink dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-ink-dark">
         <div><Tr k="shared.aiBrowserControlWantsToOpen" vars={{ site: prompt.site }} tags={{ b: <strong data-testid="browser-navigation-site" /> }} /></div>
-        <div className="mt-1 break-all font-mono text-[12px] text-[#57606a] dark:text-[#9d9d9d]" data-testid="browser-navigation-url">{prompt.url}</div>
+        <div className="mt-1 break-all font-mono text-[12px] text-gh-ink-strong dark:text-ink-dark-muted" data-testid="browser-navigation-url">{prompt.url}</div>
         <div className="mt-2 flex flex-wrap items-center gap-2">
             <button type="button" data-testid="browser-navigation-allow-once" disabled={answered} onClick={() => answer('once')}
-                className={`${button} bg-[#5b4bdb] text-white hover:bg-[#0860c4]`}>{tr('shared.allowOnce')}</button>
+                className={`${button} bg-accent text-white hover:bg-[#0860c4]`}>{tr('shared.allowOnce')}</button>
             <button type="button" data-testid="browser-navigation-allow-always" disabled={answered} onClick={() => answer('always')}
-                className={`${button} border border-[#e0e0e0] dark:border-[#3c3c3c] hover:bg-black/5 dark:hover:bg-white/5`}>{tr('shared.alwaysAllowSite', { site: prompt.site })}</button>
+                className={`${button} border border-line dark:border-line-dark hover:bg-black/5 dark:hover:bg-white/5`}>{tr('shared.alwaysAllowSite', { site: prompt.site })}</button>
             <button type="button" data-testid="browser-navigation-deny" disabled={answered} onClick={() => answer('deny')}
-                className={`${button} border border-[#e0e0e0] dark:border-[#3c3c3c] text-[#cf222e] hover:bg-black/5 dark:hover:bg-white/5`}>{tr('shared.deny')}</button>
+                className={`${button} border border-line dark:border-line-dark text-gh-danger hover:bg-black/5 dark:hover:bg-white/5`}>{tr('shared.deny')}</button>
         </div>
     </div>;
 }

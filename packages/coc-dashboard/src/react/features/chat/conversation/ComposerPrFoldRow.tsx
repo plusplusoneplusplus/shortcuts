@@ -17,17 +17,17 @@ import { tr } from '../../../../i18n';
 
 const FOLD_ROW_CLASS =
     'composer-pr-row flex min-w-0 w-full flex-nowrap whitespace-nowrap items-center gap-2 px-3 py-1 text-left text-xs ' +
-    'bg-[#f6f8fa] dark:bg-[#161b22] ' +
-    'border-0 border-b border-solid border-[#d0d7de] dark:border-[#3c3c3c] ' +
+    'bg-gh-panel dark:bg-[#161b22] ' +
+    'border-0 border-b border-solid border-gh-line dark:border-line-dark ' +
     'cursor-pointer hover:brightness-[0.98] dark:hover:brightness-110';
 
 /** Solid dot fill per PR status — the muted echo of {@link prStatusBadge}. */
 function dotClass(status: string): string {
     switch (status) {
-        case 'open':   return 'bg-[#1a7f37] dark:bg-[#3fb950]';
+        case 'open':   return 'bg-[#1a7f37] dark:bg-success-dark';
         case 'draft':  return 'bg-[#9a6700] dark:bg-[#d29922]';
         case 'merged': return 'bg-[#8250df] dark:bg-[#a371f7]';
-        case 'closed': return 'bg-[#cf222e] dark:bg-[#f85149]';
+        case 'closed': return 'bg-gh-danger dark:bg-[#f85149]';
         default:       return 'bg-[#57606a] dark:bg-[#8b949e]';
     }
 }
@@ -80,28 +80,28 @@ export function ComposerPrFoldRow({ summary, open, onToggle }: ComposerPrFoldRow
             data-count={summary.count}
         >
             <span
-                className="shrink-0 w-3 text-center text-[10px] text-[#57606a] dark:text-[#8b949e]"
+                className="shrink-0 w-3 text-center text-[10px] text-gh-ink-strong dark:text-gh-ink-dark-soft"
                 aria-hidden="true"
             >
                 {open ? '▾' : '▸'}
             </span>
             <FoldDots statuses={summary.dotStatuses} />
             <span
-                className="shrink-0 font-medium text-[#1f2328] dark:text-[#c9d1d9]"
+                className="shrink-0 font-medium text-gh-ink dark:text-[#c9d1d9]"
                 data-testid="composer-pr-fold-count"
             >
                 {label}
             </span>
             {summary.breakdownText && (
                 <span
-                    className="min-w-0 shrink truncate text-[#57606a] dark:text-[#8b949e]"
+                    className="min-w-0 shrink truncate text-gh-ink-strong dark:text-gh-ink-dark-soft"
                     data-testid="composer-pr-fold-breakdown"
                 >
                     {summary.breakdownText}
                 </span>
             )}
             <span
-                className="ml-auto min-w-0 flex-1 truncate font-mono text-[11px] text-[#57606a] dark:text-[#8b949e]"
+                className="ml-auto min-w-0 flex-1 truncate font-mono text-[11px] text-gh-ink-strong dark:text-gh-ink-dark-soft"
                 data-testid="composer-pr-fold-numbers"
             >
                 {numbers}

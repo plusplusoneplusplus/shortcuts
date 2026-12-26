@@ -159,15 +159,15 @@ export function RunScriptDialog() {
     const dialogContent = (
         <div className="flex flex-col gap-3" data-testid="run-script-dialog" onKeyDown={handleKeyDown}>
             {/* Tabs */}
-            <div className="flex gap-2 mb-1 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
+            <div className="flex gap-2 mb-1 border-b border-line dark:border-line-dark">
                 <button
-                    className={`text-xs pb-1 px-2 ${activeTab === 'form' ? 'border-b-2 border-[#5b4bdb] font-medium' : 'text-[#848484]'}`}
+                    className={`text-xs pb-1 px-2 ${activeTab === 'form' ? 'border-b-2 border-accent font-medium' : 'text-ink-faint'}`}
                     onClick={() => setActiveTab('form')}
                 >
                     {tr('tasks.promptScript2')}
                 </button>
                 <button
-                    className={`text-xs pb-1 px-2 ${activeTab === 'templates' ? 'border-b-2 border-[#5b4bdb] font-medium' : 'text-[#848484]'}`}
+                    className={`text-xs pb-1 px-2 ${activeTab === 'templates' ? 'border-b-2 border-accent font-medium' : 'text-ink-faint'}`}
                     onClick={() => setActiveTab('templates')}
                 >
                     {tr('tasks.templatesCount', { count: templates.length })}
@@ -180,7 +180,7 @@ export function RunScriptDialog() {
                         <span className="font-medium">{tr('tasks.scriptCommand')}</span>
                         <input
                             type="text"
-                            className="mt-1 w-full rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] px-2 py-1 text-xs"
+                            className="mt-1 w-full rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark px-2 py-1 text-xs"
                             placeholder={tr('tasks.scriptsLintShOrNpmTest')}
                             value={script}
                             onChange={e => setScript(e.target.value)}
@@ -193,7 +193,7 @@ export function RunScriptDialog() {
                         <span className="font-medium">{tr('tasks.argsOptional')}</span>
                         <input
                             type="text"
-                            className="mt-1 w-full rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] px-2 py-1 text-xs"
+                            className="mt-1 w-full rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark px-2 py-1 text-xs"
                             placeholder="--fix --verbose"
                             value={args}
                             onChange={e => setArgs(e.target.value)}
@@ -205,7 +205,7 @@ export function RunScriptDialog() {
                         <span className="font-medium">{tr('tasks.workingDirectoryOptional')}</span>
                         <input
                             type="text"
-                            className="mt-1 w-full rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] px-2 py-1 text-xs"
+                            className="mt-1 w-full rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark px-2 py-1 text-xs"
                             placeholder={tr('tasks.defaultsToRepoRoot')}
                             value={workingDir}
                             onChange={e => setWorkingDir(e.target.value)}
@@ -216,7 +216,7 @@ export function RunScriptDialog() {
                     <label className="text-xs">
                         <span className="font-medium">{tr('common.model')}</span>
                         <select
-                            className="mt-1 w-full rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] px-2 py-1 text-xs"
+                            className="mt-1 w-full rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark px-2 py-1 text-xs"
                             value={model}
                             onChange={e => setModel(e.target.value)}
                             data-testid="model-select"
@@ -224,7 +224,7 @@ export function RunScriptDialog() {
                             <option value="">{tr('common.default')}</option>
                             {models.map(m => <option key={m} value={m}>{m}</option>)}
                         </select>
-                        <span className="mt-1 block text-[#848484]">{tr('tasks.notUsedForScriptExecutionSaved')}</span>
+                        <span className="mt-1 block text-ink-faint">{tr('tasks.notUsedForScriptExecutionSaved')}</span>
                     </label>
 
                     {/* Pause on Failure toggle */}
@@ -243,7 +243,7 @@ export function RunScriptDialog() {
                         <div className="flex items-center gap-2">
                             <input
                                 type="text"
-                                className="flex-1 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] px-2 py-1 text-xs"
+                                className="flex-1 rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark px-2 py-1 text-xs"
                                 placeholder={tr('tasks.templateName')}
                                 value={saveName}
                                 onChange={e => setSaveName(e.target.value)}
@@ -264,22 +264,22 @@ export function RunScriptDialog() {
 
             {activeTab === 'templates' && (
                 <div className="flex flex-col gap-1 max-h-[40vh] overflow-y-auto">
-                    {!templatesLoaded && <div className="text-xs text-[#848484] p-2">{tr('common.loadingDots')}</div>}
+                    {!templatesLoaded && <div className="text-xs text-ink-faint p-2">{tr('common.loadingDots')}</div>}
                     {templatesLoaded && templates.length === 0 && (
-                        <div className="text-xs text-[#848484] p-2">{tr('tasks.noSavedTemplates')}</div>
+                        <div className="text-xs text-ink-faint p-2">{tr('tasks.noSavedTemplates')}</div>
                     )}
                     {templates.map(t => (
                         <div
                             key={t.id}
-                            className="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e] cursor-pointer text-xs"
+                            className="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-hover dark:hover:bg-hover-dark cursor-pointer text-xs"
                             data-testid={`template-${t.id}`}
                         >
                             <button className="flex-1 text-left truncate" onClick={() => applyTemplate(t)}>
                                 <span className="font-medium">{t.name}</span>
-                                <span className="ml-2 text-[#848484]">{t.scriptPath}</span>
+                                <span className="ml-2 text-ink-faint">{t.scriptPath}</span>
                             </button>
                             <button
-                                className="text-[#848484] hover:text-[#f14c4c]"
+                                className="text-ink-faint hover:text-danger-bright"
                                 onClick={() => deleteTemplate(t.id)}
                                 title={tr('tasks.deleteTemplate')}
                             >

@@ -1,12 +1,11 @@
 //! Replies to messages between projects, brought back by this process: what is
 //! in the ledger, what Node is asked to deliver, and what a restart changes.
 
-mod common;
-
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
+use crate::common::{Answers, Front};
 use coc_native_core::delegation::{self, replies};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::remote_servers::identity;
@@ -21,7 +20,6 @@ use coc_server::project_replies::ProjectReplies;
 use coc_server::services::pull_request_cache::now_ms;
 use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
-use common::{Answers, Front};
 use serde_json::{json, Value};
 
 const NOW: &str = "2100-01-01T00:00:00.000Z";

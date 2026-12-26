@@ -23,11 +23,11 @@ import { tr } from '../../../i18n';
 import { Tr } from '../../../i18n/Tr';
 
 // ── Shared CSS constants (mirrors RepoPreferencesSection) ────────────────────
-const labelClass = 'text-xs w-28 shrink-0 text-[#616161] dark:text-[#999]';
+const labelClass = 'text-xs w-28 shrink-0 text-ink-soft dark:text-ink-dark-faint';
 const selectClass =
-    'flex-1 px-2 py-0.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] w-full';
+    'flex-1 px-2 py-0.5 text-sm rounded border border-line dark:border-line-dark bg-white dark:bg-line-dark text-ink dark:text-ink-dark w-full';
 const sectionHeadClass =
-    'text-xs font-semibold text-[#616161] dark:text-[#999] uppercase tracking-wide mb-2';
+    'text-xs font-semibold text-ink-soft dark:text-ink-dark-faint uppercase tracking-wide mb-2';
 
 const INTERVAL_OPTIONS: { label: string; value: number }[] = [
     { label: tr('repoSettings.n1Min'),  value:    60_000 },
@@ -245,7 +245,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                 <div className="flex flex-col md:flex-row items-start md:items-center gap-1 md:gap-2 mb-3">
                     <label className={labelClass}>{tr('repoSettings.location')}</label>
                     <span
-                        className="text-xs text-[#616161] dark:text-[#999] font-mono break-all"
+                        className="text-xs text-ink-soft dark:text-ink-dark-faint font-mono break-all"
                         data-testid="notes-absolute-path"
                         title={notesRoot}
                     >
@@ -259,22 +259,22 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
             </div>
 
             <div className="flex flex-col gap-2 mb-4" data-testid="additional-roots-section">
-                <div className="text-xs text-[#616161] dark:text-[#cccccc] mb-1">
+                <div className="text-xs text-ink-soft dark:text-ink-dark mb-1">
                     {tr('repoSettings.addSubfoldersFromTheWorkspaceGit')}
                 </div>
 
                 {/* Existing additional roots list */}
                 {rootsLoading ? (
-                    <div className="text-xs text-[#848484]" data-testid="roots-loading">{tr('common.loading')}</div>
+                    <div className="text-xs text-ink-faint" data-testid="roots-loading">{tr('common.loading')}</div>
                 ) : additionalRoots.length > 0 ? (
                     <div className="flex flex-col gap-1" data-testid="roots-list">
                         {additionalRoots.map(root => (
                             <div
                                 key={root.rootId}
-                                className="flex items-center gap-2 px-2 py-1 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fafafa] dark:bg-[#252526]"
+                                className="flex items-center gap-2 px-2 py-1 rounded border border-line dark:border-line-dark bg-[#fafafa] dark:bg-panel-dark"
                                 data-testid={`root-item-${root.rootId}`}
                             >
-                                <span className="text-xs font-mono text-[#1e1e1e] dark:text-[#cccccc] flex-1 break-all">
+                                <span className="text-xs font-mono text-ink dark:text-ink-dark flex-1 break-all">
                                     {root.label}
                                 </span>
                                 <button
@@ -291,7 +291,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                         ))}
                     </div>
                 ) : (
-                    <div className="text-xs text-[#848484]" data-testid="roots-empty">
+                    <div className="text-xs text-ink-faint" data-testid="roots-empty">
                         {tr('repoSettings.noAdditionalRootsConfigured')}
                     </div>
                 )}
@@ -306,14 +306,14 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                             onKeyDown={e => { if (e.key === 'Enter' && newRootPath.trim()) handleAddRoot(); }}
                             placeholder={tr('repoSettings.relativePathFromGitRootE')}
                             disabled={addingRoot}
-                            className="flex-1 px-2 py-1 text-xs rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#999]"
+                            className="flex-1 px-2 py-1 text-xs rounded border border-line dark:border-line-dark bg-white dark:bg-line-dark text-ink dark:text-ink-dark placeholder:text-[#999]"
                             data-testid="add-root-input"
                         />
                         <button
                             type="button"
                             disabled={addingRoot || !newRootPath.trim()}
                             onClick={handleAddRoot}
-                            className="px-3 py-1 text-xs rounded bg-[#5b4bdb] text-white hover:bg-[#4a3bcc] disabled:opacity-60 disabled:cursor-not-allowed shrink-0"
+                            className="px-3 py-1 text-xs rounded bg-accent text-white hover:bg-accent-strong disabled:opacity-60 disabled:cursor-not-allowed shrink-0"
                             data-testid="add-root-button"
                         >
                             {addingRoot ? tr('repoSettings.adding') : tr('repoSettings.addRoot')}
@@ -322,7 +322,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                 )}
 
                 {!rootsLoading && additionalRoots.length >= maxAdditionalRoots && (
-                    <div className="text-xs text-[#848484]" data-testid="roots-max-reached">
+                    <div className="text-xs text-ink-faint" data-testid="roots-max-reached">
                         {tr('repoSettings.maximumOfMaxAdditionalRootsAdditionalRootsReached', { maxAdditionalRoots })}
                     </div>
                 )}
@@ -333,7 +333,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                 {tr('repoSettings.origin')}
             </div>
             <div className="flex flex-col gap-2 mb-4" data-testid="notes-origin-section">
-                <div className="text-xs text-[#616161] dark:text-[#cccccc] mb-1">
+                <div className="text-xs text-ink-soft dark:text-ink-dark mb-1">
                     {tr('repoSettings.configureAGitHubRemoteToEnable')}
                 </div>
                 <div className="flex flex-col md:flex-row items-start md:items-center gap-1 md:gap-2">
@@ -383,22 +383,22 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
             </div>
 
             {isLoading ? (
-                <div className="text-xs text-[#848484]" data-testid="notes-settings-loading">
+                <div className="text-xs text-ink-faint" data-testid="notes-settings-loading">
                     {tr('common.loading')}
                 </div>
             ) : gitInitialized === false ? (
                 <div
-                    className="flex flex-col gap-2 p-3 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fafafa] dark:bg-[#252526]"
+                    className="flex flex-col gap-2 p-3 rounded border border-line dark:border-line-dark bg-[#fafafa] dark:bg-panel-dark"
                     data-testid="notes-git-not-initialized"
                 >
-                    <div className="text-xs text-[#616161] dark:text-[#cccccc]">
+                    <div className="text-xs text-ink-soft dark:text-ink-dark">
                         <Tr k="repoSettings.trackChangesToNotesWithGit" tags={{ span: <span className="mr-1" aria-hidden /> }} /></div>
                     <div>
                         <button
                             type="button"
                             disabled={initBusy}
                             onClick={handleInitGit}
-                            className="px-3 py-1 text-xs rounded bg-[#5b4bdb] text-white hover:bg-[#4a3bcc] disabled:opacity-60 disabled:cursor-not-allowed"
+                            className="px-3 py-1 text-xs rounded bg-accent text-white hover:bg-accent-strong disabled:opacity-60 disabled:cursor-not-allowed"
                             data-testid="notes-git-init-button"
                         >
                             {initBusy ? tr('repoSettings.initializing') : tr('repoSettings.initializeGitTracking')}
@@ -416,10 +416,10 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                                 checked={autoCommitEnabled}
                                 disabled={enabling}
                                 onChange={e => handleToggle(e.target.checked)}
-                                className="w-4 h-4 accent-[#5b4bdb]"
+                                className="w-4 h-4 accent-accent"
                                 data-testid="auto-commit-toggle"
                             />
-                            <span className="text-xs text-[#616161] dark:text-[#999]">
+                            <span className="text-xs text-ink-soft dark:text-ink-dark-faint">
                                 {autoCommitEnabled ? tr('common.enabled') : tr('common.disabled')}
                             </span>
                         </div>
@@ -449,7 +449,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                         <div className="flex flex-col md:flex-row items-start md:items-center gap-1 md:gap-2">
                             <label className={labelClass}>{tr('repoSettings.lastCommitted')}</label>
                             <span
-                                className="text-xs text-[#616161] dark:text-[#999]"
+                                className="text-xs text-ink-soft dark:text-ink-dark-faint"
                                 data-testid="last-committed-at"
                             >
                                 {formatRelativeTime(lastCommittedAt)}
@@ -470,7 +470,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                     )}
 
                     {/* Danger Zone — disable git tracking */}
-                    <div className="mt-3 pt-3 border-t border-[#e0e0e0] dark:border-[#3c3c3c]" data-testid="notes-git-danger-zone">
+                    <div className="mt-3 pt-3 border-t border-line dark:border-line-dark" data-testid="notes-git-danger-zone">
                         <div className={sectionHeadClass}>{tr('repoSettings.dangerZone')}</div>
                         {!confirmingDeinit ? (
                             <div className="flex flex-col gap-1">
@@ -482,7 +482,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                                 >
                                     {tr('repoSettings.disableGitTracking')}
                                 </button>
-                                <span className="text-xs text-[#848484]">
+                                <span className="text-xs text-ink-faint">
                                     {tr('repoSettings.removesVersionHistoryForNotesNotes')}
                                 </span>
                             </div>
@@ -508,7 +508,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                                         type="button"
                                         disabled={deinitBusy}
                                         onClick={() => setConfirmingDeinit(false)}
-                                        className="px-2 py-0.5 text-xs rounded border border-[#e0e0e0] dark:border-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f0f0f0] dark:hover:bg-[#2a2a2a] disabled:opacity-60"
+                                        className="px-2 py-0.5 text-xs rounded border border-line dark:border-line-dark text-ink dark:text-ink-dark hover:bg-hover-soft dark:hover:bg-hover-dark-soft disabled:opacity-60"
                                         data-testid="notes-git-deinit-cancel-button"
                                     >
                                         {tr('common.cancel')}

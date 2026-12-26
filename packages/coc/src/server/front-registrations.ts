@@ -54,7 +54,6 @@ import type { ChangeFeed } from './rpc/change-feed';
 import { changesFrontRegistration } from './rpc/changes-front';
 import type { ChatContextDeps } from './rpc/chat-context';
 import { chatContextFrontRegistration } from './rpc/chat-context-front';
-import { pairingFrontRegistration, type DeviceServiceDeps } from './rpc/device-service';
 import { extensionContextFrontRegistration } from './rpc/extension-context';
 import { sandboxFrontRegistration, type SandboxServiceDeps } from './rpc/sandbox-service';
 import type { MessagingConnectionOps } from './rpc/messaging-connections';
@@ -168,8 +167,6 @@ export interface FrontRegistrationDeps {
     peerChannel: PeerChannel;
     /** What a chat turn that `coc-server` runs needs of this process. */
     turns: Omit<FrontTurnDeps, 'dataDir' | 'store' | 'config'> & FrontTurnToolsDeps;
-    /** The ways in for a phone that pairs. */
-    devices: Omit<DeviceServiceDeps, 'dataDir'>;
 }
 
 export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistration[] {
@@ -205,7 +202,6 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         messagingCommandsFrontRegistration(deps),
         deps.messaging ?? {},
         pageSocketsFrontRegistration(deps),
-        pairingFrontRegistration(deps.devices),
         peerChannelFrontRegistration(deps),
         projectClonesFrontRegistration(deps),
         projectFrontRegistration(deps.projects),

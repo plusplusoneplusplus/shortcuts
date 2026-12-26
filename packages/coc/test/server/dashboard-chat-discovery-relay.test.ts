@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DashboardChatQuery } from '@plusplusoneplusplus/coc-shared/coc';
-import { DashboardDiscoveryRelay } from '../../src/server/streaming/dashboard-discovery-relay';
+import { DashboardDiscoveryRelay } from '../helpers/live-dashboard-relay';
 
 const query = (): DashboardChatQuery => ({
     target: { serverIdentity: 'destination', workspaceId: 'project' }, title: 'release', limit: 10, offset: 0,

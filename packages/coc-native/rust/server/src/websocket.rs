@@ -2,7 +2,7 @@
 //!
 //! A browser allows only 6 HTTP/1.1 connections per server, shared by every
 //! tab, so the dashboard keeps its long-lived streams on WebSockets. One
-//! stream per socket, as coc's `rpc/rpc-websocket.ts` describes it: the client
+//! stream per socket: the client
 //! names its call once, `{"method":"coc.v1.EventService/Watch","request":{…}}`,
 //! and gets `m<response JSON>` per message, then `e<end JSON>` and a close.
 //!
@@ -97,8 +97,7 @@ pub fn query(uri: &hyper::Uri, name: &str) -> Option<String> {
     pairs.find(|(given, _)| given == name).map(|(_, value)| value.into_owned())
 }
 
-/// Whether an upgrade request opens a socket this front serves. Node gets
-/// every other one, also one it would refuse.
+/// Whether an upgrade request opens this socket.
 pub fn is_ours<B>(local: &Registry, req: &Request<B>, caller: Caller, allowed: &[String]) -> bool {
     let headers = req.headers();
     let is = |name: HeaderName, wanted: &str| {

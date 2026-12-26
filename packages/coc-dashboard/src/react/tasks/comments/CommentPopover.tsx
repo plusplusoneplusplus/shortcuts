@@ -16,7 +16,7 @@ import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { BottomSheet } from '../../ui/BottomSheet';
 import { tr } from '../../../i18n';
 
-const ACTION_BTN = 'inline-flex items-center justify-center w-6 h-6 rounded transition-colors text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]';
+const ACTION_BTN = 'inline-flex items-center justify-center w-6 h-6 rounded transition-colors text-ink-faint hover:text-ink dark:hover:text-ink-dark hover:bg-black/[0.06] dark:hover:bg-white/[0.08]';
 
 export interface CommentPopoverProps {
     comment: AnyComment;
@@ -89,10 +89,10 @@ export function CommentPopover({
         <>
             {/* Header: status dot + category + author + time + close */}
             <div className="flex items-center gap-1.5">
-                <span className={cn('w-2 h-2 rounded-full shrink-0', isResolved ? 'bg-green-500' : 'bg-[#5b4bdb]')}
+                <span className={cn('w-2 h-2 rounded-full shrink-0', isResolved ? 'bg-green-500' : 'bg-accent')}
                     title={isResolved ? tr('tasks.resolved') : tr('common.open')} />
-                <span className="text-[10px] text-[#848484]" title={info.label}>{info.icon}</span>
-                <span className="text-[10px] text-[#848484] truncate">{comment.author || tr('tasks.anonymous')}</span>
+                <span className="text-[10px] text-ink-faint" title={info.label}>{info.icon}</span>
+                <span className="text-[10px] text-ink-faint truncate">{comment.author || tr('tasks.anonymous')}</span>
                 {comment.createdAt && (
                     <span className="text-[10px] text-[#a0a0a0] ml-auto shrink-0">
                         {new Date(comment.createdAt).toLocaleString()}
@@ -100,7 +100,7 @@ export function CommentPopover({
                 )}
                 {!isMobile && (
                     <button
-                        className="shrink-0 w-5 h-5 inline-flex items-center justify-center rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] text-sm leading-none"
+                        className="shrink-0 w-5 h-5 inline-flex items-center justify-center rounded text-ink-faint hover:text-ink dark:hover:text-ink-dark hover:bg-black/[0.06] dark:hover:bg-white/[0.08] text-sm leading-none"
                         onClick={onClose}
                         data-testid="popover-close"
                         aria-label={tr('common.close')}
@@ -111,7 +111,7 @@ export function CommentPopover({
             </div>
 
             {comment.selectedText && (
-                <blockquote className="border-l-2 border-[#5b4bdb] dark:border-[#8577f5] pl-2 text-[11px] text-[#848484] italic line-clamp-2">
+                <blockquote className="border-l-2 border-accent dark:border-accent-dark pl-2 text-[11px] text-ink-faint italic line-clamp-2">
                     {comment.selectedText.length > 200
                         ? comment.selectedText.substring(0, 200) + '…'
                         : comment.selectedText}
@@ -122,7 +122,7 @@ export function CommentPopover({
             {editing ? (
                 <div className="flex flex-col gap-1">
                     <textarea
-                        className="w-full p-1.5 text-xs rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] resize-y min-h-[60px]"
+                        className="w-full p-1.5 text-xs rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark text-ink dark:text-ink-dark resize-y min-h-[60px]"
                         value={editText}
                         onChange={e => setEditText(e.target.value)}
                         rows={3}
@@ -135,18 +135,18 @@ export function CommentPopover({
                     </div>
                 </div>
             ) : (
-                <div className="text-xs text-[#1e1e1e] dark:text-[#cccccc]" data-testid="popover-comment-body">
+                <div className="text-xs text-ink dark:text-ink-dark" data-testid="popover-comment-body">
                     {comment.comment}
                 </div>
             )}
 
             {(comment.aiResponse || (aiLoading && !comment.aiResponse)) && (
-                <div className="p-1.5 rounded bg-[#5b4bdb]/5 dark:bg-[#8577f5]/5 border-l-2 border-[#5b4bdb] dark:border-[#8577f5]" data-testid="popover-ai-response">
-                    <div className="text-[10px] text-[#5b4bdb] dark:text-[#8577f5] font-medium mb-0.5">{tr('tasks.ai2')}</div>
+                <div className="p-1.5 rounded bg-accent/5 dark:bg-accent-dark/5 border-l-2 border-accent dark:border-accent-dark" data-testid="popover-ai-response">
+                    <div className="text-[10px] text-accent dark:text-accent-dark font-medium mb-0.5">{tr('tasks.ai2')}</div>
                     {aiLoading && !comment.aiResponse ? (
                         <div data-testid="popover-ai-loading"><Spinner size="sm" /></div>
                     ) : (
-                        <div className="max-h-[180px] overflow-y-auto text-[11px] text-[#1e1e1e] dark:text-[#cccccc]">
+                        <div className="max-h-[180px] overflow-y-auto text-[11px] text-ink dark:text-ink-dark">
                             <MarkdownView html={renderMarkdown(comment.aiResponse!)} tableWrapToggle />
                         </div>
                     )}
@@ -167,7 +167,7 @@ export function CommentPopover({
 
             {/* Compact icon-only action row */}
             {!editing && (
-                <div className={cn('flex items-center gap-0.5 pt-1 border-t border-[#e0e0e0] dark:border-[#3c3c3c]', isMobile && 'flex-wrap gap-1')}>
+                <div className={cn('flex items-center gap-0.5 pt-1 border-t border-line dark:border-line-dark', isMobile && 'flex-wrap gap-1')}>
                     {isResolved ? (
                         <button className={cn(ACTION_BTN, isMobile && 'touch-target')} onClick={() => onUnresolve(comment.id)} disabled={isResolving} title={tr('tasks.reopen')} aria-label={tr('tasks.reopen')}>🔓</button>
                     ) : (
@@ -212,7 +212,7 @@ export function CommentPopover({
     return ReactDOM.createPortal(
         <div
             ref={popoverRef}
-            className="fixed z-[10003] min-w-[300px] rounded-lg bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c] shadow-xl p-2.5 flex flex-col gap-1.5 overflow-hidden resize"
+            className="fixed z-[10003] min-w-[300px] rounded-lg bg-white dark:bg-panel-dark border border-line dark:border-line-dark shadow-xl p-2.5 flex flex-col gap-1.5 overflow-hidden resize"
             style={{ top: clampedPos.top, left: clampedPos.left }}
             data-testid="comment-popover"
         >

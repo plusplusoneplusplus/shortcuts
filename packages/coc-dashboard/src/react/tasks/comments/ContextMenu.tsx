@@ -198,7 +198,7 @@ function SubmenuItem({
                 className={`w-full text-left px-3 py-1.5 text-xs transition-colors flex items-center justify-between ${
                     item.disabled
                         ? 'text-[#a0a0a0] dark:text-[#5a5a5a] cursor-default'
-                        : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 cursor-pointer'
+                        : 'text-ink dark:text-ink-dark hover:bg-accent/10 dark:hover:bg-accent-dark/10 cursor-pointer'
                 }`}
                 disabled={item.disabled}
                 role="menuitem"
@@ -226,12 +226,12 @@ function SubmenuItem({
                     {item.icon && <span className="mr-1.5">{item.icon}</span>}
                     {item.label}
                 </span>
-                <span className="ml-2 text-[10px] text-[#848484]">▶</span>
+                <span className="ml-2 text-[10px] text-ink-faint">▶</span>
             </button>
             {open && item.children && (
                 <div
                     ref={subRef}
-                    className={`absolute ${openLeft ? 'right-full' : 'left-full'} top-0 z-[10005] min-w-[160px] max-w-[240px] bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c] shadow-xl rounded-md py-1`}
+                    className={`absolute ${openLeft ? 'right-full' : 'left-full'} top-0 z-[10005] min-w-[160px] max-w-[240px] bg-white dark:bg-panel-dark border border-line dark:border-line-dark shadow-xl rounded-md py-1`}
                     style={{
                         ...(topOffset !== 0 ? { top: topOffset } : {}),
                         ...(maxHeight !== null ? { maxHeight, overflowY: 'auto' as const } : {}),
@@ -250,7 +250,7 @@ function SubmenuItem({
                 >
                     {item.filterable && (
                         <input
-                            className="w-full mb-1 px-2 py-1 text-xs bg-transparent border-b border-[#e0e0e0] dark:border-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] outline-none"
+                            className="w-full mb-1 px-2 py-1 text-xs bg-transparent border-b border-line dark:border-line-dark text-ink dark:text-ink-dark outline-none"
                             placeholder={item.filterPlaceholder ?? tr('tasks.filter')}
                             value={query}
                             onChange={(e) => setQuery(e.target.value)}
@@ -263,7 +263,7 @@ function SubmenuItem({
                             return (
                                 <div
                                     key={`sub-sep-${ci}`}
-                                    className="my-1 border-t border-[#e0e0e0] dark:border-[#3c3c3c]"
+                                    className="my-1 border-t border-line dark:border-line-dark"
                                     role="separator"
                                 />
                             );
@@ -284,7 +284,7 @@ function SubmenuItem({
                                 className={`w-full text-left px-3 py-1.5 text-xs transition-colors ${
                                     child.disabled
                                         ? 'text-[#a0a0a0] dark:text-[#5a5a5a] cursor-default'
-                                        : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 cursor-pointer'
+                                        : 'text-ink dark:text-ink-dark hover:bg-accent/10 dark:hover:bg-accent-dark/10 cursor-pointer'
                                 }`}
                                 onClick={(e) => {
                                     e.stopPropagation();
@@ -386,9 +386,9 @@ export function ContextMenu({ position, items, onClose }: ContextMenuProps) {
                 <div className="flex flex-col" role="menu" data-testid="context-menu-mobile">
                     {flatItems.map((entry, i) => (
                         <div key={i}>
-                            {entry.item.separator && <div role="separator" className="my-1 border-t border-[#e0e0e0] dark:border-[#3c3c3c]" />}
+                            {entry.item.separator && <div role="separator" className="my-1 border-t border-line dark:border-line-dark" />}
                             {entry.sectionHeader && (
-                                <div className="px-4 pt-3 pb-1 text-xs font-semibold text-[#848484]">{entry.sectionHeader}</div>
+                                <div className="px-4 pt-3 pb-1 text-xs font-semibold text-ink-faint">{entry.sectionHeader}</div>
                             )}
                             {!entry.sectionHeader && !entry.item.separator && (
                                 <button
@@ -396,8 +396,8 @@ export function ContextMenu({ position, items, onClose }: ContextMenuProps) {
                                         entry.item.disabled
                                             ? 'text-[#a0a0a0] dark:text-[#5a5a5a] cursor-default'
                                             : entry.item.destructive
-                                                ? 'text-[#d32f2f] dark:text-[#f48771] hover:bg-red-500/10 cursor-pointer'
-                                                : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 cursor-pointer'
+                                                ? 'text-danger dark:text-danger-dark hover:bg-red-500/10 cursor-pointer'
+                                                : 'text-ink dark:text-ink-dark hover:bg-accent/10 dark:hover:bg-accent-dark/10 cursor-pointer'
                                     }`}
                                     onClick={() => {
                                         if (!entry.item.disabled) {
@@ -425,7 +425,7 @@ export function ContextMenu({ position, items, onClose }: ContextMenuProps) {
     return ReactDOM.createPortal(
         <div
             ref={menuRef}
-            className="fixed z-[10004] min-w-[160px] max-w-[240px] bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c] shadow-xl rounded-md py-1"
+            className="fixed z-[10004] min-w-[160px] max-w-[240px] bg-white dark:bg-panel-dark border border-line dark:border-line-dark shadow-xl rounded-md py-1"
             style={{ top: clamped.y, left: clamped.x }}
             data-testid="context-menu"
             role="menu"
@@ -436,7 +436,7 @@ export function ContextMenu({ position, items, onClose }: ContextMenuProps) {
                     return (
                         <div
                             key={`sep-${i}`}
-                            className="my-1 border-t border-[#e0e0e0] dark:border-[#3c3c3c]"
+                            className="my-1 border-t border-line dark:border-line-dark"
                             role="separator"
                             data-testid={`context-menu-separator-${i}`}
                         />
@@ -460,8 +460,8 @@ export function ContextMenu({ position, items, onClose }: ContextMenuProps) {
                             item.disabled
                                 ? 'text-[#a0a0a0] dark:text-[#5a5a5a] cursor-default'
                                 : item.destructive
-                                    ? 'text-[#d32f2f] dark:text-[#f48771] hover:bg-red-500/10 cursor-pointer'
-                                    : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 cursor-pointer'
+                                    ? 'text-danger dark:text-danger-dark hover:bg-red-500/10 cursor-pointer'
+                                    : 'text-ink dark:text-ink-dark hover:bg-accent/10 dark:hover:bg-accent-dark/10 cursor-pointer'
                         }`}
                         onClick={(e) => {
                             e.stopPropagation();

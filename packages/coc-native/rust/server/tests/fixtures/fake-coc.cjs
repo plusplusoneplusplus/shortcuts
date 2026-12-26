@@ -7,9 +7,9 @@
 //   --exit-now <code>      exit at once with <code>
 //   --stdin-commands       read stdin lines: `exit <n>` exits with <n>; the end
 //                          of stdin exits with 45
-// GET /argv answers the arguments, the forwarded headers and the front's
-// environment (COC_FRONT_*); GET /exit?code=<n> exits with <n>.
-// GET /internal?path=<p>&auth=good|bad|none POSTs `{"from":"child"}` to the
+// GET /api/argv answers the arguments, the forwarded headers and the front's
+// environment (COC_FRONT_*); GET /api/exit?code=<n> exits with <n>.
+// GET /api/internal?path=<p>&auth=good|bad|none POSTs `{"from":"child"}` to the
 // front's internal channel (COC_FRONT_INTERNAL_PORT) with the right, a wrong
 // or no X-Coc-Front secret and answers the channel's status and body.
 // SIGTERM and SIGINT exit with 40 + 3 / 40 + 2, so tests see they arrived.
@@ -52,7 +52,7 @@ const server = http.createServer((req, res) => {
         const ok = Date.now() - started >= healthDelay;
         res.writeHead(ok ? 200 : 503, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ status: ok ? 'ok' : 'starting' }));
-    } else if (url.pathname === '/argv') {
+    } else if (url.pathname === '/api/argv') {
         res.writeHead(200, { 'content-type': 'application/json' });
         const secret = process.env.COC_FRONT_SECRET ?? '';
         res.end(JSON.stringify({
@@ -65,7 +65,7 @@ const server = http.createServer((req, res) => {
                 serveLoop: process.env.COC_SERVE_LOOP_PID_VIA_FRONT,
             },
         }));
-    } else if (url.pathname === '/internal') {
+    } else if (url.pathname === '/api/internal') {
         const secret = process.env.COC_FRONT_SECRET ?? '';
         const auth = url.searchParams.get('auth');
         const headers = { 'content-type': 'application/json' };
@@ -88,7 +88,7 @@ const server = http.createServer((req, res) => {
             res.end(String(error));
         });
         call.end(JSON.stringify({ from: 'child' }));
-    } else if (url.pathname === '/exit') {
+    } else if (url.pathname === '/api/exit') {
         res.end('bye');
         setTimeout(() => process.exit(Number(url.searchParams.get('code'))), 50);
     } else {

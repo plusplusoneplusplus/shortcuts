@@ -6,8 +6,8 @@ export function CommitIdentity({ commit, unpushed = false }: {
     unpushed?: boolean;
 }) {
     return <>
-        <span className={`font-mono text-[11px] flex-shrink-0 ${unpushed ? 'text-[#f57c00] dark:text-[#ffb74d]' : 'text-[#5b4bdb] dark:text-[#8577f5]'}`} data-testid={`commit-hash-${commit.shortHash}`}>{commit.shortHash}</span>
-        <span className="text-xs font-semibold text-[#1e1e1e] dark:text-[#ccc] truncate min-w-0 flex-1 leading-snug">
+        <span className={`font-mono text-[11px] flex-shrink-0 ${unpushed ? 'text-[#f57c00] dark:text-[#ffb74d]' : 'text-accent dark:text-accent-dark'}`} data-testid={`commit-hash-${commit.shortHash}`}>{commit.shortHash}</span>
+        <span className="text-xs font-semibold text-ink dark:text-ink-dark truncate min-w-0 flex-1 leading-snug">
             {commit.subject}
         </span>
     </>;

@@ -1,12 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BrowserControlRelay } from '../../src/server/streaming/browser-control-relay';
-import { ProcessWebSocketServer } from '../../src/server/streaming/websocket';
-import { createServer } from 'node:http';
-import { WebSocket } from 'ws';
-import * as fs from 'node:fs';
-import * as os from 'node:os';
-import * as path from 'node:path';
-import { BrowserNavigationApprovals } from '../../src/server/llm-tools/browser-navigation-approval';
+import { BrowserControlRelay, type BrowserNavigationApprovalStore } from '../helpers/live-browser-relay';
 import { BROWSER_ACTIONS } from '@plusplusoneplusplus/coc-shared/coc';
 
 const client = (id: string) => ({ id, send: vi.fn<(data: string) => void>() });
@@ -365,70 +358,23 @@ describe('browser control relay', () => {
     });
 });
 
-describe('real existing WebSocket protocol', () => {
-    it('wires advertisement, targeted requests/replies and socket-close rejection without broadcasting commands', async () => {
-        const server = createServer();
-        const sockets = new ProcessWebSocketServer();
-        sockets.attach(server);
-        sockets.browserControl.setEnabledGetter(() => true);
-        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-        const ws = new WebSocket(`ws://127.0.0.1:${(server.address() as { port: number }).port}/ws`);
-        const broadcasts = vi.fn();
-        sockets.onProcessEvent(broadcasts);
-        try {
-            await new Promise<void>(resolve => ws.once('open', resolve));
-            ws.send(JSON.stringify({ type: 'browser-capability', workspaceId: 'w', focused: true }));
-            ws.send(JSON.stringify({ type: 'ping' }));
-            await new Promise<void>(resolve => ws.on('message', data => { if (JSON.parse(String(data)).type === 'pong') resolve(); }));
-            ws.on('message', data => {
-                const message = JSON.parse(String(data));
-                if (message.type === 'browser-command') ws.send(JSON.stringify({ type: 'browser-command-result', reply: { id: message.request.id, ok: true, result: { tabs: [] } } }));
-            });
-            await expect(sockets.browserControl.execute('w', 'p', { action: 'tabs' })).resolves.toEqual({ tabs: [] });
-            expect(broadcasts).not.toHaveBeenCalled();
-            const pong = () => new Promise<void>(resolve => {
-                const listener = (data: unknown) => { if (JSON.parse(String(data)).type === 'pong') { ws.off('message', listener); resolve(); } };
-                ws.on('message', listener);
-                ws.send(JSON.stringify({ type: 'ping' }));
-            });
-            ws.send(JSON.stringify({ type: 'browser-capability-clear', background: ['w'] }));
-            await pong();
-            await expect(sockets.browserControl.execute('w', 'p', { action: 'tabs' })).resolves.toEqual({ tabs: [] });
-            ws.send(JSON.stringify({ type: 'browser-capability', workspaceId: 'x', focused: true, background: ['w'] }));
-            await pong();
-            await expect(sockets.browserControl.execute('w', 'p', { action: 'tabs' })).resolves.toEqual({ tabs: [] });
-            const waiting = vi.spyOn(sockets.browserControl, 'waiting');
-            ws.send(JSON.stringify({ type: 'browser-command-waiting', id: 'call', waiting: true }));
-            await pong();
-            expect(waiting).toHaveBeenCalledWith(expect.anything(), 'call', true);
-            const check = vi.spyOn(sockets.browserControl, 'navigationCheck');
-            const answer = vi.spyOn(sockets.browserControl, 'navigationAnswer');
-            const checkMessage = { type: 'browser-navigation-check', checkId: 'c1', workspaceId: 'w', processId: 'p', turnId: 't', url: 'https://example.com/' };
-            ws.send(JSON.stringify(checkMessage));
-            ws.send(JSON.stringify({ type: 'browser-navigation-answer', checkId: 'c1', answer: 'deny' }));
-            await pong();
-            expect(check).toHaveBeenCalledWith(expect.anything(), checkMessage);
-            expect(answer).toHaveBeenCalledWith(expect.anything(), 'c1', 'deny');
-            ws.removeAllListeners('message');
-            const inflight = sockets.browserControl.execute('w', 'p', { action: 'tabs' });
-            ws.close();
-            await expect(inflight).rejects.toThrow('disconnected');
-        } finally {
-            ws.terminate();
-            sockets.closeAll();
-            await new Promise<void>(resolve => server.close(() => resolve()));
-        }
-    });
-});
+/** What the user allowed, as coc-server keeps it. */
+function createApprovals(): BrowserNavigationApprovalStore {
+    const allowed = new Set<string>();
+    const chat = (...parts: string[]) => JSON.stringify(parts);
+    return {
+        isAllowed: (workspaceId, processId, site) => allowed.has(site) || allowed.has(chat(workspaceId, processId, site)),
+        allowOnce: (workspaceId, processId, site) => { allowed.add(chat(workspaceId, processId, site)); },
+        allowAlways: site => { allowed.add(site); },
+        forgetConversation: () => {},
+    };
+}
 
 describe('browser navigation approval relay', () => {
     const sent = (c: ReturnType<typeof client>) => c.send.mock.calls.map(([data]) => JSON.parse(data));
     const decisions = (c: ReturnType<typeof client>) => sent(c).filter(message => message.type === 'browser-navigation-decision');
     const setup = () => {
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-nav-approval-'));
-        // Start from an empty saved list so the built-in default sites still prompt.
-        fs.writeFileSync(path.join(dir, 'browser-approved-sites.json'), JSON.stringify({ sites: [] }));
-        const approvals = new BrowserNavigationApprovals(dir);
+        const approvals = createApprovals();
         const relay = enabled(), win = client('win');
         relay.setNavigationApprovals(approvals);
         relay.advertise(win, 'w', true);
@@ -436,12 +382,12 @@ describe('browser navigation approval relay', () => {
         const { id, turnId } = request(win);
         const check = (checkId: string, url: string, from = win, processId = 'p') =>
             relay.navigationCheck(from, { type: 'browser-navigation-check', checkId, workspaceId: 'w', processId, turnId, url });
-        return { dir, approvals, relay, win, call, id, turnId, check };
+        return { approvals, relay, win, call, id, turnId, check };
     };
     afterEach(() => vi.useRealTimers());
 
     it('allows exempt, approved and ungated sites at once and prompts for a new root domain', async () => {
-        const { dir, relay, win, call, id, turnId, check } = setup();
+        const { relay, win, call, id, turnId, check } = setup();
         check('c-local', 'http://localhost:4000/');
         check('c-blank', 'about:blank');
         expect(decisions(win)).toEqual([
@@ -467,23 +413,21 @@ describe('browser navigation approval relay', () => {
         expect(sent(win).at(-1)).toEqual({ type: 'browser-navigation-decision', checkId: 'c-off', allow: true });
         relay.reply(win, { id, ok: true, result: { ...framed, url: 'https://mail.google.com/' } });
         await expect(call).resolves.toEqual({ ...framed, url: 'https://mail.google.com/' });
-        fs.rmSync(dir, { recursive: true, force: true });
     });
 
-    it('keeps "Allow once" to the conversation and "Always allow" global and persistent', () => {
-        const { dir, approvals, relay, win, check } = setup();
+    it('keeps "Allow once" to the conversation and "Always allow" global', () => {
+        const { approvals, relay, win, check } = setup();
         check('c1', 'https://news.bbc.co.uk/');
         relay.navigationAnswer(win, 'c1', 'once');
         expect(approvals.isAllowed('w', 'p', 'bbc.co.uk')).toBe(true);
         expect(approvals.isAllowed('w', 'other', 'bbc.co.uk')).toBe(false);
         check('c2', 'https://user.github.io/');
         relay.navigationAnswer(win, 'c2', 'always');
-        expect(new BrowserNavigationApprovals(dir).isAllowed('x', 'y', 'user.github.io')).toBe(true);
-        fs.rmSync(dir, { recursive: true, force: true });
+        expect(approvals.isAllowed('x', 'y', 'user.github.io')).toBe(true);
     });
 
     it('denies with the tool error, blocks the navigation and ignores answers from other sockets', async () => {
-        const { dir, relay, win, call, id, check } = setup();
+        const { relay, win, call, id, check } = setup();
         const other = client('other');
         check('c1', 'https://evil.example.com/');
         relay.navigationAnswer(other, 'c1', 'once');
@@ -498,12 +442,11 @@ describe('browser navigation approval relay', () => {
         ]);
         relay.navigationAnswer(win, 'c1', 'once');
         expect(decisions(win)).toHaveLength(1);
-        fs.rmSync(dir, { recursive: true, force: true });
     });
 
     it('pauses the 60s limit while asking and resumes it with the remaining time', async () => {
         vi.useFakeTimers();
-        const { dir, relay, win, call, check } = setup();
+        const { relay, win, call, check } = setup();
         const assertion = expect(call).rejects.toThrow('timed out after 60s');
         await vi.advanceTimersByTimeAsync(20_000);
         check('c1', 'https://example.com/');
@@ -514,11 +457,10 @@ describe('browser navigation approval relay', () => {
         expect(sent(win).some(message => message.type === 'browser-command-cancel')).toBe(false);
         await vi.advanceTimersByTimeAsync(1);
         await assertion;
-        fs.rmSync(dir, { recursive: true, force: true });
     });
 
     it('blocks checks outside the active turn and settles prompts on stop, turn finish, disconnect and disable', async () => {
-        const { dir, relay, win, call, turnId, check } = setup();
+        const { relay, win, call, turnId, check } = setup();
         const stranger = client('stranger');
         check('c-other', 'https://a.example/', stranger);
         check('c-proc', 'https://a.example/', win, 'q');
@@ -543,7 +485,6 @@ describe('browser navigation approval relay', () => {
         expect(decisions(win).at(-1)).toEqual({ type: 'browser-navigation-decision', checkId: 'c-drop', allow: false });
         await expect(next).rejects.toThrow('disconnected');
         void call.catch(() => undefined);
-        fs.rmSync(dir, { recursive: true, force: true });
     });
 });
 

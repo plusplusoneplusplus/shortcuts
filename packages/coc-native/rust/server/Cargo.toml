@@ -4,6 +4,8 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
+# The test programs are listed below: most test files share one (tests/suite.rs).
+autotests = false
 description = "Rust front for the CoC server: owns the HTTP port and reverse-proxies to the Node server it spawns"
 
 [[bin]]
@@ -131,3 +133,43 @@ teams = { path = "../../sdks/messaging-sdk/crates/teams", default-features = fal
 whatsapp = { path = "../../sdks/messaging-sdk/crates/whatsapp", features = ["mock"] }
 # A paused clock for time limits.
 tokio = { version = "1", features = ["test-util"] }
+
+# Test programs. A file that is not here belongs in the first one.
+[[test]]
+name = "suite"
+
+[[test]]
+name = "account_sign_in"
+
+[[test]]
+name = "lifecycle"
+
+[[test]]
+name = "linked_plans"
+
+[[test]]
+name = "plan_pr_watches"
+
+[[test]]
+name = "pr_watches"
+
+[[test]]
+name = "pull_request_tools"
+
+[[test]]
+name = "pull_requests"
+
+[[test]]
+name = "repo_events"
+
+[[test]]
+name = "review_testing"
+
+[[test]]
+name = "sandbox_checks"
+
+[[test]]
+name = "schedule_runs"
+
+[[test]]
+name = "thread_moves"

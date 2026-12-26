@@ -87,19 +87,19 @@ export function ProcessLinkRoute({ hash, resolveHref }: { hash: string; resolveH
     }, [hash, attempt, resolveHref]);
 
     return <div role="status" aria-live="polite" data-testid="process-link-route"
-        className="flex flex-col items-start gap-3 p-6 text-[13px] text-[#616161] dark:text-[#a0a0a0]">
+        className="flex flex-col items-start gap-3 p-6 text-[13px] text-ink-soft dark:text-ink-dark-soft">
         {failure === null ? tr('layout.openingChat') : <>
-            <p className="m-0 max-w-[560px] text-[#1e1e1e] dark:text-[#e0e0e0]" data-testid="process-link-failure" data-reason={failure.reason}>
+            <p className="m-0 max-w-[560px] text-ink dark:text-[#e0e0e0]" data-testid="process-link-failure" data-reason={failure.reason}>
                 {describe(failure, ref)}
             </p>
             <div className="flex items-center gap-3">
                 {failure.reason !== 'not-found' && failure.reason !== 'invalid' && (
                     <button type="button" onClick={() => setAttempt(value => value + 1)} data-testid="process-link-retry"
-                        className="rounded-md border border-[#e0e0e0] px-3 py-1 text-[13px] text-[#333] hover:bg-[#f3f3f3] dark:border-[#3c3c3c] dark:text-[#d0d0d0] dark:hover:bg-[#2a2a2a]">
+                        className="rounded-md border border-line px-3 py-1 text-[13px] text-[#333] hover:bg-panel dark:border-line-dark dark:text-[#d0d0d0] dark:hover:bg-hover-dark-soft">
                         {tr('common.retry')}
                     </button>
                 )}
-                <a href={BACK_HASH} data-testid="process-link-back" className="text-[#5b4bdb] hover:underline">{tr('layout.backToTheDashboard')}</a>
+                <a href={BACK_HASH} data-testid="process-link-back" className="text-accent hover:underline">{tr('layout.backToTheDashboard')}</a>
             </div>
         </>}
     </div>;

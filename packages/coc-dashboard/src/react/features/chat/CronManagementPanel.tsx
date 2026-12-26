@@ -51,8 +51,8 @@ function formatAbsoluteTime(isoDate: string | null): string | undefined {
 const STATUS_STYLES: Record<string, string> = {
     active: 'text-[#15703a] dark:text-[#4ade80] bg-[#e6f4ea] dark:bg-[#1a3a2a]',
     paused: 'text-[#b08800] dark:text-[#fbbf24] bg-[#fff8e1] dark:bg-[#3a2f1a]',
-    cancelled: 'text-[#848484] bg-[#f0f0f0] dark:bg-[#2d2d2d]',
-    expired: 'text-[#848484] bg-[#f0f0f0] dark:bg-[#2d2d2d]',
+    cancelled: 'text-ink-faint bg-hover-soft dark:bg-raised-dark',
+    expired: 'text-ink-faint bg-hover-soft dark:bg-raised-dark',
 };
 
 export function CronManagementPanel({ crons, isOpen, onClose, onPause, onResume, onCancel }: CronManagementPanelProps) {
@@ -79,7 +79,7 @@ export function CronManagementPanel({ crons, isOpen, onClose, onPause, onResume,
         return (
             <div
                 key={cron.id}
-                className="flex items-start gap-2 py-2 px-3 border-b border-[#e0e0e0] dark:border-[#3c3c3c] last:border-b-0"
+                className="flex items-start gap-2 py-2 px-3 border-b border-line dark:border-line-dark last:border-b-0"
                 data-testid={`cron-item-${cron.id}`}
             >
                 <div className="flex-1 min-w-0">
@@ -90,14 +90,14 @@ export function CronManagementPanel({ crons, isOpen, onClose, onPause, onResume,
                         )}>
                             {cron.status}
                         </span>
-                        <span className="text-[10px] text-[#848484] font-mono">
+                        <span className="text-[10px] text-ink-faint font-mono">
                             {tr('chat.everyIntervalMs', { intervalMs: formatInterval(cron.intervalMs) })}
                         </span>
                     </div>
-                    <div className="text-[11px] text-[#1e1e1e] dark:text-[#cccccc] truncate" title={cron.description || cron.prompt}>
+                    <div className="text-[11px] text-ink dark:text-ink-dark truncate" title={cron.description || cron.prompt}>
                         {cron.description || cron.prompt.substring(0, 60)}
                     </div>
-                    <div className="flex items-center gap-2 mt-0.5 text-[9px] text-[#848484]">
+                    <div className="flex items-center gap-2 mt-0.5 text-[9px] text-ink-faint">
                         <span>{tr('chat.ticksTickCount', { tickCount: cron.tickCount })}</span>
                         <span>·</span>
                         <span>{tr('chat.lastLastTickAt', { lastTickAt: formatRelativeTime(cron.lastTickAt) })}</span>
@@ -126,7 +126,7 @@ export function CronManagementPanel({ crons, isOpen, onClose, onPause, onResume,
                 <div className="flex items-center gap-1 flex-shrink-0">
                     {cron.status === 'active' && (
                         <button
-                            className="text-[10px] px-1.5 py-0.5 rounded border border-[#d0d0d0] dark:border-[#505050] text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d] transition-colors disabled:opacity-50"
+                            className="text-[10px] px-1.5 py-0.5 rounded border border-line-strong dark:border-[#505050] text-ink-faint hover:text-ink dark:hover:text-ink-dark hover:bg-hover dark:hover:bg-raised-dark transition-colors disabled:opacity-50"
                             onClick={() => handleAction(cron.id, () => onPause(cron.id))}
                             disabled={isPending}
                             title={tr('chat.pauseCron')}
@@ -148,7 +148,7 @@ export function CronManagementPanel({ crons, isOpen, onClose, onPause, onResume,
                     )}
                     {(cron.status === 'active' || cron.status === 'paused') && (
                         <button
-                            className="text-[10px] px-1.5 py-0.5 rounded border border-[#f5c2c2] dark:border-[#7a3030] text-[#cf222e] dark:text-[#f87171] hover:bg-[#ffebe9] dark:hover:bg-[#3a1a1a] transition-colors disabled:opacity-50"
+                            className="text-[10px] px-1.5 py-0.5 rounded border border-[#f5c2c2] dark:border-[#7a3030] text-gh-danger dark:text-[#f87171] hover:bg-[#ffebe9] dark:hover:bg-[#3a1a1a] transition-colors disabled:opacity-50"
                             onClick={() => handleAction(cron.id, () => onCancel(cron.id))}
                             disabled={isPending}
                             title={tr('chat.cancelCron')}
@@ -167,26 +167,26 @@ export function CronManagementPanel({ crons, isOpen, onClose, onPause, onResume,
             ref={panelRef}
             className={cn(
                 'absolute top-full left-0 mt-1 z-50 w-[320px] max-h-[400px] overflow-y-auto',
-                'rounded-lg border border-[#e0e0e0] dark:border-[#3c3c3c]',
-                'bg-white dark:bg-[#1e1e1e] shadow-lg',
+                'rounded-lg border border-line dark:border-line-dark',
+                'bg-white dark:bg-page-dark shadow-lg',
             )}
             data-testid="cron-management-panel"
         >
-            <div className="px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
-                <span className="text-[11px] font-semibold text-[#1e1e1e] dark:text-[#cccccc] inline-flex items-center gap-1">
+            <div className="px-3 py-2 border-b border-line dark:border-line-dark">
+                <span className="text-[11px] font-semibold text-ink dark:text-ink-dark inline-flex items-center gap-1">
                     <CronIcon className="w-3.5 h-3.5" />
                     <span>{tr('chat.cronsCount', { count: crons.length })}</span>
                 </span>
             </div>
             {crons.length === 0 ? (
-                <div className="px-3 py-4 text-[11px] text-[#848484] text-center">
+                <div className="px-3 py-4 text-[11px] text-ink-faint text-center">
                     {tr('chat.noCronsForThisConversation')}
                 </div>
             ) : (
                 <>
                     {activeCrons.map(renderCron)}
                     {inactiveCrons.length > 0 && activeCrons.length > 0 && (
-                        <div className="px-3 py-1 text-[9px] text-[#848484] uppercase tracking-wider font-semibold bg-[#f8f8f8] dark:bg-[#252525]">
+                        <div className="px-3 py-1 text-[9px] text-ink-faint uppercase tracking-wider font-semibold bg-[#f8f8f8] dark:bg-[#252525]">
                             {tr('chat.inactive')}
                         </div>
                     )}

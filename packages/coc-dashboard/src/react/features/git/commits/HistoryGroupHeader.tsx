@@ -104,8 +104,8 @@ export function HistoryGroupHeader({
         aggregateMode === 'ask' ? 'rounded-full' : 'rounded-[3px]',
         aggregateMode === 'ask' && 'text-amber-600 dark:text-amber-400 border-amber-400/70 dark:border-amber-500/60 bg-amber-50/60 dark:bg-amber-500/10',
         aggregateMode === 'auto' && 'text-emerald-600 dark:text-emerald-400 border-emerald-500/70 dark:border-emerald-500/60 bg-emerald-50/60 dark:bg-emerald-500/10',
-        aggregateMode === 'script' && 'text-[#1e1e1e] dark:text-[#dcdcdc] border-[#3c3c3c]/55 dark:border-[#9d9d9d]/45 bg-[#1e1e1e]/[0.06] dark:bg-[#dcdcdc]/[0.06]',
-        aggregateMode === 'mixed' && 'text-[#848484] dark:text-[#a0a0a0] border-[#9d9d9d]/55 dark:border-[#7d7d7d]/55 bg-[#9d9d9d]/[0.07] dark:bg-[#7d7d7d]/10',
+        aggregateMode === 'script' && 'text-ink dark:text-[#dcdcdc] border-[#3c3c3c]/55 dark:border-[#9d9d9d]/45 bg-[#1e1e1e]/[0.06] dark:bg-[#dcdcdc]/[0.06]',
+        aggregateMode === 'mixed' && 'text-ink-faint dark:text-ink-dark-soft border-[#9d9d9d]/55 dark:border-[#7d7d7d]/55 bg-[#9d9d9d]/[0.07] dark:bg-[#7d7d7d]/10',
     );
 
     return (
@@ -115,9 +115,9 @@ export function HistoryGroupHeader({
                 'grid items-center gap-2 px-3 py-1',
                 'grid-cols-[10px_20px_minmax(0,1fr)_auto]',
                 'text-[12.5px] h-[26px]',
-                'border-b border-[#e0e0e0]/60 dark:border-[#3c3c3c]/60',
+                'border-b border-line/60 dark:border-line-dark/60',
                 'hover:bg-[#f5f5f5] dark:hover:bg-[#2a2a2b]',
-                isSelected && 'bg-[#5b4bdb]/10 dark:bg-[#8577f5]/10 outline outline-1 outline-[#5b4bdb]/40 dark:outline-[#8577f5]/40',
+                isSelected && 'bg-accent/10 dark:bg-accent-dark/10 outline outline-1 outline-accent/40 dark:outline-accent-dark/40',
             )}
             onClick={onClick ?? onToggle}
             onContextMenu={onContextMenu}
@@ -144,7 +144,7 @@ export function HistoryGroupHeader({
                     type="button"
                     className={cn(
                         'shrink-0 inline-flex items-center justify-center w-4 h-4 -ml-1 rounded',
-                        'text-[#848484] dark:text-[#a0a0a0] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]',
+                        'text-ink-faint dark:text-ink-dark-soft hover:bg-black/[0.06] dark:hover:bg-white/[0.08]',
                         'transition-transform',
                         isExpanded && 'rotate-90',
                     )}
@@ -157,20 +157,20 @@ export function HistoryGroupHeader({
                 </button>
                 {isUnseen && (
                     <span
-                        className="shrink-0 w-1.5 h-1.5 rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]"
+                        className="shrink-0 w-1.5 h-1.5 rounded-full bg-accent dark:bg-accent-dark"
                         data-testid="group-unseen-dot"
                     />
                 )}
                 <span
                     className={cn(
-                        'chat-title truncate text-[#1e1e1e] dark:text-[#cccccc]',
+                        'chat-title truncate text-ink dark:text-ink-dark',
                         isUnseen && 'font-semibold',
                     )}
                 >
                     {group.label}
                 </span>
                 <span
-                    className="shrink-0 text-[10px] font-mono tabular-nums text-[#848484] dark:text-[#9d9d9d]"
+                    className="shrink-0 text-[10px] font-mono tabular-nums text-ink-faint dark:text-ink-dark-muted"
                     data-testid="group-child-count"
                 >
                     {group.children.length}
@@ -194,7 +194,7 @@ export function HistoryGroupHeader({
                     </span>
                 )}
             </span>
-            <span className="flex items-center gap-1 text-[#848484] dark:text-[#999]">
+            <span className="flex items-center gap-1 text-ink-faint dark:text-ink-dark-faint">
                 <span className="text-[10.5px] font-mono tabular-nums whitespace-nowrap">
                     {timestamp}
                 </span>

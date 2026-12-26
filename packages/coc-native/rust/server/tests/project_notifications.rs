@@ -2,18 +2,16 @@
 //! That they equal Node's own is checked by coc's
 //! `test/conformance/rust-front-notifications` test.
 
-mod common;
-
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use crate::common::{node_answering, NodeAnswer};
 use coc_api::v1::ProjectNotification;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process_ops::insert_process_json;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::services::project_notifications::{ProjectNotifications, Subscription};
-use common::{node_answering, NodeAnswer};
 use serde_json::{json, Value};
 
 /// A project with switches for everything, its chat `main`, a thread `t` in

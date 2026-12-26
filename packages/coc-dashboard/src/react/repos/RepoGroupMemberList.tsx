@@ -154,7 +154,7 @@ export function RepoGroupMemberList({ workspaceId, selectionId = workspaceId, ba
 
     if (members.length === 0) {
         return (
-            <div className="text-xs text-[#848484] px-3 py-2" data-testid="repo-group-members-empty">
+            <div className="text-xs text-ink-faint px-3 py-2" data-testid="repo-group-members-empty">
                 {tr('repos.thisProjectHasNoMemberRepos')}
             </div>
         );
@@ -177,7 +177,7 @@ export function RepoGroupMemberList({ workspaceId, selectionId = workspaceId, ba
                         data-testid={`repo-group-member-row-${memberId}`}
                     >
                         <div className="flex flex-wrap items-center gap-2 min-w-0">
-                            <span className="font-medium text-[#1e1e1e] dark:text-[#cccccc] break-words min-w-0">
+                            <span className="font-medium text-ink dark:text-ink-dark break-words min-w-0">
                                 {member.name || memberId}
                             </span>
                             {member.missing && (
@@ -201,7 +201,7 @@ export function RepoGroupMemberList({ workspaceId, selectionId = workspaceId, ba
                                 </span>
                             )}
                             {member.rootPath && (
-                                <span className="text-[#848484] truncate">{member.rootPath}</span>
+                                <span className="text-ink-faint truncate">{member.rootPath}</span>
                             )}
                         </div>
                         {(sharing.access?.exclusiveWriter || conflicts.some(conflict => conflict.repoId === memberId)) && (
@@ -238,10 +238,10 @@ export function RepoGroupMemberList({ workspaceId, selectionId = workspaceId, ba
                                     if (skipBlur.current.delete(memberId)) return;
                                     void commit(member);
                                 }}
-                                className="min-w-0 flex-1 px-1.5 py-0.5 rounded border border-transparent bg-transparent text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#a0a0a0] dark:placeholder:text-[#6a6a6a] outline-none hover:border-[#e0e0e0] dark:hover:border-[#3c3c3c] focus:border-[#5b4bdb] focus:bg-white dark:focus:bg-[#1e1e1e]"
+                                className="min-w-0 flex-1 px-1.5 py-0.5 rounded border border-transparent bg-transparent text-ink dark:text-ink-dark placeholder:text-[#a0a0a0] dark:placeholder:text-[#6a6a6a] outline-none hover:border-line dark:hover:border-line-dark focus:border-accent focus:bg-white dark:focus:bg-page-dark"
                             />
                             <label
-                                className="flex shrink-0 items-center gap-1.5 text-[11px] text-[#616161] dark:text-[#999]"
+                                className="flex shrink-0 items-center gap-1.5 text-[11px] text-ink-soft dark:text-ink-dark-faint"
                                 htmlFor={`repo-group-member-read-only-${memberId}`}
                             >
                                 <input

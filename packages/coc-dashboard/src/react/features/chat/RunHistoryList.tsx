@@ -74,12 +74,12 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, baseUrl, s
 
     return (
         <div data-testid="run-history">
-            <div className="px-4 py-2.5 flex items-center justify-between bg-[#f6f8fa] dark:bg-[#252526] border-b border-[#d0d7de] dark:border-[#3c3c3c]">
-                <span className="text-xs font-semibold text-[#1f2328] dark:text-[#cccccc]">
+            <div className="px-4 py-2.5 flex items-center justify-between bg-gh-panel dark:bg-panel-dark border-b border-gh-line dark:border-line-dark">
+                <span className="text-xs font-semibold text-gh-ink dark:text-ink-dark">
                     {tr('chat.runHistoryValue', { value: history.length > 0 ? ` (${history.length})` : '' })}
                 </span>
                 <button
-                    className="text-[11px] text-[#5b4bdb] dark:text-[#4fc3f7] hover:underline disabled:opacity-50 flex items-center gap-1"
+                    className="text-[11px] text-accent dark:text-[#4fc3f7] hover:underline disabled:opacity-50 flex items-center gap-1"
                     onClick={refreshHistory}
                     disabled={refreshing}
                     aria-label={tr('chat.refreshRunHistory')}
@@ -90,10 +90,10 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, baseUrl, s
             </div>
 
             {history.length === 0 ? (
-                <div className="px-4 py-5 text-center text-[11px] text-[#656d76] dark:text-[#848484]" data-testid="no-runs-empty">
+                <div className="px-4 py-5 text-center text-[11px] text-gh-ink-soft dark:text-ink-faint" data-testid="no-runs-empty">
                     {tr('chat.noRunsYet')}{' '}
                     <button
-                        className="text-[#5b4bdb] dark:text-[#4fc3f7] hover:underline"
+                        className="text-accent dark:text-[#4fc3f7] hover:underline"
                         onClick={() => onRunNow(scheduleId)}
                         disabled={isRunning}
                         aria-label={tr('chat.runThisSchedule')}
@@ -110,26 +110,26 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, baseUrl, s
                         const timing = describeRunTiming(run);
                         const missed = run.status === 'missed';
                         return (
-                            <div key={run.id} className="text-[11px] text-[#616161] dark:text-[#999] border-b border-[#eaeef2] dark:border-[#3c3c3c] last:border-b-0" data-testid={`run-row-${run.id}`}>
+                            <div key={run.id} className="text-[11px] text-ink-soft dark:text-ink-dark-faint border-b border-[#eaeef2] dark:border-line-dark last:border-b-0" data-testid={`run-row-${run.id}`}>
                                 <div className="flex flex-wrap items-start gap-x-3 gap-y-1 px-4 py-2">
                                     {/* Status icon */}
                                     <span className="flex-shrink-0 text-center w-3 mt-[3px]" aria-label={tr('chat.runStatusStatus', { status: run.status })}>
                                         {run.status === 'completed' || run.status === 'success'
-                                            ? <span className="inline-block w-2 h-2 rounded-full bg-[#1a7f37] dark:bg-[#3fb950]" />
+                                            ? <span className="inline-block w-2 h-2 rounded-full bg-[#1a7f37] dark:bg-success-dark" />
                                             : run.status === 'failed'
-                                                ? <span className="inline-block w-2 h-2 rounded-full bg-[#cf222e] dark:bg-[#f85149]" />
+                                                ? <span className="inline-block w-2 h-2 rounded-full bg-gh-danger dark:bg-[#f85149]" />
                                                 : run.status === 'running'
-                                                    ? <span className="inline-block w-3 h-3 border-2 border-[#5b4bdb] border-t-transparent rounded-full animate-spin" aria-label={tr('chat.running2')} />
+                                                    ? <span className="inline-block w-3 h-3 border-2 border-accent border-t-transparent rounded-full animate-spin" aria-label={tr('chat.running2')} />
                                                     : <span className="inline-block w-2 h-2 rounded-full bg-[#9a6700] dark:bg-amber-300" />}
                                     </span>
                                     <span className="min-w-0 flex-1 leading-tight" title={run.startedAt}>
-                                        <span className="block text-[12px] text-[#1f2328] dark:text-[#cccccc]">
-                                            {formatRelativeTime(run.startedAt)} · <span className="text-[#656d76] dark:text-[#848484]" data-testid={`iso-date-${run.id}`}>{run.startedAt.replace('T', ' ').replace(/\.\d+Z$/, '')}</span>
-                                            <span className="ml-2 text-[#656d76] dark:text-[#848484]" data-testid={`run-status-${run.id}`}>{run.status}</span>
+                                        <span className="block text-[12px] text-gh-ink dark:text-ink-dark">
+                                            {formatRelativeTime(run.startedAt)} · <span className="text-gh-ink-soft dark:text-ink-faint" data-testid={`iso-date-${run.id}`}>{run.startedAt.replace('T', ' ').replace(/\.\d+Z$/, '')}</span>
+                                            <span className="ml-2 text-gh-ink-soft dark:text-ink-faint" data-testid={`run-status-${run.id}`}>{run.status}</span>
                                         </span>
                                         <span className="block mt-0.5 truncate" title={run.summary}>
                                             <span
-                                                className="inline-block text-[10px] px-1.5 py-px mr-1.5 rounded-full bg-[#eaeef2] dark:bg-[#2a2a2a] text-[#1f2328] dark:text-[#cccccc] leading-4"
+                                                className="inline-block text-[10px] px-1.5 py-px mr-1.5 rounded-full bg-[#eaeef2] dark:bg-hover-dark-soft text-gh-ink dark:text-ink-dark leading-4"
                                                 data-testid={`run-trigger-${run.id}`}
                                             >
                                                 {RUN_TRIGGER_LABELS[run.trigger] ?? run.trigger}
@@ -138,9 +138,9 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, baseUrl, s
                                         </span>
                                         {missed && timing
                                             ? <span className="block mt-0.5 text-[#9a6700] dark:text-amber-300" data-testid={`run-missed-${run.id}`}>{timing}</span>
-                                            : run.error && <span className="block mt-0.5 text-[#cf222e] dark:text-red-400" data-testid={`run-error-${run.id}`}>{run.error}</span>}
+                                            : run.error && <span className="block mt-0.5 text-gh-danger dark:text-red-400" data-testid={`run-error-${run.id}`}>{run.error}</span>}
                                     </span>
-                                    <span className="text-right font-mono text-[11px] text-[#656d76] dark:text-[#848484] flex-shrink-0 mt-[2px] tabular-nums">
+                                    <span className="text-right font-mono text-[11px] text-gh-ink-soft dark:text-ink-faint flex-shrink-0 mt-[2px] tabular-nums">
                                         {run.durationMs != null ? formatDuration(run.durationMs) : '—'}
                                     </span>
                                     <span className="text-right flex-shrink-0 mt-[2px] min-w-[44px]">
@@ -148,8 +148,8 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, baseUrl, s
                                             <span className={cn(
                                                 'font-mono text-[11px]',
                                                 run.exitCode === 0
-                                                    ? 'text-[#656d76] dark:text-[#848484]'
-                                                    : 'text-[#cf222e] dark:text-red-400 font-medium'
+                                                    ? 'text-gh-ink-soft dark:text-ink-faint'
+                                                    : 'text-gh-danger dark:text-red-400 font-medium'
                                             )} data-testid={`exit-code-${run.id}`}>
                                                 {tr('chat.exitExitCode', { exitCode: run.exitCode })}
                                             </span>
@@ -159,7 +159,7 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, baseUrl, s
                                     <span className="flex justify-end flex-shrink-0 mt-[1px] min-w-[60px]">
                                         {hasOutput ? (
                                             <button
-                                                className="text-[11px] text-[#5b4bdb] dark:text-[#4fc3f7] hover:underline select-none leading-tight"
+                                                className="text-[11px] text-accent dark:text-[#4fc3f7] hover:underline select-none leading-tight"
                                                 onClick={() => setShowOutputId(isExpanded ? null : run.id)}
                                                 aria-expanded={isExpanded}
                                                 aria-label={isExpanded ? tr('chat.hideOutput') : tr('chat.showOutput')}
@@ -172,7 +172,7 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, baseUrl, s
                                     <span className="flex justify-center flex-shrink-0 mt-[1px] w-4">
                                         {run.processId ? (
                                             <a
-                                                className="text-[#5b4bdb] dark:text-[#4fc3f7] hover:text-[#4a3bcc] leading-none"
+                                                className="text-accent dark:text-[#4fc3f7] hover:text-accent-strong leading-none"
                                                 title={tr('chat.openRunChat')}
                                                 aria-label={tr('chat.openRunChat')}
                                                 data-testid={`run-chat-link-${run.id}`}
@@ -184,7 +184,7 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, baseUrl, s
                                     </span>
                                 </div>
                                 {hasOutput && isExpanded && (
-                                    <pre className="px-4 py-2 bg-[#eaeef2] dark:bg-[#1e1e1e] font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-all overflow-y-auto max-h-48 border-t border-[#d8dee4] dark:border-[#3c3c3c]" data-testid={`output-block-${run.id}`}>
+                                    <pre className="px-4 py-2 bg-[#eaeef2] dark:bg-page-dark font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-all overflow-y-auto max-h-48 border-t border-[#d8dee4] dark:border-line-dark" data-testid={`output-block-${run.id}`}>
                                         {run.stdout && <span>{run.stdout}</span>}
                                         {run.stderr && <span className="text-red-400 block">{run.stderr}</span>}
                                     </pre>
@@ -194,7 +194,7 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, baseUrl, s
                     })}
                     {hasMore && (
                         <button
-                            className="px-4 py-2 text-[11px] text-[#5b4bdb] dark:text-[#4fc3f7] hover:underline text-left"
+                            className="px-4 py-2 text-[11px] text-accent dark:text-[#4fc3f7] hover:underline text-left"
                             onClick={() => setHistoryPage(p => p + 1)}
                             data-testid="load-more-history"
                         >

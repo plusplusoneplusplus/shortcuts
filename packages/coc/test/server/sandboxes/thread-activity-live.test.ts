@@ -17,7 +17,8 @@ import { createRouter } from '../../../src/server/shared/router';
 import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
 import { registerSandboxHost } from '../../helpers/sandbox-host-rpc';
 import { BaseExecutor } from '../../../src/server/executors/base-executor';
-import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
+import type { SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
+import { SandboxService } from '../../helpers/sandbox-service';
 import { RemoteProjectChats } from '../../../src/server/sandboxes/remote-project-chats';
 import { createRepoGroup, updateRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
 import { registerSandboxRoutes } from '../helpers/sandbox-rest-routes';
@@ -76,7 +77,7 @@ describe('ListSandboxThreads for a running chat', () => {
         });
         const routes: Route[] = [];
         registerSandboxRoutes(routes, host);
-        const router = createRouter({ routes, spaHtml: '' });
+        const router = createRouter({ routes });
         const rpc = createRpcHandler(r => registerSandboxHost(r, { host }));
         remote = await listen((req, res) => { if (!rpc(req, res)) { router(req, res); } });
 

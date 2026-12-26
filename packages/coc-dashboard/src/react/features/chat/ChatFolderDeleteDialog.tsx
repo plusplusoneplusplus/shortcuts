@@ -46,7 +46,7 @@ export function ChatFolderDeleteDialog({
             }
         >
             <p
-                className="text-[13px] leading-relaxed text-[#1e1e1e] dark:text-[#cccccc]"
+                className="text-[13px] leading-relaxed text-ink dark:text-ink-dark"
                 data-testid="chat-folder-delete-copy"
             >
                 {tr('chat.noConversationsWillBeDeletedChats', { chats })}

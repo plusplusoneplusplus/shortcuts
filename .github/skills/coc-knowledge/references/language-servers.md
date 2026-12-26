@@ -4,7 +4,7 @@ The file editor and diffs get completion, definitions, references, symbols, diag
 
 ## How it works
 
-- A native host in `packages/coc-native` finds, starts and supervises servers. The browser talks to it through `/ws/language-server`; `packages/coc/src/server/language-servers/` holds the sockets and settings operations.
+- A native host in `packages/coc-native` finds, starts and supervises servers. The browser talks to it through `/ws/language-server`; `packages/coc/src/server/language-servers/` holds the settings operations.
 - Presets cover TypeScript, Python (Pyright, shipped with CoC), C and C++ (clangd) and other common toolchains. Repos can add or disable definitions and set search paths in workspace settings.
 - One-click Install puts a server in `<dataDir>/language-servers/<id>/`, with the host's package manager or, for Java, a pinned and checksummed download.
 - C# uses Microsoft's Roslyn server, which never publishes diagnostics. The connection asks for them and passes them on as published ones (`pull_diagnostics.rs`).

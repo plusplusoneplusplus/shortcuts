@@ -28,7 +28,7 @@ function highlightMatch(text: string, query: string): ReactNode {
     return (
         <>
             {text.slice(0, idx)}
-            <strong className="text-[#5b4bdb] dark:text-[#8577f5]">
+            <strong className="text-accent dark:text-accent-dark">
                 {text.slice(idx, idx + query.length)}
             </strong>
             {text.slice(idx + query.length)}
@@ -178,12 +178,12 @@ export function TreeNode({
                     'relative flex items-center h-8 lg:h-[22px] pr-2 cursor-pointer select-none text-[13px] leading-[22px] whitespace-nowrap',
                     selected
                         ? 'bg-[#e4e6f1] dark:bg-[#37373d]'
-                        : 'hover:bg-[#f0f0f0] dark:hover:bg-[#2a2d2e]',
+                        : 'hover:bg-hover-soft dark:hover:bg-hover-dark',
                     // Keyboard focus is VS Code's inset outline; with a selection
                     // under it the row also takes the focused-selection colour.
-                    isFocused && 'outline outline-1 -outline-offset-1 outline-[#0090f1] dark:outline-[#5b4bdb]',
+                    isFocused && 'outline outline-1 -outline-offset-1 outline-[#0090f1] dark:outline-accent',
                     isFocused && selected && 'bg-[#cce3fd] dark:bg-[#2b2752]',
-                    toneClass ?? 'text-[#1e1e1e] dark:text-[#cccccc]',
+                    toneClass ?? 'text-ink dark:text-ink-dark',
                 )}
                 style={{ paddingLeft: getTreeNodePaddingLeft(depth) }}
                 data-testid={`tree-node-${entry.path}`}

@@ -1,9 +1,7 @@
 /**
- * Terminals when `coc-server` owns them (`COC_STORE_OWNER_TERMINALS=server`):
- * the shells run there (`rust/server/src/terminals.rs` in coc-native), and
- * `ServerService` manages them there too. `coc-server` answers
- * the live connections of this computer's pages itself; the others come here
- * first, for the phone and origin checks, and are then handed on.
+ * Terminals, which `coc-server` owns: the shells and their live connections
+ * are there (`rust/server/src/terminals.rs` in coc-native), and `ServerService`
+ * manages them there too.
  */
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { internalChannel, type InternalChannelClient } from '@plusplusoneplusplus/coc-native';

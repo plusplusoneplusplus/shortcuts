@@ -185,16 +185,13 @@ pub struct Context {
     /// The labels of the asked servers that have one.
     #[serde(default)]
     server_labels: HashMap<String, Value>,
-    /// The last disk scan, by sandbox id: Node's, unless this process owns
-    /// the sandboxes.
-    #[serde(default)]
+    /// The last disk scan of [`crate::sandbox_checks`], by sandbox id.
+    #[serde(skip)]
     pub measurements: HashMap<String, Measurement>,
     /// Told while this process owns the sandboxes.
     checks: Option<Checks>,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct Measurement {
     pub measured_at: Value,
     pub size_bytes: Option<f64>,
@@ -436,7 +433,7 @@ fn revive(value: &Js) -> Js {
     iso_from_ms(ms).map_or(Js::Null, Js::Str)
 }
 
-/// `sandboxOverviewMessage` of a row with Node's disk scan merged in.
+/// `sandboxOverviewMessage` of a row with the last disk scan merged in.
 fn overview_message(row: &Js, context: &Context) -> Result<Sandbox, String> {
     let id = text(&row.prop("id"));
     let measurement = context.measurements.get(&id);

@@ -107,7 +107,7 @@ describe('ComposerMetaStrip', () => {
     it('uses red fill in the error range (>80%)', () => {
         render(<ComposerMetaStrip sessionTokenLimit={200_000} sessionCurrentTokens={180_000} />);
         const fill = screen.getByTestId('composer-ctx-fill');
-        expect(fill.className).toContain('bg-[#f14c4c]');
+        expect(fill.className).toContain('bg-danger-bright');
     });
 
     it('clamps fill width to 100% when usage exceeds limit', () => {

@@ -97,7 +97,7 @@ export function CanvasPanelHeader({
                         <button
                             ref={titleSwitcherButtonRef}
                             type="button"
-                            className={`group flex max-w-full items-center gap-1 rounded px-1 py-0.5 -ml-1 text-left text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d] focus:outline-none focus:ring-1 focus:ring-[#5b4bdb] ${tap}`}
+                            className={`group flex max-w-full items-center gap-1 rounded px-1 py-0.5 -ml-1 text-left text-xs font-semibold text-ink dark:text-ink-dark hover:bg-hover dark:hover:bg-raised-dark focus:outline-none focus:ring-1 focus:ring-accent ${tap}`}
                             title={title}
                             data-testid="canvas-panel-title"
                             aria-haspopup="menu"
@@ -105,7 +105,7 @@ export function CanvasPanelHeader({
                             onClick={() => setTitleSwitcherOpen(open => !open)}
                         >
                             <span className="truncate">{title}</span>
-                            <span className="shrink-0 text-[#848484] group-hover:text-[#1e1e1e] dark:group-hover:text-[#cccccc]" data-testid="canvas-panel-title-chevron">
+                            <span className="shrink-0 text-ink-faint group-hover:text-ink dark:group-hover:text-ink-dark" data-testid="canvas-panel-title-chevron">
                                 <ChevronDownIcon />
                             </span>
                         </button>
@@ -113,7 +113,7 @@ export function CanvasPanelHeader({
                             <div
                                 ref={titleSwitcherMenuRef}
                                 role="menu"
-                                className="absolute left-0 top-full z-30 mt-1 min-w-[200px] max-w-[320px] rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] shadow-lg py-1"
+                                className="absolute left-0 top-full z-30 mt-1 min-w-[200px] max-w-[320px] rounded-md border border-line dark:border-line-dark bg-white dark:bg-panel-dark shadow-lg py-1"
                                 data-testid="canvas-panel-title-menu"
                             >
                                 {availableCanvases.map(item => {
@@ -125,7 +125,7 @@ export function CanvasPanelHeader({
                                             type="button"
                                             role="menuitem"
                                             aria-current={active ? 'true' : undefined}
-                                            className={`block w-full px-3 py-2 text-left text-[12px] truncate ${active ? 'bg-[#f2f1fd] dark:bg-[#2b2752] text-[#4a3bcc] dark:text-[#9cdcfe] font-semibold' : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]'}`}
+                                            className={`block w-full px-3 py-2 text-left text-[12px] truncate ${active ? 'bg-[#f2f1fd] dark:bg-[#2b2752] text-accent-strong dark:text-[#9cdcfe] font-semibold' : 'text-ink dark:text-ink-dark hover:bg-hover dark:hover:bg-raised-dark'}`}
                                             data-testid="canvas-panel-title-option"
                                             data-canvas-id={itemId}
                                             title={item.name}
@@ -139,14 +139,14 @@ export function CanvasPanelHeader({
                         )}
                     </>
                 ) : (
-                    <span className="block text-xs font-semibold truncate text-[#1e1e1e] dark:text-[#cccccc]" title={title} data-testid="canvas-panel-title">
+                    <span className="block text-xs font-semibold truncate text-ink dark:text-ink-dark" title={title} data-testid="canvas-panel-title">
                         {title}
                     </span>
                 )}
             </div>
             {titleAccessory && <div className="flex flex-1 min-w-0 items-center">{titleAccessory}</div>}
             {kind.isCode && (
-                <span className="text-[9px] uppercase px-1 py-0.5 rounded border border-[#e0e0e0] dark:border-[#474749] text-[#848484] shrink-0" data-testid="canvas-panel-language">
+                <span className="text-[9px] uppercase px-1 py-0.5 rounded border border-line dark:border-[#474749] text-ink-faint shrink-0" data-testid="canvas-panel-language">
                     {canvasLanguageOf(canvas) ?? tr('canvas.code')}
                 </span>
             )}
@@ -174,16 +174,16 @@ export function CanvasPanelHeader({
     return (
         <div ref={rootRef} data-narrow={narrow ? 'true' : 'false'}
             className={narrow
-                ? 'flex flex-wrap items-center gap-x-1 gap-y-1 px-2 py-1.5 border-b border-[#e0e0e0] dark:border-[#474749] shrink-0'
-                : 'flex items-center gap-2 px-3 py-2 border-b border-[#e0e0e0] dark:border-[#474749] shrink-0'}>
+                ? 'flex flex-wrap items-center gap-x-1 gap-y-1 px-2 py-1.5 border-b border-line dark:border-[#474749] shrink-0'
+                : 'flex items-center gap-2 px-3 py-2 border-b border-line dark:border-[#474749] shrink-0'}>
             {narrow
                 ? <div className={`flex basis-full min-w-0 items-center gap-2 px-1 ${hostShowsTitleWhenNarrow ? 'max-md:hidden' : ''}`} data-testid="canvas-panel-heading">{heading}</div>
                 : heading}
             {canvas && !isCopilotExtension && (
-                <span className="flex items-center gap-0.5 text-[10px] text-[#848484] shrink-0">
+                <span className="flex items-center gap-0.5 text-[10px] text-ink-faint shrink-0">
                     <button
                         type="button"
-                        className={`px-1 rounded disabled:opacity-30 enabled:hover:bg-[#e8e8e8] dark:enabled:hover:bg-[#2d2d2d] ${tap}`}
+                        className={`px-1 rounded disabled:opacity-30 enabled:hover:bg-hover dark:enabled:hover:bg-raised-dark ${tap}`}
                         disabled={!olderMeta}
                         onClick={() => olderMeta && versions.openVersion(olderMeta)}
                         aria-label={tr('canvas.viewOlderVersion')}
@@ -194,7 +194,7 @@ export function CanvasPanelHeader({
                     <span data-testid="canvas-panel-revision">{tr('canvas.revViewingRevision', { viewingRevision })}</span>
                     <button
                         type="button"
-                        className={`px-1 rounded disabled:opacity-30 enabled:hover:bg-[#e8e8e8] dark:enabled:hover:bg-[#2d2d2d] ${tap}`}
+                        className={`px-1 rounded disabled:opacity-30 enabled:hover:bg-hover dark:enabled:hover:bg-raised-dark ${tap}`}
                         disabled={!viewingVersion}
                         onClick={() => newerMeta ? versions.openVersion(newerMeta) : versions.backToLatest()}
                         aria-label={tr('canvas.viewNewerVersion')}
@@ -206,7 +206,7 @@ export function CanvasPanelHeader({
             )}
             {statusLabel && !viewingVersion && !isCopilotExtension && (
                 <span
-                    className={`text-[10px] shrink-0 ${saveState === 'conflict' || saveState === 'error' ? 'text-red-500' : 'text-[#848484]'}`}
+                    className={`text-[10px] shrink-0 ${saveState === 'conflict' || saveState === 'error' ? 'text-red-500' : 'text-ink-faint'}`}
                     data-testid="canvas-panel-save-state"
                 >
                     {statusLabel}
@@ -214,10 +214,10 @@ export function CanvasPanelHeader({
             )}
             {/* Excalidraw, Kusto and image records have their own view — no Edit affordance. */}
             {!viewingVersion && !kind.isExcalidraw && !kind.isKusto && !kind.isImage && !isCopilotExtension && (
-                <div className="flex rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c] overflow-hidden shrink-0">
+                <div className="flex rounded-md border border-line dark:border-line-dark overflow-hidden shrink-0">
                     <button
                         type="button"
-                        className={`px-2 py-0.5 text-[11px] transition-colors ${tap} ${mode === 'preview' ? 'bg-[#5b4bdb] text-white font-medium' : 'text-[#616161] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]'}`}
+                        className={`px-2 py-0.5 text-[11px] transition-colors ${tap} ${mode === 'preview' ? 'bg-accent text-white font-medium' : 'text-ink-soft dark:text-ink-dark hover:bg-hover dark:hover:bg-raised-dark'}`}
                         onClick={() => onModeChange('preview')}
                         data-testid="canvas-panel-mode-preview"
                     >
@@ -225,7 +225,7 @@ export function CanvasPanelHeader({
                     </button>
                     <button
                         type="button"
-                        className={`px-2 py-0.5 text-[11px] transition-colors ${tap} ${mode === 'edit' ? 'bg-[#5b4bdb] text-white font-medium' : 'text-[#616161] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]'}`}
+                        className={`px-2 py-0.5 text-[11px] transition-colors ${tap} ${mode === 'edit' ? 'bg-accent text-white font-medium' : 'text-ink-soft dark:text-ink-dark hover:bg-hover dark:hover:bg-raised-dark'}`}
                         onClick={() => onModeChange('edit')}
                         data-testid="canvas-panel-mode-edit"
                     >
@@ -234,16 +234,16 @@ export function CanvasPanelHeader({
                 </div>
             )}
             {narrow && canExport && exporter.exportStatus && (
-                <span className="text-[10px] text-[#848484] px-1" data-testid="canvas-panel-export-status">{exporter.exportStatus}</span>
+                <span className="text-[10px] text-ink-faint px-1" data-testid="canvas-panel-export-status">{exporter.exportStatus}</span>
             )}
             {!narrow && canExport && (
                 <div className="relative shrink-0">
                     {exporter.exportStatus ? (
-                        <span className="text-[10px] text-[#848484] px-1" data-testid="canvas-panel-export-status">{exporter.exportStatus}</span>
+                        <span className="text-[10px] text-ink-faint px-1" data-testid="canvas-panel-export-status">{exporter.exportStatus}</span>
                     ) : (
                         <button
                             type="button"
-                            className="px-2 py-0.5 text-[11px] rounded text-[#616161] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d] transition-colors"
+                            className="px-2 py-0.5 text-[11px] rounded text-ink-soft dark:text-ink-dark hover:bg-hover dark:hover:bg-raised-dark transition-colors"
                             onClick={() => exporter.setExportOpen(open => !open)}
                             data-testid="canvas-panel-export"
                         >
@@ -251,19 +251,19 @@ export function CanvasPanelHeader({
                         </button>
                     )}
                     {exporter.exportOpen && (
-                        <div className="absolute right-0 top-6 z-20 min-w-[150px] rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] shadow-md py-1" data-testid="canvas-panel-export-menu">
+                        <div className="absolute right-0 top-6 z-20 min-w-[150px] rounded-md border border-line dark:border-line-dark bg-white dark:bg-panel-dark shadow-md py-1" data-testid="canvas-panel-export-menu">
                             {!kind.isImage && (
-                                <button type="button" className="block w-full text-left px-3 py-1.5 text-[12px] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]" onClick={() => void exporter.copyContent()} data-testid="canvas-panel-export-copy">
+                                <button type="button" className="block w-full text-left px-3 py-1.5 text-[12px] text-ink dark:text-ink-dark hover:bg-hover dark:hover:bg-raised-dark" onClick={() => void exporter.copyContent()} data-testid="canvas-panel-export-copy">
                                     {tr('canvas.copyContent')}
                                 </button>
                             )}
-                            <button type="button" className="block w-full text-left px-3 py-1.5 text-[12px] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]" onClick={exporter.download} data-testid="canvas-panel-export-download">
+                            <button type="button" className="block w-full text-left px-3 py-1.5 text-[12px] text-ink dark:text-ink-dark hover:bg-hover dark:hover:bg-raised-dark" onClick={exporter.download} data-testid="canvas-panel-export-download">
                                 {tr('canvas.downloadFile')}
                             </button>
                             {canvasTypeOf(canvas) !== 'kusto' && !kind.isHtml && !kind.isImage && (
                                 <button
                                     type="button"
-                                    className="block w-full text-left px-3 py-1.5 text-[12px] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]"
+                                    className="block w-full text-left px-3 py-1.5 text-[12px] text-ink dark:text-ink-dark hover:bg-hover dark:hover:bg-raised-dark"
                                     onClick={() => void exporter.exportHtml()}
                                     data-testid="canvas-panel-export-html"
                                 >
@@ -271,7 +271,7 @@ export function CanvasPanelHeader({
                                 </button>
                             )}
                             {canvasTypeOf(canvas) === 'markdown' && (
-                                <button type="button" className="block w-full text-left px-3 py-1.5 text-[12px] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]" onClick={() => void exporter.saveToNotes()} data-testid="canvas-panel-export-notes">
+                                <button type="button" className="block w-full text-left px-3 py-1.5 text-[12px] text-ink dark:text-ink-dark hover:bg-hover dark:hover:bg-raised-dark" onClick={() => void exporter.saveToNotes()} data-testid="canvas-panel-export-notes">
                                     {tr('canvas.saveToNotes')}
                                 </button>
                             )}
@@ -285,7 +285,7 @@ export function CanvasPanelHeader({
             {kustoEnabled && kind.isKusto && (
                 <button
                     type="button"
-                    className="px-2 py-0.5 text-[11px] rounded text-[#616161] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d] transition-colors disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+                    className="px-2 py-0.5 text-[11px] rounded text-ink-soft dark:text-ink-dark hover:bg-hover dark:hover:bg-raised-dark transition-colors disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
                     onClick={onCreateKusto}
                     disabled={creatingKusto}
                     title={tr('canvas.createANewBlankKustoQuery')}
@@ -307,7 +307,7 @@ export function CanvasPanelHeader({
             {comments && (
                 <button
                     type="button"
-                    className={`${iconBtn} w-auto px-1 gap-0.5 ${comments.open ? 'text-[#5b4bdb] dark:text-[#8577f5] bg-[#efedfc] dark:bg-[#2d2a45]' : ''}`}
+                    className={`${iconBtn} w-auto px-1 gap-0.5 ${comments.open ? 'text-accent dark:text-accent-dark bg-[#efedfc] dark:bg-[#2d2a45]' : ''}`}
                     onClick={comments.onToggle}
                     aria-label={comments.open ? tr('canvas.hideComments') : tr('canvas.showComments')}
                     aria-pressed={comments.open}

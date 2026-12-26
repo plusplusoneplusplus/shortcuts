@@ -138,7 +138,7 @@ function RenderedMarkdown({ content, selectionContext, resolveImage }: {
             <div className="relative">
                 <div
                     ref={containerRef}
-                    className="markdown-body md-document p-4 text-sm text-[#1e1e1e] dark:text-[#cccccc]"
+                    className="markdown-body md-document p-4 text-sm text-ink dark:text-ink-dark"
                     data-testid="preview-markdown"
                     dangerouslySetInnerHTML={{ __html: html }}
                 />
@@ -272,14 +272,14 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
                 >
                     {!isTrusted && (error || isOversized || displayBlob?.encoding === 'base64') && (
                         <button type="button" onClick={download} disabled={downloading}
-                            className="text-xs px-2 py-0.5 rounded bg-white dark:bg-[#2d2d2d] border border-[#c8c8c8] dark:border-[#555]"
+                            className="text-xs px-2 py-0.5 rounded bg-white dark:bg-raised-dark border border-[#c8c8c8] dark:border-line-dark-strong"
                             data-testid="preview-download">
                             {downloading ? tr('repoDetail.downloading') : tr('common.download')}
                         </button>
                     )}
                     {isDirty && !isTrusted && (
                         <button
-                            className="text-[10px] px-2 py-0.5 rounded bg-[#5b4bdb] text-white hover:bg-[#4a3bcc] disabled:opacity-50 transition-colors shadow-sm"
+                            className="text-[10px] px-2 py-0.5 rounded bg-accent text-white hover:bg-accent-strong disabled:opacity-50 transition-colors shadow-sm"
                             onClick={session.handleSave}
                             disabled={isSaving || deleting}
                             data-testid="save-btn"
@@ -289,7 +289,7 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
                     )}
                     {isDirty && !isTrusted && (
                         <button
-                            className="text-[10px] px-2 py-0.5 rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#2d2d2d] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f0f0f0] dark:hover:bg-[#3c3c3c] disabled:opacity-50 transition-colors shadow-sm"
+                            className="text-[10px] px-2 py-0.5 rounded border border-[#c8c8c8] dark:border-line-dark-strong bg-white dark:bg-raised-dark text-ink dark:text-ink-dark hover:bg-hover-soft dark:hover:bg-line-dark disabled:opacity-50 transition-colors shadow-sm"
                             onClick={session.handleDiscard}
                             disabled={isSaving || deleting}
                             title={tr('repoDetail.discardUnsavedChanges')}
@@ -305,17 +305,17 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
                         <ReloadFromDiskButton onReload={reload.request} busy={reload.busy} />
                     )}
                     {markdown.canPreview && (
-                        <div role="group" aria-label={tr('repoDetail.markdownView')} className="flex rounded border border-[#bcbcbc] bg-[#fafafa] text-xs dark:border-[#555] dark:bg-[#252525]">
+                        <div role="group" aria-label={tr('repoDetail.markdownView')} className="flex rounded border border-[#bcbcbc] bg-[#fafafa] text-xs dark:border-line-dark-strong dark:bg-[#252525]">
                             {(['Rendered', 'Raw'] as const).map(mode => (
                                 <button
                                     key={mode === 'Rendered' ? tr('repoDetail.rendered') : tr('repoDetail.raw')}
                                     type="button"
                                     aria-pressed={(mode === 'Rendered') === markdown.showRendered}
                                     onClick={mode === 'Rendered' ? markdown.showRenderedView : markdown.showRaw}
-                                    className={`rounded px-2 py-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb] ${
+                                    className={`rounded px-2 py-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ${
                                         (mode === 'Rendered') === markdown.showRendered
-                                            ? 'bg-[#5b4bdb] text-white'
-                                            : 'text-[#555] hover:bg-black/5 dark:text-[#ccc] dark:hover:bg-white/10'
+                                            ? 'bg-accent text-white'
+                                            : 'text-[#555] hover:bg-black/5 dark:text-ink-dark dark:hover:bg-white/10'
                                     }`}
                                 >
                                     {mode === 'Rendered' ? tr('repoDetail.rendered') : tr('repoDetail.raw')}
@@ -325,7 +325,7 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
                     )}
                     {onClose && (
                         <button
-                            className="w-5 h-5 flex items-center justify-center rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/5 dark:hover:bg-white/10 text-sm transition-colors"
+                            className="w-5 h-5 flex items-center justify-center rounded text-ink-faint hover:text-ink dark:hover:text-ink-dark hover:bg-black/5 dark:hover:bg-white/10 text-sm transition-colors"
                             onClick={onClose}
                             title={tr('repoDetail.closePreview')}
                             data-testid="preview-close-btn"
@@ -337,12 +337,12 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
             )}
 
             {loading ? (
-                <div className="flex items-center justify-center gap-2 h-full text-xs text-[#848484]" data-testid="preview-loading">
+                <div className="flex items-center justify-center gap-2 h-full text-xs text-ink-faint" data-testid="preview-loading">
                     <Spinner size="sm" />{' '}{tr('repoDetail.loadingFileName', { fileName })}
                 </div>
             ) : error ? (
                 <div className="flex items-center gap-2 px-4 py-4" data-testid="preview-error">
-                    <span className="text-xs text-[#d32f2f] dark:text-[#f48771]">{error}</span>
+                    <span className="text-xs text-danger dark:text-danger-dark">{error}</span>
                     <Button variant="secondary" size="sm" onClick={retry} data-testid="preview-retry-btn">{tr('common.retry')}</Button>
                 </div>
             ) : displayBlob ? (
@@ -386,7 +386,7 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
                 </MarkdownFileLinkScope>
             ) : null}
             {!loading && !error && isOversized && (
-                <div className="absolute bottom-1 left-3 text-xs text-[#848484]" data-testid="preview-oversized">
+                <div className="absolute bottom-1 left-3 text-xs text-ink-faint" data-testid="preview-oversized">
                     {tr('repoDetail.fileExceeds10MbShowingA')}
                 </div>
             )}
@@ -395,8 +395,8 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
                     role={reload.notice.error ? 'alert' : 'status'}
                     className={`absolute left-3 right-3 top-9 z-20 flex items-start gap-2 rounded border px-2 py-1 text-xs shadow-sm ${
                         reload.notice.error
-                            ? 'border-[#f1b8ad] bg-[#fdf0ee] text-[#a1260d] dark:border-[#5a1d1d] dark:bg-[#3a1d1d] dark:text-[#f48771]'
-                            : 'border-[#c8c8c8] bg-white text-[#1e1e1e] dark:border-[#555] dark:bg-[#2d2d2d] dark:text-[#cccccc]'
+                            ? 'border-[#f1b8ad] bg-[#fdf0ee] text-[#a1260d] dark:border-[#5a1d1d] dark:bg-[#3a1d1d] dark:text-danger-dark'
+                            : 'border-[#c8c8c8] bg-white text-ink dark:border-line-dark-strong dark:bg-raised-dark dark:text-ink-dark'
                     }`}
                     data-testid="file-reload-notice"
                 >
@@ -421,12 +421,12 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
                 />
             )}
             {blameState.status === 'loading' && (
-                <div role="status" className="absolute bottom-1 left-3 z-10 flex items-center gap-1 text-xs text-[#848484]" data-testid="file-blame-loading">
+                <div role="status" className="absolute bottom-1 left-3 z-10 flex items-center gap-1 text-xs text-ink-faint" data-testid="file-blame-loading">
                     <Spinner size="sm" />{' '}{tr('repoDetail.loadingBlame')}
                 </div>
             )}
             {blameState.status === 'error' && (
-                <div role="alert" className="absolute bottom-1 left-3 z-10 flex items-center gap-2 rounded border border-[#f1b8ad] bg-[#fdf0ee] px-2 py-0.5 text-xs text-[#a1260d] dark:border-[#5a1d1d] dark:bg-[#3a1d1d] dark:text-[#f48771]" data-testid="file-blame-error">
+                <div role="alert" className="absolute bottom-1 left-3 z-10 flex items-center gap-2 rounded border border-[#f1b8ad] bg-[#fdf0ee] px-2 py-0.5 text-xs text-[#a1260d] dark:border-[#5a1d1d] dark:bg-[#3a1d1d] dark:text-danger-dark" data-testid="file-blame-error">
                     <span>{tr('repoDetail.blameUnavailableMessage', { message: blameState.message })}</span>
                     <button type="button" className="underline" onClick={blameState.retry}>{tr('common.retry')}</button>
                 </div>

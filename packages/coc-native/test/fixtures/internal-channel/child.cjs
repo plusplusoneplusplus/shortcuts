@@ -12,14 +12,14 @@ const server = http.createServer((req, res) => {
     if (req.url === '/api/health') {
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end('{"status":"ok"}');
-    } else if (req.url === '/front') {
+    } else if (req.url === '/api/front') {
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(JSON.stringify({
             pid: process.pid,
             secret: process.env.COC_FRONT_SECRET,
             internalPort: Number(process.env.COC_FRONT_INTERNAL_PORT),
         }));
-    } else if (req.url === '/exit') {
+    } else if (req.url === '/api/exit') {
         res.end('bye');
         setTimeout(() => process.exit(0), 50);
     } else {

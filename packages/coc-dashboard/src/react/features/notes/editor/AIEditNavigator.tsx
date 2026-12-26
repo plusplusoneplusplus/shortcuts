@@ -40,7 +40,7 @@ export function AIEditNavigator({ editCount, onNext, onDismiss, onDiscard, narro
 
     return (
         <div
-            className={`absolute ${anchor} z-10 flex items-center gap-1 bg-white dark:bg-[#252526] border border-[#c8e6c9] dark:border-[#2d4a2d] rounded-full shadow-md px-2.5 py-1 text-xs select-none`}
+            className={`absolute ${anchor} z-10 flex items-center gap-1 bg-white dark:bg-panel-dark border border-[#c8e6c9] dark:border-[#2d4a2d] rounded-full shadow-md px-2.5 py-1 text-xs select-none`}
             data-testid="ai-edit-navigator"
             aria-live="polite"
             aria-label={tr('notes.countAiEditsApplied', { count: editCount })}
@@ -48,18 +48,18 @@ export function AIEditNavigator({ editCount, onNext, onDismiss, onDiscard, narro
             <span className="text-green-600 dark:text-green-400 font-semibold">✦</span>
 
             {!narrow && (
-                <span className="text-[#333] dark:text-[#ccc] font-medium mx-0.5">
+                <span className="text-[#333] dark:text-ink-dark font-medium mx-0.5">
                     {tr('notes.countAiEdits', { count: editCount })}
                 </span>
             )}
 
             {narrow && (
-                <span className="text-[#333] dark:text-[#ccc] font-medium mx-0.5">{editCount}</span>
+                <span className="text-[#333] dark:text-ink-dark font-medium mx-0.5">{editCount}</span>
             )}
 
             <button
                 onClick={onNext}
-                className="text-[#5b4bdb] hover:text-[#4a3bcc] dark:text-[#4fc3f7] dark:hover:text-[#81d4fa] font-bold leading-none px-1 py-0.5 rounded"
+                className="text-accent hover:text-accent-strong dark:text-[#4fc3f7] dark:hover:text-[#81d4fa] font-bold leading-none px-1 py-0.5 rounded"
                 title={tr('notes.jumpToNextAiEdit')}
                 aria-label={tr('notes.jumpToNextAiEdit')}
                 data-testid="ai-edit-navigator-next"

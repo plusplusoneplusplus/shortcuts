@@ -18,7 +18,8 @@ import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../helpers/sandbox-rest-routes';
-import { SandboxError, SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
+import { SandboxError, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
+import { SandboxService } from '../../helpers/sandbox-service';
 import { LISTING_WAIT_MS, RemoteProjectChats } from '../../../src/server/sandboxes/remote-project-chats';
 import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
 import { registerSandboxHost } from '../../helpers/sandbox-host-rpc';
@@ -67,7 +68,7 @@ function httpPeers(fetchImpl: typeof fetch = remoteFetch): Pick<PeerChannel, 're
 let remoteBase = '';
 
 async function listen(routes: Route[], mcp?: (req: http.IncomingMessage, res: http.ServerResponse) => boolean): Promise<{ server: http.Server; url: string }> {
-    const router = createRouter({ routes, spaHtml: '' });
+    const router = createRouter({ routes });
     const server = http.createServer((req, res) => { if (!mcp?.(req, res)) router(req, res); });
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', () => resolve()));
     return { server, url: `http://127.0.0.1:${(server.address() as { port: number }).port}` };

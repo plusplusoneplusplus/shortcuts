@@ -1,10 +1,10 @@
 //! `coc-server`: the Rust front of the CoC server (strangler step 1).
 //!
 //! It owns the public HTTP port, starts the Node server (`coc serve`) on a
-//! free loopback port and reverse-proxies every request and WebSocket upgrade
-//! to it. Connect methods move here one service at a time: a service whose
+//! free loopback port and reverse-proxies the requests it does not
+//! answer to it; pages and WebSockets are its own. A service whose
 //! `COC_SERVICE_OWNER_<SERVICE>` is `server` has the methods with a Rust
-//! handler answered here (`services`); every service is Node's by default.
+//! handler answered here (`services`).
 //! The Node child calls back into it over the internal channel (`internal`),
 //! a separate loopback port for store calls, and for the turns this process
 //! runs for it when a provider's `COC_TURN_OWNER_<PROVIDER>` is `server`
@@ -94,7 +94,6 @@ mod own_mcp_servers;
 mod own_messages;
 mod own_pages;
 mod own_peers;
-mod own_phones;
 mod own_project_care;
 mod own_project_pauses;
 mod own_projects;
@@ -116,6 +115,7 @@ pub mod peer_links;
 pub mod peer_rpc;
 pub mod peer_rpc_client;
 pub mod phone_ports;
+pub mod phones;
 pub mod plan_pr_watches;
 pub mod pr_watches;
 mod project_clones;
@@ -823,9 +823,6 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         if let Some(browser) = &stores.server_browser {
                             browser.connect(&node);
                         }
-                        if let Some(pairings) = &stores.pairings {
-                            pairings.connect(&node);
-                        }
                         if let Some(tools) = &stores.agent_tools {
                             tools.connect(&node);
                         }
@@ -881,9 +878,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         if let Some(answers) = &own_answers {
                             answers.serve_health(&mut services);
                             answers.serve_mcp(&mut services, mcp);
-                            if let Some(servers) = &stores.remote_servers {
-                                services.relay_with(RemoteRelay::to(servers));
-                            }
+                        }
+                        if let Some(servers) = &stores.remote_servers {
+                            services.relay_with(RemoteRelay::to(servers));
                         }
                         services
                     });

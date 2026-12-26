@@ -12,7 +12,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { sandboxClonePath as clonePath } from '@plusplusoneplusplus/coc-native';
-import { SandboxService, SandboxError, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
+import { SandboxError, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
+import { SandboxService } from '../../helpers/sandbox-service';
 import {
     backfillSandboxPullRequests,
     bindDetectedSandboxPullRequests,

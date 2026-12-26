@@ -48,15 +48,15 @@ export function CommentsSidebar({ comments, selectedThreadId, onThreadSelect, on
         <div className="flex flex-col h-full" data-testid="comments-sidebar">
             <div
                 data-testid="comments-header"
-                className="flex items-center justify-between px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]"
+                className="flex items-center justify-between px-3 py-2 border-b border-line dark:border-line-dark"
             >
                 <div className="flex items-center">
-                    <span className="text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
+                    <span className="text-xs font-semibold text-ink dark:text-ink-dark">
                         {tr('notes.comments2')}
                     </span>
                     <span
                         data-testid="comments-count-badge"
-                        className="inline-flex ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] bg-[#5b4bdb]/10 text-[#5b4bdb]"
+                        className="inline-flex ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] bg-accent/10 text-accent"
                     >
                         {comments.totalCount}
                     </span>
@@ -64,7 +64,7 @@ export function CommentsSidebar({ comments, selectedThreadId, onThreadSelect, on
                 {onResolveWithAI && comments.openCount > 0 && (
                     <button
                         data-testid="resolve-with-ai-btn"
-                        className="text-[10px] px-2 py-0.5 rounded-full bg-[#5b4bdb]/10 text-[#5b4bdb] hover:bg-[#5b4bdb]/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="text-[10px] px-2 py-0.5 rounded-full bg-accent/10 text-accent hover:bg-accent/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         disabled={comments.resolveWithAILoading}
                         onMouseDown={e => {
                             e.preventDefault();
@@ -79,7 +79,7 @@ export function CommentsSidebar({ comments, selectedThreadId, onThreadSelect, on
             {/* Filter tabs */}
             <div
                 data-testid="comments-filter"
-                className="flex items-center gap-1 px-3 py-1.5 border-b border-[#e0e0e0] dark:border-[#3c3c3c]"
+                className="flex items-center gap-1 px-3 py-1.5 border-b border-line dark:border-line-dark"
             >
                 {FILTER_TABS.map(tab => (
                     <button
@@ -87,8 +87,8 @@ export function CommentsSidebar({ comments, selectedThreadId, onThreadSelect, on
                         data-testid={`filter-${tab.name}`}
                         className={
                             comments.filter === tab.name
-                                ? 'text-[10px] px-2 py-0.5 rounded-full transition-colors bg-[#5b4bdb] text-white'
-                                : 'text-[10px] px-2 py-0.5 rounded-full transition-colors text-[#616161] dark:text-[#999] hover:bg-black/[0.04] dark:hover:bg-white/[0.04]'
+                                ? 'text-[10px] px-2 py-0.5 rounded-full transition-colors bg-accent text-white'
+                                : 'text-[10px] px-2 py-0.5 rounded-full transition-colors text-ink-soft dark:text-ink-dark-faint hover:bg-black/[0.04] dark:hover:bg-white/[0.04]'
                         }
                         onMouseDown={e => {
                             e.preventDefault();
@@ -104,7 +104,7 @@ export function CommentsSidebar({ comments, selectedThreadId, onThreadSelect, on
             {comments.loading && (
                 <div className="flex items-center justify-center py-8" data-testid="comments-loading">
                     <Spinner size="sm" />
-                    <span className="ml-2 text-xs text-[#848484] dark:text-[#666]">{tr('notes.loadingComments')}</span>
+                    <span className="ml-2 text-xs text-ink-faint dark:text-[#666]">{tr('notes.loadingComments')}</span>
                 </div>
             )}
 
@@ -112,7 +112,7 @@ export function CommentsSidebar({ comments, selectedThreadId, onThreadSelect, on
                 <div className="px-3 py-2" data-testid="comments-error">
                     <span className="text-xs text-red-500 dark:text-red-400">{comments.error}</span>
                     <button
-                        className="ml-2 text-xs text-[#5b4bdb] underline"
+                        className="ml-2 text-xs text-accent underline"
                         onMouseDown={e => {
                             e.preventDefault();
                             comments.reload();
@@ -125,7 +125,7 @@ export function CommentsSidebar({ comments, selectedThreadId, onThreadSelect, on
 
             {!comments.loading && !comments.error && comments.threads.length === 0 && (
                 <div
-                    className="flex flex-col items-center justify-center py-8 gap-2 text-xs text-[#848484] dark:text-[#666] italic select-none"
+                    className="flex flex-col items-center justify-center py-8 gap-2 text-xs text-ink-faint dark:text-[#666] italic select-none"
                     data-testid="comments-empty"
                 >
                     <span className="text-2xl">💬</span>

@@ -257,11 +257,11 @@ export function Router() {
     // the admin dialog, and is simply revealed again on close.
     if (renderedTab === 'reports') {
         return invalidHash
-            ? <div role="alert" className="p-4 text-sm text-[#d32f2f]">{tr('layout.invalidLink')}</div>
+            ? <div role="alert" className="p-4 text-sm text-danger">{tr('layout.invalidLink')}</div>
             : <StubView id="view-reports" label={tr('layout.reports')} />;
     }
     return <div className="flex h-full min-h-0 flex-col">
-        {invalidHash && <div role="alert" className="p-4 text-sm text-[#d32f2f]">{tr('layout.invalidLink')}</div>}
+        {invalidHash && <div role="alert" className="p-4 text-sm text-danger">{tr('layout.invalidLink')}</div>}
         <div className="min-h-0 flex-1"><ReposView /></div>
     </div>;
 }

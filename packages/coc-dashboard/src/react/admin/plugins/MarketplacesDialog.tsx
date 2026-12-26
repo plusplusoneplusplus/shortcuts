@@ -35,7 +35,7 @@ export function MarketplacesDialog({ api, state, run, onClose }: { api: PluginsA
                 {marketplaces.length === 0
                     ? <p className={cn('m-0 text-[13px]', MUTED)} data-testid="plugins-marketplaces-empty">{tr('admin.noMarketplacesYet')}</p>
                     : (
-                        <ul className={cn('m-0 list-none divide-y divide-[#e0e0e0] rounded-lg border p-0 dark:divide-[#3c3c3c]', LINE)}>
+                        <ul className={cn('m-0 list-none divide-y divide-line rounded-lg border p-0 dark:divide-line-dark', LINE)}>
                             {marketplaces.map(m => (
                                 <li key={m.name} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5" data-testid={`marketplace-row-${m.name}`}>
                                     <span className="min-w-[180px] flex-1">
@@ -92,7 +92,7 @@ export function SuggestedMarketplaces({ api, marketplaces, run, heading }: { api
     return (
         <div data-testid="plugins-suggested-marketplaces">
             {heading && <h3 className="m-0 mb-1.5 text-[13px] font-semibold">{tr('admin.suggested')}</h3>}
-            <ul className={cn('m-0 list-none divide-y divide-[#e0e0e0] rounded-lg border p-0 dark:divide-[#3c3c3c]', LINE)}>
+            <ul className={cn('m-0 list-none divide-y divide-line rounded-lg border p-0 dark:divide-line-dark', LINE)}>
                 {suggestions.map(s => (
                     <li key={s.source} className="flex items-center gap-3 px-3 py-2.5" data-testid={`suggested-marketplace-${s.source}`}>
                         <span className="min-w-0 flex-1">

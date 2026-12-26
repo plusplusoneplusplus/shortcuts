@@ -209,7 +209,7 @@ describe('RalphSessionRow', () => {
         render(<RalphSessionRow session={makeSession()} {...defaultProps} />);
         const row = screen.getByTestId('ralph-session-row');
         expect(row.getAttribute('data-partial')).toBe('false');
-        expect(row.className).not.toMatch(/border-l-\[#5b4bdb\]/);
+        expect(row.className).not.toMatch(/border-l-accent/);
     });
 
     it('renders a dimmed partial accent (data-partial="true") when some children are selected', () => {
@@ -225,8 +225,8 @@ describe('RalphSessionRow', () => {
         // Row is NOT fully selected while partial.
         expect(row.getAttribute('data-selected')).toBe('false');
         // Uses the light/dark selection accent at reduced opacity.
-        expect(row.className).toMatch(/border-l-\[#5b4bdb\]\/50/);
-        expect(row.className).toMatch(/dark:border-l-\[#8577f5\]\/50/);
+        expect(row.className).toMatch(/border-l-accent\/50/);
+        expect(row.className).toMatch(/dark:border-l-accent-dark\/50/);
     });
 
     it('full range selection takes precedence over the partial indicator', () => {
@@ -241,7 +241,7 @@ describe('RalphSessionRow', () => {
         const row = screen.getByTestId('ralph-session-row');
         expect(row.getAttribute('data-selected')).toBe('true');
         expect(row.getAttribute('data-partial')).toBe('false');
-        expect(row.className).not.toMatch(/border-l-\[#5b4bdb\]/);
+        expect(row.className).not.toMatch(/border-l-accent/);
     });
 
     it('navigation selection (selectedSessionId) suppresses the partial indicator', () => {

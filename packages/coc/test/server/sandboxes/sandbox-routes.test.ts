@@ -15,7 +15,8 @@ import { execFileSync } from 'child_process';
 import { sandboxClonePath as clonePath } from '@plusplusoneplusplus/coc-native';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerSandboxRoutes } from '../helpers/sandbox-rest-routes';
-import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
+import type { SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
+import { SandboxService } from '../../helpers/sandbox-service';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import type { Route } from '../../../src/server/types';
 import { EnvironmentStore } from '@plusplusoneplusplus/coc-native';
@@ -97,7 +98,7 @@ describe('repo sandbox host', () => {
         service = new SandboxService({ dataDir, store, isEnabled: () => enabled, maxSandboxes: () => max, location: () => location, git: runner });
         const routes: Route[] = [];
         registerSandboxRoutes(routes, service);
-        server = http.createServer(createRouter({ routes, spaHtml: '' }));
+        server = http.createServer(createRouter({ routes }));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', () => resolve()));
         baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     });

@@ -23,7 +23,7 @@ vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
 }));
 
 import { createRequestHandler } from '../../src/server/router';
-import { getDashboardBuildId } from '../../src/server/spa/html-template';
+import { getDashboardBuildId } from '../../src/server/spa/dashboard-dist';
 import { getOrCreateServerIdentity } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { Route } from '../../src/server/types';
@@ -81,7 +81,7 @@ describe('GET /api/health', () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-health-identity-'));
         serverIdentity = getOrCreateServerIdentity(dataDir);
         const routes: Route[] = [];
-        const handler = createRequestHandler({ routes, spaHtml: '<html></html>', store, serverIdentity });
+        const handler = createRequestHandler({ routes, store, serverIdentity });
         server = http.createServer(handler);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
         const addr = server.address() as { port: number };
@@ -139,7 +139,7 @@ describe('GET /api/health', () => {
 
     it('advertises the same identity when served through a different port', async () => {
         const other = http.createServer(createRequestHandler({
-            routes: [], spaHtml: '', store, serverIdentity: getOrCreateServerIdentity(dataDir),
+            routes: [], store, serverIdentity: getOrCreateServerIdentity(dataDir),
         }));
         await new Promise<void>((resolve) => other.listen(0, '127.0.0.1', resolve));
         try {

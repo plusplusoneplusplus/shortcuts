@@ -9,8 +9,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
-import { ENGINES } from './engines';
-import { type SandboxEngine, type SandboxGitRunner } from '../../../../src/server/sandboxes/sandbox-manager';
+import { openManager } from './open-manager';
+import { type SandboxGitRunner, type SandboxManager } from '../../../../src/server/sandboxes/sandbox-manager';
 
 const URL_APP = 'https://git.example.test/acme/app.git';
 
@@ -18,7 +18,7 @@ function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf-8' });
 }
 
-describe.each(ENGINES)('SandboxManager prewarming (%s)', (_engine, openManager) => {
+describe('SandboxManager prewarming', () => {
     let tmp: string;
     let work: string;
     let records: Map<string, SandboxInfo>;
@@ -27,7 +27,7 @@ describe.each(ENGINES)('SandboxManager prewarming (%s)', (_engine, openManager) 
     let prepareLocation: () => Promise<void>;
     let setups: Array<{ command: string; cwd: string }>;
     let now: string;
-    let manager: SandboxEngine;
+    let manager: SandboxManager;
 
     function commit(file: string, text: string): string {
         fs.writeFileSync(path.join(work, file), text);

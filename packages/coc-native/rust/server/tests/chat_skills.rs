@@ -2,9 +2,7 @@
 //! chat's agent gets. That it picks what Node does is checked by coc's
 //! `test/conformance/rust-front-chat-skills.conformance.test.ts`.
 
-mod common;
-
-use common::Front;
+use crate::common::Front;
 use serde_json::{json, Value};
 
 #[tokio::test]

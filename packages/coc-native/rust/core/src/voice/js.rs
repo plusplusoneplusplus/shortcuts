@@ -1,28 +1,7 @@
 //! The bits of JavaScript string and RegExp behaviour the voice rules rely on.
 
+pub use coc_base::js_text::{is_js_space, js_trim as trim, utf16_len as len16};
 use regress::{Match, Regex};
-
-/// JavaScript's `\s` (WhiteSpace and LineTerminator), which `String.trim`
-/// and `split(/\s+/)` use. Unlike Rust's `char::is_whitespace` it has U+FEFF
-/// and lacks U+0085.
-pub fn is_js_space(c: char) -> bool {
-    matches!(
-        c,
-        '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200A}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202F}'
-                | '\u{205F}'
-                | '\u{3000}'
-                | '\u{FEFF}'
-    )
-}
-
-/// `String.prototype.trim`.
-pub fn trim(text: &str) -> &str {
-    text.trim_matches(is_js_space)
-}
 
 /// `text.trim().split(/\s+/)`: `[""]` for blank text.
 pub fn split_words(text: &str) -> Vec<&str> {
@@ -31,11 +10,6 @@ pub fn split_words(text: &str) -> Vec<&str> {
         return vec![""];
     }
     trimmed.split(is_js_space).filter(|w| !w.is_empty()).collect()
-}
-
-/// `text.length`.
-pub fn len16(text: &str) -> usize {
-    text.encode_utf16().count()
 }
 
 /// `text.slice(-max)` for a non-negative `max`, without half a surrogate pair.

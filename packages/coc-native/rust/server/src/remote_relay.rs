@@ -1,7 +1,6 @@
 //! `/remote/<address of another CoC server>/…`: a dashboard opened at another
 //! address than this computer's own can't reach the servers known here, so it
-//! asks them through this one. Node's `server/servers/remote-proxy.ts`, for a
-//! server without Node. The phone gate has judged the request before
+//! asks them through this one. The phone gate has judged the request before
 //! (`phone_ports`).
 //!
 //! Only the API of a server on the list is reached, only pages of this server

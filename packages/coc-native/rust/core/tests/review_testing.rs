@@ -3,13 +3,11 @@
 use std::path::Path;
 use std::process::Command;
 
+use crate::chat_database;
 use coc_native_core::forge_git::repo::RepoGit;
 use coc_native_core::review_testing::cases::{self, Cases};
 use coc_native_core::review_testing::folder;
 use coc_native_core::review_testing::history::History;
-
-#[path = "support/chat_database.rs"]
-mod chat_database;
 
 struct Repo(tempfile::TempDir);
 

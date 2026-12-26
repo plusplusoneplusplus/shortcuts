@@ -459,3 +459,44 @@ fn project_paths_belong_to_the_member_that_contains_them() {
         assert_eq!(found, expected, "{case}");
     }
 }
+
+/// macOS's temp folder is a link (`/var` -> `/private/var`): a trusted folder
+/// or repo reached through a link holds what is asked for by its real path,
+/// and a link inside one still can't lead out of it.
+#[cfg(unix)]
+#[test]
+fn roots_reached_through_a_link_hold_their_real_paths() {
+    let dir = tempfile::tempdir().unwrap();
+    let real = fs::canonicalize(dir.path()).unwrap();
+    let (private, outside) = (real.join("private/var/T"), real.join("outside"));
+    fs::create_dir_all(private.join("repo")).unwrap();
+    fs::create_dir_all(&outside).unwrap();
+    fs::write(private.join("tool-output.txt"), "out\n").unwrap();
+    fs::write(outside.join("secret.txt"), "no\n").unwrap();
+    std::os::unix::fs::symlink(real.join("private/var"), real.join("var")).unwrap();
+    std::os::unix::fs::symlink(&outside, private.join("repo/away")).unwrap();
+    let linked = |path: &str| real.join("var/T").join(path).to_string_lossy().into_owned();
+    let workspace = PreviewWorkspace {
+        data_dir: linked("data"),
+        workspace_id: "ws".into(),
+        root_path: linked("repo"),
+        is_project: false,
+        members: Vec::new(),
+        checkouts: Vec::new(),
+        trusted_dirs: vec![linked("")],
+    };
+    let in_temp = private.join("tool-output.txt").to_string_lossy().into_owned();
+    let target = workspace.target(&in_temp).unwrap();
+    assert_eq!(target.real_path, in_temp);
+    let missing = private.join("gone.txt").to_string_lossy().into_owned();
+    let gone = workspace.target(&missing).unwrap_err();
+    assert!(matches!(&gone, Failure::Refused(r) if r.status_code == 404), "{gone:?}");
+    let away = workspace.target("away/secret.txt").unwrap_err();
+    assert!(
+        matches!(&away, Failure::Refused(r) if r.error.contains("outside allowed file roots")),
+        "{away:?}"
+    );
+    let elsewhere = outside.join("secret.txt").to_string_lossy().into_owned();
+    let refused = workspace.target(&elsewhere).unwrap_err();
+    assert!(matches!(&refused, Failure::Refused(r) if r.status_code == 403), "{refused:?}");
+}

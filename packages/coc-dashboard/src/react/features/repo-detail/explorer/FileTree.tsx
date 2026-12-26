@@ -361,7 +361,7 @@ export function FileTree({
                     </div>
                 ) : rows.map(renderRow)}
                 {filterQuery && hideUnfetchedDirs && rows.length === 0 && (
-                    <div className="px-3 py-2 text-xs text-[#848484]" data-testid="file-tree-no-matches">
+                    <div className="px-3 py-2 text-xs text-ink-faint" data-testid="file-tree-no-matches">
                         {tr('repoDetail.noMatchingFiles')}
                     </div>
                 )}

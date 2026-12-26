@@ -82,13 +82,13 @@ export function ComposerMetaStrip({
     const ctxPctRounded = Math.round(ctxPct);
     const fillWidth = knownLimit ? Math.max(2, ctxPct) : 0;
     const ctxFillColor =
-        ctxPct > 80 ? 'bg-[#f14c4c] dark:bg-[#f48771]' :
+        ctxPct > 80 ? 'bg-danger-bright dark:bg-danger-dark' :
         ctxPct > 60 ? 'bg-[#e8912d] dark:bg-[#cca700]' :
-                      'bg-[#16825d] dark:bg-[#89d185]';
+                      'bg-success dark:bg-[#89d185]';
     const ctxTextColor =
-        ctxPct > 80 ? 'text-[#f14c4c] dark:text-[#f48771]' :
+        ctxPct > 80 ? 'text-danger-bright dark:text-danger-dark' :
         ctxPct > 60 ? 'text-[#e8912d] dark:text-[#cca700]' :
-                      'text-[#16825d] dark:text-[#89d185]';
+                      'text-success dark:text-[#89d185]';
     const ctxTitle = knownLimit
         ? tr('chat.contextWindowCtxUsedCtxLimitCtxPctValue', { ctxUsed: formatTokenCount(ctxUsed), ctxLimit: formatTokenCount(ctxLimit), ctxPct: ctxPct.toFixed(1), value: sessionModel ? ` · ${sessionModel}` : '', value2: autoCompact ? ` · ${autoCompact.label}` : '' })
         : tr('chat.contextWindowLimitUnknownValue', { value: autoCompact ? ` · ${autoCompact.label}` : '' });
@@ -141,7 +141,7 @@ export function ComposerMetaStrip({
                 <span
                     title={tr('chat.workingDirectoryTrimmedCwd', { trimmedCwd })}
                     data-testid="composer-cwd-chip"
-                    className="inline-flex items-center gap-1 h-[22px] px-2 rounded-sm border border-transparent text-[11px] text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:border-[#e0e0e0] dark:hover:border-[#3c3c3c] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] whitespace-nowrap min-w-0 transition-colors"
+                    className="inline-flex items-center gap-1 h-[22px] px-2 rounded-sm border border-transparent text-[11px] text-[#5a5a5a] dark:text-ink-dark-faint hover:bg-panel dark:hover:bg-hover-dark hover:border-line dark:hover:border-line-dark hover:text-ink dark:hover:text-ink-dark whitespace-nowrap min-w-0 transition-colors"
                 >
                     <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="flex-shrink-0 opacity-70">
                         <path d="M2 4a1 1 0 0 1 1-1h3.5l1.5 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4z" />
@@ -149,12 +149,12 @@ export function ComposerMetaStrip({
                     {!compact && (
                         <span aria-hidden="true" className="hidden sm:inline font-mono text-[9px] uppercase tracking-wider opacity-60">{tr('chat.cwd')}</span>
                     )}
-                    <code data-testid="composer-cwd-path" className="font-mono text-[10.5px] text-[#1e1e1e] dark:text-[#cccccc] truncate">
+                    <code data-testid="composer-cwd-path" className="font-mono text-[10.5px] text-ink dark:text-ink-dark truncate">
                         {compact ? basename(trimmedCwd!) : shortenPath(trimmedCwd!)}
                     </code>
                 </span>
                 {showCtx && (
-                    <span aria-hidden="true" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 flex-shrink-0" />
+                    <span aria-hidden="true" className="inline-block w-px h-[14px] bg-line dark:bg-line-dark mx-1 flex-shrink-0" />
                 )}
                 </span>
             )}
@@ -163,7 +163,7 @@ export function ComposerMetaStrip({
                     aria-label={ctxTitle}
                     data-testid="composer-ctx-fuel"
                     className={cn(
-                        'relative inline-flex items-center gap-1.5 h-[22px] rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#999999] flex-shrink-0',
+                        'relative inline-flex items-center gap-1.5 h-[22px] rounded-sm text-[11px] text-[#5a5a5a] dark:text-ink-dark-faint flex-shrink-0',
                         compact ? 'px-1' : 'px-2',
                     )}
                     {...ctxPopover.containerProps}
@@ -181,7 +181,7 @@ export function ComposerMetaStrip({
                     <span
                         data-testid="composer-ctx-bar"
                         className={cn(
-                            'relative w-[64px] h-[6px] rounded-full bg-[#e8e8e8] dark:bg-[#2d2d2d] border border-[#e0e0e0] dark:border-[#3c3c3c] overflow-hidden flex-shrink-0',
+                            'relative w-[64px] h-[6px] rounded-full bg-hover dark:bg-raised-dark border border-line dark:border-line-dark overflow-hidden flex-shrink-0',
                             compact ? 'hidden' : 'inline-block [@container_(max-width:159px)]:hidden',
                         )}
                     >
@@ -251,7 +251,7 @@ export function ComposerMetaStrip({
                 </span>
             )}
             {showProvider && (hasCwd || showCtx) && (
-                <span aria-hidden="true" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 flex-shrink-0" />
+                <span aria-hidden="true" className="inline-block w-px h-[14px] bg-line dark:bg-line-dark mx-1 flex-shrink-0" />
             )}
             {showProvider && (
                 <span
@@ -259,7 +259,7 @@ export function ComposerMetaStrip({
                     data-testid="composer-provider-badge"
                     className={activeProvider === 'claude'
                         ? 'inline-flex items-center gap-1 h-[22px] px-2 rounded-sm border border-violet-400/30 dark:border-violet-500/30 bg-violet-500/8 dark:bg-violet-500/8 text-[11px] text-violet-700 dark:text-violet-400 flex-shrink-0'
-                        : 'inline-flex items-center gap-1 h-[22px] px-2 rounded-sm border border-[#5b4bdb]/30 dark:border-[#8577f5]/30 bg-[#5b4bdb]/8 dark:bg-[#8577f5]/8 text-[11px] text-[#5b4bdb] dark:text-[#8577f5] flex-shrink-0'
+                        : 'inline-flex items-center gap-1 h-[22px] px-2 rounded-sm border border-accent/30 dark:border-accent-dark/30 bg-accent/8 dark:bg-accent-dark/8 text-[11px] text-accent dark:text-accent-dark flex-shrink-0'
                     }
                 >
                     {activeProvider === 'claude' ? (

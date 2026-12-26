@@ -201,10 +201,10 @@ function InputDialog({
             }
         >
             <div className="flex flex-col gap-1">
-                <label className="text-xs text-[#616161] dark:text-[#999]">{label}</label>
+                <label className="text-xs text-ink-soft dark:text-ink-dark-faint">{label}</label>
                 <input
                     type="text"
-                    className="w-full px-2 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:border-[#5b4bdb]"
+                    className="w-full px-2 py-1.5 text-sm rounded border border-line dark:border-line-dark bg-white dark:bg-line-dark text-ink dark:text-ink-dark focus:outline-none focus:border-accent"
                     value={name}
                     onChange={e => setName(e.target.value)}
                     onKeyDown={handleKeyDown}
@@ -326,7 +326,7 @@ export function AddCommentDialog({ open, quotedText, onConfirm, onClose }: AddCo
             <div className="flex flex-col gap-3">
                 {displayQuote && (
                     <div
-                        className="text-xs italic text-[#666] dark:text-[#999] border-l-2 border-[#5b4bdb] pl-2 py-0.5 truncate"
+                        className="text-xs italic text-[#666] dark:text-ink-dark-faint border-l-2 border-accent pl-2 py-0.5 truncate"
                         data-testid="add-comment-dialog-quote"
                         title={quotedText}
                     >
@@ -335,7 +335,7 @@ export function AddCommentDialog({ open, quotedText, onConfirm, onClose }: AddCo
                 )}
                 <textarea
                     ref={textareaRef}
-                    className="w-full px-2 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:border-[#5b4bdb] resize-none"
+                    className="w-full px-2 py-1.5 text-sm rounded border border-line dark:border-line-dark bg-white dark:bg-line-dark text-ink dark:text-ink-dark focus:outline-none focus:border-accent resize-none"
                     rows={4}
                     placeholder={tr('notes.addAComment')}
                     value={text}

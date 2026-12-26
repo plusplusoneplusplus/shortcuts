@@ -51,14 +51,14 @@ const ALL_EFFORT_PILL_OPTIONS: readonly EffortPillOption[] = [
         value: 'low',
         label: tr('chat.low'),
         title: tr('chat.lowEffortFastShallowReasoning'),
-        barClass: 'text-[#848484] dark:text-[#9e9e9e]',
+        barClass: 'text-ink-faint dark:text-[#9e9e9e]',
         filled: 1,
     },
     {
         value: 'medium',
         label: tr('chat.medium'),
         title: tr('chat.mediumEffortBalanced'),
-        barClass: 'text-[#5b4bdb] dark:text-[#8577f5]',
+        barClass: 'text-accent dark:text-accent-dark',
         filled: 2,
     },
     {
@@ -72,7 +72,7 @@ const ALL_EFFORT_PILL_OPTIONS: readonly EffortPillOption[] = [
         value: 'xhigh',
         label: tr('chat.extraHigh'),
         title: tr('chat.extraHighEffortMaximumReasoningDepth'),
-        barClass: 'text-[#cf222e] dark:text-[#ff7b72]',
+        barClass: 'text-gh-danger dark:text-[#ff7b72]',
         filled: 4,
     },
 ];
@@ -128,7 +128,7 @@ export function EffortPillSelector({
     const selectedOption = value ? options.find(o => o.value === value) : undefined;
     const triggerLabel = selectedOption?.label ?? tr('chat.auto');
     const triggerFilled = selectedOption?.filled ?? 0;
-    const triggerBarClass = selectedOption?.barClass ?? 'text-[#848484] dark:text-[#999]';
+    const triggerBarClass = selectedOption?.barClass ?? 'text-ink-faint dark:text-ink-dark-faint';
 
     return (
         <div
@@ -143,9 +143,9 @@ export function EffortPillSelector({
                 onClick={() => setOpen(o => !o)}
                 className={cn(
                     'ctool shrink-0 inline-flex items-center gap-1 h-[22px] px-1.5 rounded-sm text-[11px]',
-                    'text-[#5a5a5a] dark:text-[#cccccc]',
-                    'hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e]',
-                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50',
+                    'text-[#5a5a5a] dark:text-ink-dark',
+                    'hover:bg-panel dark:hover:bg-hover-dark hover:text-ink',
+                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50',
                     'min-w-0 max-w-[40vw] sm:max-w-[140px] transition-colors',
                     'disabled:opacity-50 disabled:cursor-not-allowed',
                 )}
@@ -158,7 +158,7 @@ export function EffortPillSelector({
                 aria-label={tr('chat.reasoningEffort')}
             >
                 <BarsIcon filled={triggerFilled} className={triggerBarClass} />
-                <span className="font-mono text-[10.5px] font-medium text-[#848484] dark:text-[#999] truncate [@container_(max-width:339px)]:hidden">
+                <span className="font-mono text-[10.5px] font-medium text-ink-faint dark:text-ink-dark-faint truncate [@container_(max-width:339px)]:hidden">
                     {triggerLabel}
                 </span>
                 <svg
@@ -177,7 +177,7 @@ export function EffortPillSelector({
                     className={cn(
                         'absolute bottom-full mb-1 left-0 z-[10000]',
                         'min-w-[140px] py-0.5 rounded-md shadow-lg',
-                        'bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c]',
+                        'bg-white dark:bg-panel-dark border border-line dark:border-line-dark',
                     )}
                     role="listbox"
                     aria-label={tr('chat.selectReasoningEffort')}
@@ -198,16 +198,16 @@ export function EffortPillSelector({
                         className={cn(
                             'w-full flex items-center gap-1.5 px-2 py-1.5 text-left text-[12px] cursor-pointer transition-colors',
                             value === null
-                                ? 'bg-[#f3f3f3] dark:bg-[#2a2d2e] text-[#1e1e1e] dark:text-[#cccccc]'
-                                : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e]',
+                                ? 'bg-panel dark:bg-hover-dark text-ink dark:text-ink-dark'
+                                : 'text-ink dark:text-ink-dark hover:bg-panel dark:hover:bg-hover-dark',
                         )}
                         data-testid="effort-pill-option-auto"
                         data-selected={value === null ? 'true' : 'false'}
                     >
-                        <BarsIcon filled={0} className="text-[#848484] dark:text-[#999]" />
+                        <BarsIcon filled={0} className="text-ink-faint dark:text-ink-dark-faint" />
                         <span className="font-medium leading-tight min-w-0 truncate">{tr('chat.auto')}</span>
                         {value === null && (
-                            <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 ml-auto text-[#5b4bdb] dark:text-[#8577f5]">
+                            <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 ml-auto text-accent dark:text-accent-dark">
                                 <path d="M3 8l4 4 6-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                             </svg>
                         )}
@@ -228,16 +228,16 @@ export function EffortPillSelector({
                                 className={cn(
                                     'w-full flex items-center gap-1.5 px-2 py-1.5 text-left text-[12px] cursor-pointer transition-colors',
                                     isSelected
-                                        ? 'bg-[#f3f3f3] dark:bg-[#2a2d2e] text-[#1e1e1e] dark:text-[#cccccc]'
-                                        : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e]',
+                                        ? 'bg-panel dark:bg-hover-dark text-ink dark:text-ink-dark'
+                                        : 'text-ink dark:text-ink-dark hover:bg-panel dark:hover:bg-hover-dark',
                                 )}
                                 data-testid={`effort-pill-option-${opt.value}`}
                                 data-selected={isSelected ? 'true' : 'false'}
                             >
-                                <BarsIcon filled={opt.filled} className={isSelected ? opt.barClass : 'text-[#848484] dark:text-[#999]'} />
+                                <BarsIcon filled={opt.filled} className={isSelected ? opt.barClass : 'text-ink-faint dark:text-ink-dark-faint'} />
                                 <span className="font-medium leading-tight min-w-0 truncate">{opt.label}</span>
                                 {isSelected && (
-                                    <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 ml-auto text-[#5b4bdb] dark:text-[#8577f5]">
+                                    <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 ml-auto text-accent dark:text-accent-dark">
                                         <path d="M3 8l4 4 6-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                                     </svg>
                                 )}

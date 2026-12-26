@@ -37,7 +37,7 @@ test.beforeAll(async () => {
 test('steered status stays compact, readable and separate from queued delivery', async ({ page }, testInfo) => {
     await page.route('http://steered.test/**', route => route.fulfill(
         new URL(route.request().url()).pathname === '/'
-            ? { contentType: 'text/html', body: '<html><body style="margin:0"><main id="fixture" class="p-4 bg-white dark:bg-[#1e1e1e]"></main></body></html>' }
+            ? { contentType: 'text/html', body: '<html><body style="margin:0"><main id="fixture" class="p-4 bg-white dark:bg-page-dark"></main></body></html>' }
             : { json: {} },
     ));
     await page.goto('http://steered.test/');

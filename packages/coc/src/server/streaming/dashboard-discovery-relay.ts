@@ -1,37 +1,15 @@
-import { randomUUID } from 'node:crypto';
-import { LiveRelay, loadNativeLiveRelays, type RelayClient } from '@plusplusoneplusplus/coc-native';
 import type { DashboardChatQuery, DashboardChatSearchResult, DashboardVisibleWorkspace } from '@plusplusoneplusplus/coc-shared/coc';
+import type { FrontPageSockets } from './front-page-sockets';
 
-export type DashboardDiscoveryClient = RelayClient;
-
-/**
- * Read-only, owner-scoped requests go to one dashboard, never broadcast/container
- * forwarding. Rust picks the dashboard and checks its answers.
- */
-export class DashboardDiscoveryRelay extends LiveRelay {
-    constructor() { super(new (loadNativeLiveRelays().NativeDashboardRelay)()); }
-
-    advertise(client: DashboardDiscoveryClient, workspaceId: unknown, revision: unknown, focused: unknown): void {
-        this.run({ op: 'advertise', workspaceId, revision, focused }, client);
-    }
-
-    disconnect(client: DashboardDiscoveryClient): void { this.close(client); }
-
-    reply(client: DashboardDiscoveryClient, reply: unknown, kind: 'workspaces' | 'chats' = 'workspaces'): void {
-        this.run({ op: 'reply', reply, kind }, client);
-    }
+/** Read-only, owner-scoped requests to one dashboard, which coc-server picks and whose answers it checks. */
+export class DashboardDiscoveryRelay {
+    constructor(private readonly pages: FrontPageSockets) {}
 
     listWorkspaces(workspaceId: string, signal?: AbortSignal): Promise<DashboardVisibleWorkspace[]> {
-        return this.question(workspaceId, undefined, signal);
+        return this.pages.ask('discover', { workspaceId, query: undefined }, signal);
     }
 
     searchChats(workspaceId: string, query: DashboardChatQuery, signal?: AbortSignal): Promise<DashboardChatSearchResult> {
-        return this.question(workspaceId, query ?? null, signal);
-    }
-
-    protected question<T>(workspaceId: string, query: DashboardChatQuery | null | undefined, signal?: AbortSignal): Promise<T> {
-        if (signal?.aborted) return Promise.reject(signal.reason);
-        const id = randomUUID();
-        return this.call({ op: 'ask', id, workspaceId, query }, 10_000, signal, () => ({ op: 'abort', id }));
+        return this.pages.ask('discover', { workspaceId, query: query ?? null }, signal);
     }
 }

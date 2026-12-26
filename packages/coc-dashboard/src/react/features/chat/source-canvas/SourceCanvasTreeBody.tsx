@@ -52,7 +52,7 @@ function FileIcon() {
 
 const rowClass =
     'w-full flex items-center gap-1.5 pr-3 py-1.5 lg:py-1 text-left text-sm lg:text-xs ' +
-    'cursor-pointer text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.04]';
+    'cursor-pointer text-ink dark:text-ink-dark hover:bg-black/[0.04] dark:hover:bg-white/[0.04]';
 
 interface TreeRowsProps {
     entries: ExplorerTreeEntry[];
@@ -107,7 +107,7 @@ function TreeRow({ entry, depth, tree, onNavigate }: {
                     <span
                         data-testid="source-canvas-tree-chevron"
                         className={cn(
-                            'w-3 flex-shrink-0 text-[10px] text-[#848484] inline-block transition-transform',
+                            'w-3 flex-shrink-0 text-[10px] text-ink-faint inline-block transition-transform',
                             isExpanded && 'rotate-90',
                         )}
                         aria-hidden="true"
@@ -124,7 +124,7 @@ function TreeRow({ entry, depth, tree, onNavigate }: {
             {isExpanded && folderError && (
                 <div
                     data-testid="source-canvas-tree-node-error"
-                    className="pr-3 py-1 text-[11px] text-[#cc4444] dark:text-[#f48771]"
+                    className="pr-3 py-1 text-[11px] text-[#cc4444] dark:text-danger-dark"
                     style={childIndent}
                 >
                     {folderError}
@@ -135,7 +135,7 @@ function TreeRow({ entry, depth, tree, onNavigate }: {
             )}
             {isExpanded && !isLoading && !folderError && children && children.length === 0 && (
                 <div
-                    className="pr-3 py-1 text-[11px] text-[#848484]"
+                    className="pr-3 py-1 text-[11px] text-ink-faint"
                     style={childIndent}
                     data-testid="source-canvas-tree-node-empty"
                 >
@@ -150,7 +150,7 @@ export function SourceCanvasTreeBody({ tree, folderName, onNavigate }: SourceCan
     if (tree.status === 'loading') {
         return (
             <div
-                className="flex items-center gap-2 p-4 text-xs text-[#848484]"
+                className="flex items-center gap-2 p-4 text-xs text-ink-faint"
                 data-testid="source-canvas-dir-loading"
             >
                 <Spinner size="sm" />{' '}{tr('chat.loadingFolderName', { folderName })}
@@ -162,19 +162,19 @@ export function SourceCanvasTreeBody({ tree, folderName, onNavigate }: SourceCan
         return (
             <div className="p-4 text-xs" data-testid="source-canvas-dir-error">
                 <div
-                    className="font-medium text-[#cc4444] dark:text-[#f48771]"
+                    className="font-medium text-[#cc4444] dark:text-danger-dark"
                     data-testid="source-canvas-dir-error-msg"
                 >
                     {tr('chat.couldntLoadResolvedPath', { resolvedPath: tree.resolvedPath || folderName })}
                 </div>
-                {tree.error && <div className="mt-1 text-[#848484]">{tree.error}</div>}
+                {tree.error && <div className="mt-1 text-ink-faint">{tree.error}</div>}
             </div>
         );
     }
 
     if (tree.rootEntries.length === 0) {
         return (
-            <div className="p-4 text-xs text-[#848484]" data-testid="source-canvas-dir-empty">
+            <div className="p-4 text-xs text-ink-faint" data-testid="source-canvas-dir-empty">
                 {tr('chat.thisFolderIsEmpty')}
             </div>
         );
@@ -184,7 +184,7 @@ export function SourceCanvasTreeBody({ tree, folderName, onNavigate }: SourceCan
         <div data-testid="source-canvas-dir-listing">
             {tree.truncated && (
                 <div
-                    className="px-3 py-1.5 text-[11px] text-[#848484] border-b border-[#e0e0e0] dark:border-[#3c3c3c]"
+                    className="px-3 py-1.5 text-[11px] text-ink-faint border-b border-line dark:border-line-dark"
                     data-testid="source-canvas-dir-truncated"
                 >
                     {tr('chat.showingAPartialListingThisFolder')}

@@ -23,8 +23,8 @@ interface ProviderColorVariant {
 
 const PROVIDER_VARIANTS: Record<ChatProvider, ProviderColorVariant> = {
     copilot: {
-        pill: 'border-[#16825d]/40 bg-[#16825d]/10 text-[#16825d] dark:text-[#89d185]',
-        dot: 'bg-[#16825d] dark:bg-[#89d185]',
+        pill: 'border-success/40 bg-success/10 text-success dark:text-[#89d185]',
+        dot: 'bg-success dark:bg-[#89d185]',
         avatar:
             'bg-[#dafbe1] text-[#15703a] border-[#b8e6c1]'
             + ' dark:bg-[#0f3a1f] dark:text-[#4ade80] dark:border-[#225a32]',

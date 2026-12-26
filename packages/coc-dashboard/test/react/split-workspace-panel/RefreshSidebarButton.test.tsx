@@ -32,7 +32,7 @@ it('shows refresh by default, keeps expand, plus, refresh ordering and preserves
     ]);
     expect(rail).toHaveClass('w-9');
     const refresh = within(rail).getByRole('button', { name: 'Refresh sidebar' });
-    expect(refresh).toHaveClass('h-7', 'w-7', 'focus-visible:ring-2', 'dark:hover:bg-[#2d2d2d]');
+    expect(refresh).toHaveClass('h-7', 'w-7', 'focus-visible:ring-2', 'dark:hover:bg-raised-dark');
     refresh.focus();
     expect(refresh).toHaveFocus();
     await userEvent.setup().keyboard('{Enter}');

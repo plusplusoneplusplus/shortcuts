@@ -504,7 +504,7 @@ fn split_text(
             any = true;
         }
         current += &escaped;
-        if segment.contains(crate::connector::js::is_js_whitespace)
+        if segment.contains(crate::connector::js::is_js_space)
             && current.len() as f64 >= available as f64 * 0.85
         {
             flush(&mut current);

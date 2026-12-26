@@ -117,7 +117,7 @@ const nodeServer: TargetFactory = {
             projects: 'coc-server answers ProjectService, and the Node server alone has none in front of it',
             sandboxes: 'coc-server answers SandboxService, and the Node server alone has none in front of it',
             settings: 'coc-server answers SettingService, and the Node server alone has none in front of it',
-            serverPage: 'coc-server answers all of ServerService but pairing, and the Node server alone has none in front of it',
+            serverPage: 'coc-server answers all of ServerService, and the Node server alone has none in front of it',
         },
     },
     async start() {

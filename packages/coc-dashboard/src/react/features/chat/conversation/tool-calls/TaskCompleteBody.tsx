@@ -113,7 +113,7 @@ export function TaskCompleteMessage({ summary, visibleHtml = EMPTY_VISIBLE_HTML,
     );
 
     const folded = !!html && endsWithReport(closingHtml, html);
-    const dividerClass = "flex items-center gap-2 text-xs font-semibold text-[#1a7f37] dark:text-[#3fb950] after:content-[''] after:flex-1 after:border-t after:border-[#d8dee4] dark:after:border-[#3c3c3c]";
+    const dividerClass = "flex items-center gap-2 text-xs font-semibold text-[#1a7f37] dark:text-success-dark after:content-[''] after:flex-1 after:border-t after:border-[#d8dee4] dark:after:border-line-dark";
     return (
         <div className="task-complete-message mt-3" data-testid="task-complete-message">
             {folded ? (

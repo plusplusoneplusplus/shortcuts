@@ -28,22 +28,12 @@ pub mod error;
 pub mod transport;
 pub mod wire;
 
+pub(crate) use crate::js_value::truthy;
 pub use binding::{Api, Binding};
 pub use client::{Client, Completion, Credential, Prepared};
 pub use error::{Code, DirectError};
 
 use serde_json::Value;
-
-/// JavaScript truthiness of a JSON value.
-pub(crate) fn truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0 && !f.is_nan()),
-        Value::String(s) => !s.is_empty(),
-        Value::Array(_) | Value::Object(_) => true,
-    }
-}
 
 /// `value?.[key]`: a key of an object, `None` for anything else.
 pub(crate) fn field<'a>(value: Option<&'a Value>, key: &str) -> Option<&'a Value> {

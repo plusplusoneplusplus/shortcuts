@@ -81,7 +81,6 @@ describe('Request logging in shared/router.ts', () => {
                     handler: async () => { throw new Error('boom'); },
                 },
             ],
-            spaHtml: '<html></html>',
             staticHandlers: [],
         };
 

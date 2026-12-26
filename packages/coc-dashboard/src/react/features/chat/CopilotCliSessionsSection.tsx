@@ -74,10 +74,10 @@ export function CopilotCliSessionsSection({ client, repoId, onOpenChat, onImport
 
     return (
         <div data-section="copilot-cli" data-testid="copilot-cli-section" className="-mx-2 md:-mx-4">
-            <div className="sticky top-0 z-[2] flex items-center gap-1.5 px-3 py-1 border-b backdrop-blur-md backdrop-saturate-150 bg-white/[0.94] dark:bg-[#1e1e1e]/[0.94] border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80">
+            <div className="sticky top-0 z-[2] flex items-center gap-1.5 px-3 py-1 border-b backdrop-blur-md backdrop-saturate-150 bg-white/[0.94] dark:bg-page-dark/[0.94] border-line/80 dark:border-line-dark/80">
                 <button
                     type="button"
-                    className="flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#848484] dark:text-[#a0a0a0] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] transition-colors"
+                    className="flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-ink-faint dark:text-ink-dark-soft hover:text-accent dark:hover:text-accent-dark transition-colors"
                     onClick={() => setExpanded(v => !v)}
                     aria-expanded={expanded}
                     data-testid="copilot-cli-section-toggle"
@@ -87,20 +87,20 @@ export function CopilotCliSessionsSection({ client, repoId, onOpenChat, onImport
                 </button>
                 <button
                     type="button"
-                    className="ml-auto text-[10px] text-[#5b4bdb] dark:text-[#8577f5] hover:underline"
+                    className="ml-auto text-[10px] text-accent dark:text-accent-dark hover:underline"
                     onClick={() => setAllFolders(v => !v)}
                     title={allFolders ? tr('chat.showOnlySessionsStartedInThis') : tr('chat.showCopilotCliSessionsFromEvery')}
                     data-testid="copilot-cli-folder-toggle"
                 >
                     {allFolders ? tr('chat.thisRepo') : tr('chat.allFolders')}
                 </button>
-                <span className="text-[10px] leading-none font-mono tabular-nums text-[#848484] dark:text-[#a0a0a0]">{total}</span>
+                <span className="text-[10px] leading-none font-mono tabular-nums text-ink-faint dark:text-ink-dark-soft">{total}</span>
             </div>
             {expanded && (
                 <div className="flex flex-col">
                     {error && <div className="px-3 py-1 text-xs text-red-600 dark:text-red-400" role="alert" data-testid="copilot-cli-error">{error}</div>}
                     {sessions.length === 0 && (
-                        <div className="px-3 py-2 text-xs text-[#848484]" data-testid="copilot-cli-empty">{tr('chat.noCopilotCliSessions')}</div>
+                        <div className="px-3 py-2 text-xs text-ink-faint" data-testid="copilot-cli-empty">{tr('chat.noCopilotCliSessions')}</div>
                     )}
                     {sessions.map(session => {
                         const updated = session.updatedAt ? timestampDate(session.updatedAt).toISOString() : undefined;
@@ -110,7 +110,7 @@ export function CopilotCliSessionsSection({ client, repoId, onOpenChat, onImport
                                 key={session.sessionId}
                                 type="button"
                                 className={cn(
-                                    'w-full text-left px-3 py-1.5 flex items-center gap-2 hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] transition-colors',
+                                    'w-full text-left px-3 py-1.5 flex items-center gap-2 hover:bg-panel dark:hover:bg-hover-dark transition-colors',
                                     importing && 'opacity-60',
                                 )}
                                 onClick={() => { void open(session); }}
@@ -119,12 +119,12 @@ export function CopilotCliSessionsSection({ client, repoId, onOpenChat, onImport
                                 data-testid="copilot-cli-row"
                                 data-session-id={session.sessionId}
                             >
-                                <span className="shrink-0 text-[9px] font-mono font-semibold px-1 py-px rounded border border-[#d0d0d0] dark:border-[#4a4a4a] text-[#606060] dark:text-[#a0a0a0]">{tr('chat.cli')}</span>
+                                <span className="shrink-0 text-[9px] font-mono font-semibold px-1 py-px rounded border border-line-strong dark:border-[#4a4a4a] text-[#606060] dark:text-ink-dark-soft">{tr('chat.cli')}</span>
                                 <span className="flex-1 min-w-0">
-                                    <span className="block truncate text-[13px] text-[#1e1e1e] dark:text-[#cccccc]">{session.title}</span>
-                                    {allFolders && <span className="block truncate text-[11px] text-[#848484]">{session.folder}</span>}
+                                    <span className="block truncate text-[13px] text-ink dark:text-ink-dark">{session.title}</span>
+                                    {allFolders && <span className="block truncate text-[11px] text-ink-faint">{session.folder}</span>}
                                 </span>
-                                <span className="shrink-0 text-[11px] text-[#848484]">{importing ? tr('chat.opening') : formatRelativeTime(updated)}</span>
+                                <span className="shrink-0 text-[11px] text-ink-faint">{importing ? tr('chat.opening') : formatRelativeTime(updated)}</span>
                             </button>
                         );
                     })}

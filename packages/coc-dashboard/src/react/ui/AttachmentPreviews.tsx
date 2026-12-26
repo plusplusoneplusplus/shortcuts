@@ -27,7 +27,7 @@ export function AttachmentPreviews({ attachments, onRemove, className, ...props 
                     attachment.category === 'image' ? (
                         <div
                             key={attachment.id}
-                            className="group relative w-12 h-12 rounded overflow-hidden border border-[#d0d0d0] dark:border-[#3c3c3c] bg-[#f5f5f5] dark:bg-[#2d2d2d]"
+                            className="group relative w-12 h-12 rounded overflow-hidden border border-line-strong dark:border-line-dark bg-[#f5f5f5] dark:bg-raised-dark"
                             data-testid="attachment-preview-image"
                         >
                             <img
@@ -48,18 +48,18 @@ export function AttachmentPreviews({ attachments, onRemove, className, ...props 
                     ) : (
                         <div
                             key={attachment.id}
-                            className="group relative flex items-center gap-1.5 px-2 py-1 rounded border border-[#d0d0d0] dark:border-[#3c3c3c] bg-[#f5f5f5] dark:bg-[#2d2d2d] max-w-[180px]"
+                            className="group relative flex items-center gap-1.5 px-2 py-1 rounded border border-line-strong dark:border-line-dark bg-[#f5f5f5] dark:bg-raised-dark max-w-[180px]"
                             data-testid="attachment-preview-file"
                             title={`${attachment.name} (${formatFileSize(attachment.size)})`}
                         >
                             <span className="text-sm shrink-0">{getAttachmentIcon(attachment.category)}</span>
-                            <span className="text-xs text-[#1e1e1e] dark:text-[#cccccc] truncate">{attachment.name}</span>
+                            <span className="text-xs text-ink dark:text-ink-dark truncate">{attachment.name}</span>
                             <span className="text-[10px] text-[#a0a0a0] dark:text-[#666] shrink-0">{formatFileSize(attachment.size)}</span>
                             <button
                                 onClick={(e) => { e.stopPropagation(); onRemove(attachment.id); }}
                                 title={tr('ui.removeName', { name: attachment.name })}
                                 data-testid={`remove-attachment-${attachment.id}`}
-                                className="shrink-0 w-4 h-4 flex items-center justify-center rounded-full text-[#a0a0a0] hover:text-[#f14c4c] text-xs cursor-pointer border-none bg-transparent opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity"
+                                className="shrink-0 w-4 h-4 flex items-center justify-center rounded-full text-[#a0a0a0] hover:text-danger-bright text-xs cursor-pointer border-none bg-transparent opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity"
                             >
                                 ×
                             </button>

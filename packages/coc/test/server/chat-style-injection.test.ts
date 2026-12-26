@@ -23,7 +23,7 @@ import { ProcessLifecycleRunner } from '../../src/server/executors/process-lifec
 import { buildChatStyleBlock, setChatStylePromptOverridesProvider } from '../../src/server/executors/chat-style-prompt';
 import { shouldInjectChatStyle } from '@plusplusoneplusplus/coc-native';
 import { buildChatModeDisplayBlock } from '@plusplusoneplusplus/coc-native';
-import { createRequestHandler, generateDashboardHtml } from '../../src/server/index';
+import { createRequestHandler } from '../../src/server/index';
 import { registerApiTestRoutes } from '../helpers/api-routes-with-messages';
 import type { QueueExecutorBridge } from '../../src/server/queue/queue-executor-bridge';
 import type { Route } from '@plusplusoneplusplus/coc-server';
@@ -306,7 +306,7 @@ describe('chat style on follow-up turns', () => {
             defaultChatStyle: followUpDefaultChatStyle,
         }));
 
-        const handler = createRequestHandler({ routes, spaHtml: generateDashboardHtml(), store });
+        const handler = createRequestHandler({ routes, store });
         server = http.createServer(handler);
         await new Promise<void>((resolve, reject) => {
             server!.on('error', reject);

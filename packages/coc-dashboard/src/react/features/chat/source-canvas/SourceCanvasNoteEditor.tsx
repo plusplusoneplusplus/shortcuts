@@ -49,10 +49,10 @@ export function SourceCanvasNoteEditor({ fileRef }: SourceCanvasNoteEditorProps)
     if (!target) {
         return (
             <div className="p-4 text-xs" data-testid="source-canvas-note-error">
-                <div className="font-medium text-[#cc4444] dark:text-[#f48771]">
+                <div className="font-medium text-[#cc4444] dark:text-danger-dark">
                     {tr('chat.couldntOpenDisplayPath', { displayPath: fileRef.displayPath || fileRef.fullPath })}
                 </div>
-                <div className="mt-1 text-[#848484]">{tr('chat.noMatchingWorkspaceFound')}</div>
+                <div className="mt-1 text-ink-faint">{tr('chat.noMatchingWorkspaceFound')}</div>
             </div>
         );
     }

@@ -61,10 +61,10 @@ const CATEGORY_STYLES: Record<DreamCardCategory, string> = {
 };
 
 const STATUS_STYLES: Record<DreamCardStatus, string> = {
-    candidate: 'bg-[#f0f0f0] text-[#616161] dark:bg-[#333] dark:text-[#cccccc]',
+    candidate: 'bg-hover-soft text-ink-soft dark:bg-[#333] dark:text-ink-dark',
     visible: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
     approved: 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300',
-    dismissed: 'bg-[#f0f0f0] text-[#616161] dark:bg-[#333] dark:text-[#cccccc]',
+    dismissed: 'bg-hover-soft text-ink-soft dark:bg-[#333] dark:text-ink-dark',
     converted: 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300',
     superseded: 'bg-zinc-100 text-zinc-700 dark:bg-zinc-900/40 dark:text-zinc-300',
 };
@@ -268,9 +268,9 @@ async function runDreamsRequest<T>(request: () => Promise<T>, fallback: string):
 
 function SummaryMetric({ label, value }: { label: string; value: string | number }) {
     return (
-        <div className="rounded-md border border-[#e0e0e0] bg-white px-3 py-2 text-sm dark:border-[#3c3c3c] dark:bg-[#252526]">
-            <div className="text-[11px] uppercase tracking-wide text-[#848484]">{label}</div>
-            <div className="font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{value}</div>
+        <div className="rounded-md border border-line bg-white px-3 py-2 text-sm dark:border-line-dark dark:bg-panel-dark">
+            <div className="text-[11px] uppercase tracking-wide text-ink-faint">{label}</div>
+            <div className="font-semibold text-ink dark:text-ink-dark">{value}</div>
         </div>
     );
 }
@@ -278,14 +278,14 @@ function SummaryMetric({ label, value }: { label: string; value: string | number
 function EmptyState({ ranWithoutCards }: { ranWithoutCards: boolean }) {
     return (
         <div
-            className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-[#d0d7de] p-8 text-center dark:border-[#3c3c3c]"
+            className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-gh-line p-8 text-center dark:border-line-dark"
             data-testid="dreams-empty-state"
         >
             <div className="max-w-md space-y-2">
-                <div className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
+                <div className="text-sm font-semibold text-ink dark:text-ink-dark">
                     {ranWithoutCards ? tr('dreams.noNewDreamsFromTheLatest') : tr('dreams.noDreamsToReview')}
                 </div>
-                <p className="text-xs text-[#616161] dark:text-[#999]">
+                <p className="text-xs text-ink-soft dark:text-ink-dark-faint">
                     {tr('dreams.dreamingOnlyShowsHighConfidenceDeduplicated')}
                 </p>
             </div>
@@ -335,18 +335,18 @@ function ConvertDialog({ card, onClose, onSubmit }: ConvertDialogProps) {
             onClick={event => { if (event.target === event.currentTarget) onClose(); }}
             data-testid="dream-convert-dialog"
         >
-            <div className="w-full max-w-lg rounded-lg border border-[#d0d7de] bg-white p-4 shadow-xl dark:border-[#3c3c3c] dark:bg-[#252526]">
+            <div className="w-full max-w-lg rounded-lg border border-gh-line bg-white p-4 shadow-xl dark:border-line-dark dark:bg-panel-dark">
                 <div className="mb-3">
-                    <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{tr('dreams.recordConversion')}</h3>
-                    <p className="mt-1 text-xs text-[#616161] dark:text-[#999]">
+                    <h3 className="text-sm font-semibold text-ink dark:text-ink-dark">{tr('dreams.recordConversion')}</h3>
+                    <p className="mt-1 text-xs text-ink-soft dark:text-ink-dark-faint">
                         {tr('dreams.thisOnlyLinksTheDreamCard')}
                     </p>
                 </div>
                 <div className="space-y-3">
-                    <label className="block text-xs font-medium text-[#616161] dark:text-[#999]">
+                    <label className="block text-xs font-medium text-ink-soft dark:text-ink-dark-faint">
                         {tr('dreams.artifactType')}
                         <select
-                            className="mt-1 w-full rounded border border-[#d0d7de] bg-white px-2 py-1 text-sm text-[#1e1e1e] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc]"
+                            className="mt-1 w-full rounded border border-gh-line bg-white px-2 py-1 text-sm text-ink dark:border-line-dark dark:bg-page-dark dark:text-ink-dark"
                             value={artifactType}
                             onChange={event => setArtifactType(event.target.value as DreamConversionArtifactType)}
                             data-testid="dream-convert-artifact-type"
@@ -356,20 +356,20 @@ function ConvertDialog({ card, onClose, onSubmit }: ConvertDialogProps) {
                             ))}
                         </select>
                     </label>
-                    <label className="block text-xs font-medium text-[#616161] dark:text-[#999]">
+                    <label className="block text-xs font-medium text-ink-soft dark:text-ink-dark-faint">
                         {tr('dreams.artifactId')}
                         <input
-                            className="mt-1 w-full rounded border border-[#d0d7de] bg-white px-2 py-1 text-sm text-[#1e1e1e] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc]"
+                            className="mt-1 w-full rounded border border-gh-line bg-white px-2 py-1 text-sm text-ink dark:border-line-dark dark:bg-page-dark dark:text-ink-dark"
                             value={artifactId}
                             onChange={event => setArtifactId(event.target.value)}
                             placeholder={tr('dreams.wi123NotePathTaskId')}
                             data-testid="dream-convert-artifact-id"
                         />
                     </label>
-                    <label className="block text-xs font-medium text-[#616161] dark:text-[#999]">
+                    <label className="block text-xs font-medium text-ink-soft dark:text-ink-dark-faint">
                         {tr('dreams.artifactUrlOptional')}
                         <input
-                            className="mt-1 w-full rounded border border-[#d0d7de] bg-white px-2 py-1 text-sm text-[#1e1e1e] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc]"
+                            className="mt-1 w-full rounded border border-gh-line bg-white px-2 py-1 text-sm text-ink dark:border-line-dark dark:bg-page-dark dark:text-ink-dark"
                             value={artifactUrl}
                             onChange={event => setArtifactUrl(event.target.value)}
                             placeholder="https://..."
@@ -461,18 +461,18 @@ function NextActionDialog({ card, workspaceId, onClose, onConverted }: NextActio
             onClick={event => { if (event.target === event.currentTarget) onClose(); }}
             data-testid="dream-next-action-dialog"
         >
-            <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-lg border border-[#d0d7de] bg-white p-4 shadow-xl dark:border-[#3c3c3c] dark:bg-[#252526]">
+            <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-lg border border-gh-line bg-white p-4 shadow-xl dark:border-line-dark dark:bg-panel-dark">
                 <div className="mb-3">
-                    <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{tr('dreams.takeApprovedNextAction')}</h3>
-                    <p className="mt-1 text-xs text-[#616161] dark:text-[#999]">
+                    <h3 className="text-sm font-semibold text-ink dark:text-ink-dark">{tr('dreams.takeApprovedNextAction')}</h3>
+                    <p className="mt-1 text-xs text-ink-soft dark:text-ink-dark-faint">
                         {tr('dreams.thisPerformsTheSelectedActionOnly')}
                     </p>
                 </div>
                 <div className="space-y-3">
-                    <label className="block text-xs font-medium text-[#616161] dark:text-[#999]">
+                    <label className="block text-xs font-medium text-ink-soft dark:text-ink-dark-faint">
                         {tr('dreams.action')}
                         <select
-                            className="mt-1 w-full rounded border border-[#d0d7de] bg-white px-2 py-1 text-sm text-[#1e1e1e] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc]"
+                            className="mt-1 w-full rounded border border-gh-line bg-white px-2 py-1 text-sm text-ink dark:border-line-dark dark:bg-page-dark dark:text-ink-dark"
                             value={actionKind}
                             onChange={event => setActionKind(event.target.value as DreamNextActionKind)}
                             data-testid="dream-next-action-kind"
@@ -484,10 +484,10 @@ function NextActionDialog({ card, workspaceId, onClose, onConverted }: NextActio
                     </label>
 
                     {actionKind === 'skill-hardening-task' && (
-                        <label className="block text-xs font-medium text-[#616161] dark:text-[#999]">
+                        <label className="block text-xs font-medium text-ink-soft dark:text-ink-dark-faint">
                             {tr('dreams.skillHardeningTaskPrompt')}
                             <textarea
-                                className="mt-1 h-56 w-full rounded border border-[#d0d7de] bg-white px-2 py-1 font-mono text-xs text-[#1e1e1e] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc]"
+                                className="mt-1 h-56 w-full rounded border border-gh-line bg-white px-2 py-1 font-mono text-xs text-ink dark:border-line-dark dark:bg-page-dark dark:text-ink-dark"
                                 value={skillPrompt}
                                 onChange={event => setSkillPrompt(event.target.value)}
                                 data-testid="dream-next-action-skill-prompt"
@@ -497,19 +497,19 @@ function NextActionDialog({ card, workspaceId, onClose, onConverted }: NextActio
 
                     {actionKind === 'note' && (
                         <>
-                            <label className="block text-xs font-medium text-[#616161] dark:text-[#999]">
+                            <label className="block text-xs font-medium text-ink-soft dark:text-ink-dark-faint">
                                 {tr('dreams.notePath')}
                                 <input
-                                    className="mt-1 w-full rounded border border-[#d0d7de] bg-white px-2 py-1 text-sm text-[#1e1e1e] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc]"
+                                    className="mt-1 w-full rounded border border-gh-line bg-white px-2 py-1 text-sm text-ink dark:border-line-dark dark:bg-page-dark dark:text-ink-dark"
                                     value={notePath}
                                     onChange={event => setNotePath(event.target.value)}
                                     data-testid="dream-next-action-note-path"
                                 />
                             </label>
-                            <label className="block text-xs font-medium text-[#616161] dark:text-[#999]">
+                            <label className="block text-xs font-medium text-ink-soft dark:text-ink-dark-faint">
                                 {tr('dreams.noteContent')}
                                 <textarea
-                                    className="mt-1 h-56 w-full rounded border border-[#d0d7de] bg-white px-2 py-1 font-mono text-xs text-[#1e1e1e] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc]"
+                                    className="mt-1 h-56 w-full rounded border border-gh-line bg-white px-2 py-1 font-mono text-xs text-ink dark:border-line-dark dark:bg-page-dark dark:text-ink-dark"
                                     value={noteContent}
                                     onChange={event => setNoteContent(event.target.value)}
                                     data-testid="dream-next-action-note-content"
@@ -563,7 +563,7 @@ function DreamCardView({
     const noteArtifact = card.conversion?.artifactType === 'note' ? card.conversion.artifactId : null;
 
     return (
-        <Card className="bg-white p-4 dark:bg-[#252526]" data-testid={`dream-card-${card.id}`} aria-label={tr('dreams.dreamCardIdStatus', { id: card.id, status: statusLabel(card.status) })}>
+        <Card className="bg-white p-4" data-testid={`dream-card-${card.id}`} aria-label={tr('dreams.dreamCardIdStatus', { id: card.id, status: statusLabel(card.status) })}>
             <div className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
                     <div className="min-w-0 space-y-2">
@@ -574,61 +574,61 @@ function DreamCardView({
                             <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', STATUS_STYLES[card.status])}>
                                 {statusLabel(card.status)}
                             </span>
-                            <span className="rounded-full bg-[#eeecfc] px-2 py-0.5 text-[11px] font-semibold text-[#5b4bdb] dark:bg-[#8577f5]/20 dark:text-[#79c0ff]">
+                            <span className="rounded-full bg-accent-tint px-2 py-0.5 text-[11px] font-semibold text-accent dark:bg-accent-dark/20 dark:text-[#79c0ff]">
                                 {tr('dreams.confidenceConfidence', { confidence: formatConfidence(card.confidence) })}
                             </span>
                         </div>
                         <div>
-                            <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
+                            <h3 className="text-sm font-semibold text-ink dark:text-ink-dark">
                                 {CATEGORY_DESCRIPTIONS[card.category]}
                             </h3>
-                            <p className="mt-1 text-xs text-[#616161] dark:text-[#999]" data-testid={`dream-source-summary-${card.id}`}>
+                            <p className="mt-1 text-xs text-ink-soft dark:text-ink-dark-faint" data-testid={`dream-source-summary-${card.id}`}>
                                 {sourceSummary(card)}
                             </p>
                         </div>
                     </div>
-                    <div className="shrink-0 text-[11px] text-[#848484]">{tr('dreams.updatedUpdatedAt', { updatedAt })}</div>
+                    <div className="shrink-0 text-[11px] text-ink-faint">{tr('dreams.updatedUpdatedAt', { updatedAt })}</div>
                 </div>
 
                 <section
                     className="rounded-lg border border-[#bfdbfe] bg-[#f2f1fd] p-3 dark:border-[#1d4ed8]/60 dark:bg-[#1e3a8a]/20"
                     data-testid={`dream-recommendation-${card.id}`}
                 >
-                    <h4 className="text-xs font-semibold uppercase tracking-wide text-[#5b4bdb] dark:text-[#79c0ff]">{tr('dreams.recommendedNextStep')}</h4>
-                    <p className="mt-1 text-sm font-medium text-[#1e1e1e] dark:text-[#cccccc]">{card.recommendation}</p>
+                    <h4 className="text-xs font-semibold uppercase tracking-wide text-accent dark:text-[#79c0ff]">{tr('dreams.recommendedNextStep')}</h4>
+                    <p className="mt-1 text-sm font-medium text-ink dark:text-ink-dark">{card.recommendation}</p>
                 </section>
 
                 <section>
-                    <h4 className="text-xs font-semibold uppercase tracking-wide text-[#848484]">{tr('dreams.whatCoCNoticed')}</h4>
-                    <p className="mt-1 text-sm text-[#1e1e1e] dark:text-[#cccccc]">{card.observedPattern}</p>
+                    <h4 className="text-xs font-semibold uppercase tracking-wide text-ink-faint">{tr('dreams.whatCoCNoticed')}</h4>
+                    <p className="mt-1 text-sm text-ink dark:text-ink-dark">{card.observedPattern}</p>
                 </section>
 
                 <div className="grid gap-3 md:grid-cols-2">
                     <section>
-                        <h4 className="text-xs font-semibold uppercase tracking-wide text-[#848484]">{tr('dreams.whyItMatters')}</h4>
-                        <p className="mt-1 text-sm text-[#1e1e1e] dark:text-[#cccccc]">{card.whyItMatters}</p>
+                        <h4 className="text-xs font-semibold uppercase tracking-wide text-ink-faint">{tr('dreams.whyItMatters')}</h4>
+                        <p className="mt-1 text-sm text-ink dark:text-ink-dark">{card.whyItMatters}</p>
                     </section>
                     <section>
-                        <h4 className="text-xs font-semibold uppercase tracking-wide text-[#848484]">{tr('dreams.expectedImpact')}</h4>
-                        <p className="mt-1 text-sm text-[#1e1e1e] dark:text-[#cccccc]">{card.expectedImpact}</p>
+                        <h4 className="text-xs font-semibold uppercase tracking-wide text-ink-faint">{tr('dreams.expectedImpact')}</h4>
+                        <p className="mt-1 text-sm text-ink dark:text-ink-dark">{card.expectedImpact}</p>
                     </section>
                     <section>
-                        <h4 className="text-xs font-semibold uppercase tracking-wide text-[#848484]">{tr('dreams.coverageCheck')}</h4>
-                        <p className="mt-1 text-sm text-[#1e1e1e] dark:text-[#cccccc]">{card.notAlreadyCoveredRationale}</p>
+                        <h4 className="text-xs font-semibold uppercase tracking-wide text-ink-faint">{tr('dreams.coverageCheck')}</h4>
+                        <p className="mt-1 text-sm text-ink dark:text-ink-dark">{card.notAlreadyCoveredRationale}</p>
                     </section>
                 </div>
 
                 <div
-                    className="rounded-md border border-[#e0e0e0] bg-[#f6f8fa] p-3 text-xs text-[#616161] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#999]"
+                    className="rounded-md border border-line bg-gh-panel p-3 text-xs text-ink-soft dark:border-line-dark dark:bg-page-dark dark:text-ink-dark-faint"
                     data-testid={`dream-review-guidance-${card.id}`}
                 >
-                    <div className="font-semibold uppercase tracking-wide text-[#848484]">{tr('dreams.reviewGuidance')}</div>
+                    <div className="font-semibold uppercase tracking-wide text-ink-faint">{tr('dreams.reviewGuidance')}</div>
                     <p className="mt-1">{reviewGuidanceCopy(card)}</p>
                 </div>
 
                 {(card.criticRationale || card.dedupRationale || card.conversion) && (
-                    <div className="space-y-1 rounded-md bg-[#f6f8fa] p-3 text-xs text-[#616161] dark:bg-[#1e1e1e] dark:text-[#999]">
-                        <div className="font-semibold uppercase tracking-wide text-[#848484]">{tr('dreams.reviewNotes')}</div>
+                    <div className="space-y-1 rounded-md bg-gh-panel p-3 text-xs text-ink-soft dark:bg-page-dark dark:text-ink-dark-faint">
+                        <div className="font-semibold uppercase tracking-wide text-ink-faint">{tr('dreams.reviewNotes')}</div>
                         {card.criticRationale && <p><strong>{tr('dreams.criticRationale')}</strong> {card.criticRationale}</p>}
                         {card.dedupRationale && <p><strong>{tr('dreams.dedupRationale')}</strong> {card.dedupRationale}</p>}
                         {card.conversion && (
@@ -637,13 +637,13 @@ function DreamCardView({
                                 {noteArtifact ? openPanelResource && (
                                     <>
                                         {' '}
-                                        <button type="button" className="text-[#5b4bdb] hover:underline" data-testid={`dream-open-note-${card.id}`}
+                                        <button type="button" className="text-accent hover:underline" data-testid={`dream-open-note-${card.id}`}
                                             onClick={() => openPanelResource('notes', { notePath: noteArtifact })}>{tr('dreams.openNote')}</button>
                                     </>
                                 ) : card.conversion.artifactUrl && (
                                     <>
                                         {' '}
-                                        <a className="text-[#5b4bdb] hover:underline" href={card.conversion.artifactUrl} target="_blank" rel="noreferrer">{tr('dreams.openArtifact')}</a>
+                                        <a className="text-accent hover:underline" href={card.conversion.artifactUrl} target="_blank" rel="noreferrer">{tr('dreams.openArtifact')}</a>
                                     </>
                                 )}
                             </p>
@@ -652,17 +652,17 @@ function DreamCardView({
                 )}
 
                 <div>
-                    <h4 className="text-xs font-semibold uppercase tracking-wide text-[#848484]">{tr('dreams.sourceEvidence')}</h4>
+                    <h4 className="text-xs font-semibold uppercase tracking-wide text-ink-faint">{tr('dreams.sourceEvidence')}</h4>
                     <div className="mt-1 flex flex-wrap gap-2">
                         {card.sourceRanges.length === 0 ? (
-                            <p className="text-xs text-[#616161] dark:text-[#999]" data-testid={`dream-no-source-evidence-${card.id}`}>
+                            <p className="text-xs text-ink-soft dark:text-ink-dark-faint" data-testid={`dream-no-source-evidence-${card.id}`}>
                                 {tr('dreams.noSourceEvidenceAttached')}
                             </p>
                         ) : (
                             card.sourceRanges.map((range, index) => (
                                 <a
                                     key={`${range.chatId}:${range.startTurnIndex}:${range.endTurnIndex}`}
-                                    className="rounded border border-[#d0d7de] px-2 py-1 text-xs text-[#5b4bdb] hover:bg-[#eeecfc] dark:border-[#3c3c3c] dark:text-[#79c0ff] dark:hover:bg-[#8577f5]/20"
+                                    className="rounded border border-gh-line px-2 py-1 text-xs text-accent hover:bg-accent-tint dark:border-line-dark dark:text-[#79c0ff] dark:hover:bg-accent-dark/20"
                                     href={sourceHash(workspaceId, range.chatId)}
                                     title={`${range.chatId} ${formatTurnRange(range.startTurnIndex, range.endTurnIndex)}`}
                                     data-testid="dream-source-link"
@@ -674,8 +674,8 @@ function DreamCardView({
                     </div>
                 </div>
 
-                <div className="flex flex-col gap-2 border-t border-[#e0e0e0] pt-3 dark:border-[#3c3c3c] md:flex-row md:items-center md:justify-between">
-                    <div className="min-w-0 text-[11px] text-[#848484]">
+                <div className="flex flex-col gap-2 border-t border-line pt-3 dark:border-line-dark md:flex-row md:items-center md:justify-between">
+                    <div className="min-w-0 text-[11px] text-ink-faint">
                         <div className="truncate font-mono" title={card.dedupFingerprint}>{tr('dreams.fingerprintDedupFingerprint', { dedupFingerprint: card.dedupFingerprint })}</div>
                         {card.status === 'approved' && <div className="mt-1">{nextActionCopy(card.category)}</div>}
                     </div>
@@ -860,9 +860,9 @@ export function DreamsPanel({ workspaceId }: DreamsPanelProps) {
     if (!globalEnabled) {
         return (
             <div className="flex h-full items-center justify-center p-6" data-testid="dreams-disabled-by-flag">
-                <div className="max-w-md rounded-lg border border-[#d0d7de] bg-white p-5 text-center dark:border-[#3c3c3c] dark:bg-[#252526]">
-                    <h2 className="text-base font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{tr('dreams.dreamingIsDisabled')}</h2>
-                    <p className="mt-2 text-sm text-[#616161] dark:text-[#999]"><Tr k="dreams.enableTheGlobalDreamsEnabledFeature" tags={{ code: <code /> }} /></p>
+                <div className="max-w-md rounded-lg border border-gh-line bg-white p-5 text-center dark:border-line-dark dark:bg-panel-dark">
+                    <h2 className="text-base font-semibold text-ink dark:text-ink-dark">{tr('dreams.dreamingIsDisabled')}</h2>
+                    <p className="mt-2 text-sm text-ink-soft dark:text-ink-dark-faint"><Tr k="dreams.enableTheGlobalDreamsEnabledFeature" tags={{ code: <code /> }} /></p>
                 </div>
             </div>
         );
@@ -890,9 +890,9 @@ export function DreamsPanel({ workspaceId }: DreamsPanelProps) {
     if (!workspaceEnabled) {
         return (
             <div className="flex h-full items-center justify-center p-6" data-testid="dreams-workspace-disabled">
-                <div className="max-w-lg rounded-lg border border-[#d0d7de] bg-white p-5 text-center dark:border-[#3c3c3c] dark:bg-[#252526]">
-                    <h2 className="text-base font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{tr('dreams.workspaceDreamingIsOff')}</h2>
-                    <p className="mt-2 text-sm text-[#616161] dark:text-[#999]">
+                <div className="max-w-lg rounded-lg border border-gh-line bg-white p-5 text-center dark:border-line-dark dark:bg-panel-dark">
+                    <h2 className="text-base font-semibold text-ink dark:text-ink-dark">{tr('dreams.workspaceDreamingIsOff')}</h2>
+                    <p className="mt-2 text-sm text-ink-soft dark:text-ink-dark-faint">
                         {tr('dreams.dreamCardsAreOptInPer')}
                     </p>
                     {preferencesError && <p className="mt-2 text-xs text-red-600 dark:text-red-400">{preferencesError}</p>}
@@ -907,11 +907,11 @@ export function DreamsPanel({ workspaceId }: DreamsPanelProps) {
     }
 
     return (
-        <div className="flex h-full min-h-0 flex-col bg-[#f6f8fa] dark:bg-[#1e1e1e]" data-testid="dreams-panel">
-            <div className="flex flex-col gap-3 border-b border-[#d0d7de] bg-white px-4 py-3 dark:border-[#3c3c3c] dark:bg-[#252526] md:flex-row md:items-center md:justify-between">
+        <div className="flex h-full min-h-0 flex-col bg-gh-panel dark:bg-page-dark" data-testid="dreams-panel">
+            <div className="flex flex-col gap-3 border-b border-gh-line bg-white px-4 py-3 dark:border-line-dark dark:bg-panel-dark md:flex-row md:items-center md:justify-between">
                 <div>
-                    <h2 className="text-base font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{'Dreams'}</h2>
-                    <p className="text-xs text-[#616161] dark:text-[#999]">
+                    <h2 className="text-base font-semibold text-ink dark:text-ink-dark">{'Dreams'}</h2>
+                    <p className="text-xs text-ink-soft dark:text-ink-dark-faint">
                         {tr('dreams.reviewHighConfidenceOpportunitiesFoundDuring')}
                     </p>
                 </div>
@@ -926,15 +926,15 @@ export function DreamsPanel({ workspaceId }: DreamsPanelProps) {
             </div>
 
             {lastRun && (
-                <div className="border-b border-[#d0d7de] bg-[#fff8e1] px-4 py-3 dark:border-[#3c3c3c] dark:bg-amber-950/20" data-testid="dreams-run-summary">
+                <div className="border-b border-gh-line bg-[#fff8e1] px-4 py-3 dark:border-line-dark dark:bg-amber-950/20" data-testid="dreams-run-summary">
                     <div className="grid gap-2 md:grid-cols-4">
                         <SummaryMetric label={tr('dreams.task')} value={lastRun.taskId || lastRun.id} />
                         <SummaryMetric label={tr('dreams.status')} value={RUN_STATUS_LABELS[lastRun.status] ?? 'queued'} />
                         <SummaryMetric label={tr('dreams.trigger')} value={lastRun.trigger || 'manual'} />
-                        <div className="rounded-md border border-[#e0e0e0] bg-white px-3 py-2 text-sm dark:border-[#3c3c3c] dark:bg-[#252526]">
-                            <div className="text-[11px] uppercase tracking-wide text-[#848484]">{tr('dreams.activity')}</div>
+                        <div className="rounded-md border border-line bg-white px-3 py-2 text-sm dark:border-line-dark dark:bg-panel-dark">
+                            <div className="text-[11px] uppercase tracking-wide text-ink-faint">{tr('dreams.activity')}</div>
                             <a
-                                className="font-semibold text-[#5b4bdb] hover:underline dark:text-[#8577f5]"
+                                className="font-semibold text-accent hover:underline dark:text-accent-dark"
                                 href={queueTaskActivityHash(workspaceId, lastRun)}
                             >
                                 {tr('dreams.openTask')}
@@ -944,7 +944,7 @@ export function DreamsPanel({ workspaceId }: DreamsPanelProps) {
                 </div>
             )}
 
-            <div className="flex flex-wrap items-center gap-2 border-b border-[#d0d7de] bg-white px-4 py-2 dark:border-[#3c3c3c] dark:bg-[#252526]">
+            <div className="flex flex-wrap items-center gap-2 border-b border-gh-line bg-white px-4 py-2 dark:border-line-dark dark:bg-panel-dark">
                 {FILTERS.map(filter => {
                     const active = filter.id === activeFilter;
                     return (
@@ -953,8 +953,8 @@ export function DreamsPanel({ workspaceId }: DreamsPanelProps) {
                             className={cn(
                                 'rounded-full px-3 py-1 text-xs font-semibold transition-colors',
                                 active
-                                    ? 'bg-[#5b4bdb] text-white dark:bg-[#8577f5] dark:text-[#1e1e1e]'
-                                    : 'bg-[#f6f8fa] text-[#616161] hover:bg-[#eaeef2] dark:bg-[#1e1e1e] dark:text-[#999] dark:hover:bg-[#2a2a2a]',
+                                    ? 'bg-accent text-white dark:bg-accent-dark dark:text-[#1e1e1e]'
+                                    : 'bg-gh-panel text-ink-soft hover:bg-[#eaeef2] dark:bg-page-dark dark:text-ink-dark-faint dark:hover:bg-hover-dark-soft',
                             )}
                             onClick={() => setActiveFilter(filter.id)}
                             data-testid={`dream-filter-${filter.id}`}

@@ -226,30 +226,6 @@ describe('AC-05: ralph.enabled live enablement end-to-end', () => {
     });
 });
 
-describe('getBundleETag with config revision', () => {
-    let getBundleETag: (configRevision?: number) => string;
-
-    beforeEach(async () => {
-        vi.resetModules();
-        const mod = await import('../../../src/server/spa/html-template');
-        getBundleETag = mod.getBundleETag;
-    });
-
-    it('treats undefined revision as 0', () => {
-        const etagUndef = getBundleETag();
-        const etag0 = getBundleETag(0);
-        expect(etagUndef).toBe(etag0);
-    });
-
-    it('invalidates cache when revision bumps', () => {
-        const etag1 = getBundleETag(1);
-        const etag2 = getBundleETag(2);
-        const etag1Again = getBundleETag(1);
-        expect(etag1).not.toBe(etag2);
-        expect(etag1Again).toBe(etag1);
-    });
-});
-
 describe('graduated layout settings', () => {
     it('accepts saved false values without publishing retired runtime switches', () => {
         const saved = CLIConfigSchema.parse({ features: { splitWorkspacePanel: false, remoteShell: false } });

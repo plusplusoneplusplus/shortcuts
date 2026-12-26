@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use async_trait::async_trait;
 use coc_native_core::connector::commands::{parse_command, ParsedCommand, Platform};
 use coc_native_core::connector::whatsapp::chunk_text;
-use coc_native_core::executors::{is_js_whitespace, js_trim};
+use coc_native_core::executors::{is_js_space, js_trim};
 use coc_native_core::messaging::incoming_images::IncomingImages;
 use coc_native_core::messaging::pending_images::{
     Added, Context, PendingImages, Refusal, Target as ImageTarget, MAX_IMAGES, TTL_MS,
@@ -88,7 +88,7 @@ impl Message {
 
     /// `/binding`, and what follows it.
     fn binding_command(&self) -> Option<Vec<&str>> {
-        let mut words = self.text.split(is_js_whitespace).filter(|word| !word.is_empty());
+        let mut words = self.text.split(is_js_space).filter(|word| !word.is_empty());
         let first = words.next()?;
         let name = first.strip_prefix('/').unwrap_or(first);
         name.eq_ignore_ascii_case("binding").then(|| words.collect())

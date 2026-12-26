@@ -2,10 +2,8 @@
 //! asked by coc's
 //! `test/conformance/rust-front-mcp-servers.conformance.test.ts`.
 
-mod common;
-
+use crate::common::Front;
 use coc_native_core::sqlite::Database;
-use common::Front;
 use serde_json::{json, Value};
 
 const LIST: &str = "ExtensionService/ListExtensions";

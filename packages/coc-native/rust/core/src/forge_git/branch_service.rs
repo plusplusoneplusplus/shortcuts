@@ -14,6 +14,8 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
+use crate::transcripts::json::truthy;
+
 use crate::forge_git::safe_directory;
 use crate::forge_git::submodules;
 use crate::forge_git::transport::{git_invocation, merge_env, shell_invocation, Route, Spawner};
@@ -78,17 +80,6 @@ fn explain(error: GitError) -> String {
 
 fn fail(error: impl Into<String>) -> Json {
     obj(vec![("success", Json::Bool(false)), ("error", s(error))])
-}
-
-/// JavaScript truthiness of an input field.
-fn truthy(value: Option<&Json>) -> bool {
-    match value {
-        None | Some(Json::Null) => false,
-        Some(Json::Bool(b)) => *b,
-        Some(Json::Num(n)) => *n != 0.0 && !n.is_nan(),
-        Some(Json::Str(s)) => !s.is_empty(),
-        Some(_) => true,
-    }
 }
 
 fn field<'a>(input: &'a Json, key: &str) -> Option<&'a Json> {

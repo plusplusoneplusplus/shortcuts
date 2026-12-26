@@ -157,7 +157,7 @@ describe('git patch apply API integration', () => {
             repos.dataDir,
         );
         registerGitRestRoutes(routes, { store, dataDir: repos.dataDir });
-        server = http.createServer(createRouter({ routes, spaHtml: '<html></html>' }));
+        server = http.createServer(createRouter({ routes }));
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
         port = (server.address() as any).port;
     });

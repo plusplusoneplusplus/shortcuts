@@ -1,6 +1,5 @@
-//! The dashboard (`COC_STORE_OWNER_WEB_PAGES=server`): its page, its scripts
-//! and other files, and the icon; for `node` it is coc's `server/router.ts`
-//! with `server/spa/`. Every address that is not an API's gets the page, which
+//! The dashboard (store `web_pages`): its page, its scripts and other files,
+//! and the icon. Every address that is not an API's gets the page, which
 //! reads the address itself.
 //!
 //! The script and the style are at `/assets/bundle.<hash>.<ext>` and kept by

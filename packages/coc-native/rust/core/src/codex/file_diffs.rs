@@ -15,6 +15,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
+use coc_base::js_text::is_js_space;
 use coc_base::paths::{parse_wsl_unc_path, to_wsl_unc_path};
 use coc_base::workspace::{node_path_resolve, node_path_resolve_from};
 
@@ -199,9 +200,4 @@ fn diff_snapshots(path: &str, before: &Snapshot, after: &Snapshot) -> Result<Str
 
 fn git_options() -> GitCommandOptions {
     GitCommandOptions { timeout_ms: GIT_TIMEOUT_MS, ..Default::default() }
-}
-
-/// What JavaScript's `trim` removes.
-fn is_js_space(c: char) -> bool {
-    js_trim(c.encode_utf8(&mut [0; 4])).is_empty()
 }

@@ -389,7 +389,7 @@ export function QuickAskTurnLayer({
                     className="mt-1.5 flex flex-wrap items-center gap-1.5"
                     data-testid="quick-ask-sidenote-row"
                 >
-                    <span className="text-[11px] text-[#848484] select-none" aria-hidden="true">
+                    <span className="text-[11px] text-ink-faint select-none" aria-hidden="true">
                         {tr('chat.sideNotesCount', { count: footerNotes.length })}
                     </span>
                     {footerNotes.map(note => {
@@ -398,7 +398,7 @@ export function QuickAskTurnLayer({
                             return (
                                 <span
                                     key={note.id}
-                                    className="inline-flex items-center gap-1 h-[22px] px-2 rounded-full border border-dashed border-[#8577f5]/50 text-[11px] text-[#848484]"
+                                    className="inline-flex items-center gap-1 h-[22px] px-2 rounded-full border border-dashed border-[#8577f5]/50 text-[11px] text-ink-faint"
                                     data-testid="quick-ask-chip-asking"
                                 >
                                     <span className="w-2.5 h-2.5 rounded-full border-2 border-[#8577f5]/40 border-t-[#8577f5] animate-spin" />

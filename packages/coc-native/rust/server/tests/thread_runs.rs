@@ -1,11 +1,10 @@
 //! Capture actual final writes, then exercise the durable sender and the real
 //! peer channel. The receiver may connect only after both runs have ended.
 
-mod common;
-
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::common::{Answers, Front};
 use coc_api::v1::PeerEvent;
 use coc_native_core::peer_channel::{HandleFuture, Inbound, Options, Peer, PeerChannel};
 use coc_native_core::ralph::json::Js;
@@ -23,7 +22,6 @@ use coc_server::services::sandbox_thread_asks::{Parts, ThreadStarts};
 use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
 use coc_server::thread_runs;
-use common::{Answers, Front};
 use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
 

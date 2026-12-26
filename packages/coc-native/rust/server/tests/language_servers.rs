@@ -2,15 +2,12 @@
 //! Node and for ExtensionService. What the host itself does is tested in coc
 //! (`test/server/language-servers`).
 
-mod common;
-
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use crate::common::Front;
 use coc_server::language_servers::LanguageServers;
-use common::Front;
 use futures_util::{SinkExt, StreamExt};
-use hyper::StatusCode;
 use serde_json::{json, Value};
 use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -22,14 +19,9 @@ const EDITOR: &str = "workspaceId=ws&editingSessionId=tab";
 struct Editor(WebSocketStream<TcpStream>);
 
 impl Editor {
-    async fn open(front: &Front, on_channel: bool, query: &str) -> Result<Editor, Error> {
-        let path =
-            if on_channel { "/__coc_internal/v1/language-server" } else { "/ws/language-server" };
-        let address = front.socket(on_channel, &format!("{path}?{query}"));
-        let mut request = address.into_client_request().unwrap();
-        if on_channel {
-            request.headers_mut().insert("x-coc-front", "s".parse().unwrap());
-        }
+    async fn open(front: &Front, query: &str) -> Result<Editor, Error> {
+        let address = front.socket(&format!("/ws/language-server?{query}"));
+        let request = address.into_client_request().unwrap();
         let stream = TcpStream::connect(request.uri().authority().unwrap().as_str()).await.unwrap();
         let (socket, _) = tokio_tungstenite::client_async(request, stream).await?;
         Ok(Editor(socket))
@@ -136,7 +128,7 @@ async fn serves_editors_and_the_sessions_they_start() {
     assert_eq!(front.store("language_servers/states", of_repo.clone()).await["result"], json!([]));
 
     // What an editor sends at once waits for the welcome.
-    let mut editor = Editor::open(&front, false, EDITOR).await.unwrap();
+    let mut editor = Editor::open(&front, EDITOR).await.unwrap();
     editor.send(json!({ "type": "ping" })).await;
     let welcome = editor.until("lsp-welcome").await;
     assert_eq!(
@@ -147,8 +139,8 @@ async fn serves_editors_and_the_sessions_they_start() {
     let attachment = editor.attach("a.fixture").await;
     assert_eq!(editor.echo(&attachment, json!({ "n": 1 })).await, json!({ "n": 1 }));
 
-    // Node hands on another editor of the same tab: the server is shared.
-    let mut other = Editor::open(&front, true, EDITOR).await.unwrap();
+    // Another editor of the same tab: the server is shared.
+    let mut other = Editor::open(&front, EDITOR).await.unwrap();
     let shared = other.attach("a.fixture").await;
     assert_eq!(other.echo(&shared, json!([2])).await, json!([2]));
     let states = front.store("language_servers/states", of_repo.clone()).await["result"].clone();
@@ -190,16 +182,9 @@ async fn refuses_what_it_cannot_place() {
             "Failed to validate workspace",
         ),
     ] {
-        let mut editor = Editor::open(&front, false, query).await.unwrap();
+        let mut editor = Editor::open(&front, query).await.unwrap();
         assert_eq!(editor.until("lsp-error").await["message"], message);
         assert_eq!(editor.closed().await, (code, reason.to_owned()));
-    }
-    let request = front.socket(true, "/__coc_internal/v1/language-server?workspaceId=ws");
-    let address = request.clone().into_client_request().unwrap();
-    let stream = TcpStream::connect(address.uri().authority().unwrap().as_str()).await.unwrap();
-    match tokio_tungstenite::client_async(request, stream).await {
-        Err(Error::Http(answer)) => assert_eq!(answer.status(), StatusCode::UNAUTHORIZED),
-        other => panic!("without the secret: {other:?}"),
     }
 }
 
@@ -208,7 +193,7 @@ async fn ends_everything_when_it_stops() {
     let repo = Repo::new();
     let servers = LanguageServers::default();
     let front = repo.front(&servers).await;
-    let mut editor = Editor::open(&front, false, EDITOR).await.unwrap();
+    let mut editor = Editor::open(&front, EDITOR).await.unwrap();
     let attachment = editor.attach("a.fixture").await;
     editor.echo(&attachment, json!(1)).await;
     servers.stop().await;

@@ -1,5 +1,5 @@
 //! What a page asks of another CoC server through this one (`remote_relay`):
-//! coc's `remote-proxy.test.ts`, and what must stay refused.
+//! what must stay refused.
 
 use std::convert::Infallible;
 use std::net::SocketAddr;
@@ -148,12 +148,8 @@ impl Setup {
                             "pairedAt": at, "lastSeenAt": at });
         let devices = json!({ "devices": [phone] }).to_string();
         std::fs::write(data.path().join("devices.json"), devices).unwrap();
-        let mut calls = coc_server::internal::Registry::default();
-        ports.register(&mut calls);
-        let open = json!({ "dataDir": data.path(), "host": "127.0.0.1", "port": port, "tunnelPort": true });
-        calls.get("phone_ports", "open").unwrap()(open).await.unwrap();
-        let phones = calls.get("phone_ports", "tunnel").unwrap()(Value::Null).await.unwrap();
-        let phones = phones["port"].as_u64().or(phones.as_u64()).unwrap() as u16;
+        ports.open(data.path().to_owned(), "127.0.0.1", port, true).await.unwrap();
+        let phones = ports.tunnel().await.unwrap();
         Self { port, phones, remote, asked, behind, known, left, _kept: (ready, data) }
     }
 

@@ -347,7 +347,7 @@ export function TerminalPanel({
                 {unavailableAtAddress && (
                     <div
                         role="status"
-                        className="absolute inset-0 flex items-center justify-center bg-white px-4 text-center text-sm text-gray-500 dark:bg-[#1e1e1e] dark:text-gray-400"
+                        className="absolute inset-0 flex items-center justify-center bg-white px-4 text-center text-sm text-gray-500 dark:bg-page-dark dark:text-gray-400"
                         data-testid="terminal-unavailable-at-address"
                     >
                         {tr('terminal.terminalUnavailableAtAddress')}

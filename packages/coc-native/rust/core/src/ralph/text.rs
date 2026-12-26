@@ -2,9 +2,10 @@
 
 use std::sync::LazyLock;
 
+pub use coc_base::js_text::js_trim_end;
+pub(crate) use coc_base::js_text::utf16_len;
 use regress::Regex;
 
-use crate::forge_utils::is_js_whitespace;
 pub(crate) use crate::forge_utils::js_trim;
 
 /// A fenced ```` ```json ```` block; group 1 is its body.
@@ -15,11 +16,6 @@ pub(crate) static FENCED_JSON: LazyLock<Regex> = LazyLock::new(|| {
 /// Normalize line endings to LF.
 pub fn normalize_newlines(text: &str) -> String {
     text.replace("\r\n", "\n").replace('\r', "\n")
-}
-
-/// `String.prototype.trimEnd`.
-pub fn js_trim_end(text: &str) -> &str {
-    text.trim_end_matches(is_js_whitespace)
 }
 
 /// The JSON object text in `text`: the first fenced ```` ```json ```` block
@@ -63,11 +59,6 @@ pub(crate) fn try_parse_json(raw: &str) -> Option<serde_json::Value> {
 /// `[A-Za-z0-9_]` for the UTF-16 unit / byte next to a token.
 pub(crate) fn is_identifier_byte(byte: Option<u8>) -> bool {
     byte.is_some_and(|b| b.is_ascii_alphanumeric() || b == b'_')
-}
-
-/// `text.length` in UTF-16 units.
-pub(crate) fn utf16_len(text: &str) -> usize {
-    text.encode_utf16().count()
 }
 
 /// The byte index `units` UTF-16 units after `from`, rounded up to a char boundary.

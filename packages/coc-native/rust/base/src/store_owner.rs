@@ -310,6 +310,8 @@ impl fmt::Display for StoreId {
 /// them, so `=node` is refused, and one that runs alone says that it needs
 /// `coc-server` (coc's `needs-rust-server.ts`).
 pub const ONLY_IN_SERVER: &[StoreId] = &[
+    StoreId::PageSockets,
+    StoreId::WebPages,
     StoreId::Voice,
     StoreId::Terminals,
     StoreId::Logs,
@@ -334,6 +336,8 @@ pub const ONLY_IN_SERVER: &[StoreId] = &[
     StoreId::ToolScripts,
     StoreId::McpClient,
     StoreId::PeerChannel,
+    StoreId::Pairings,
+    StoreId::PhonePorts,
 ];
 
 /// A bad `COC_STORE_OWNER_*` value.

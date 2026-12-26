@@ -71,7 +71,7 @@ export function ContentSearchSourcePreview({ match, load, onOpen }: ContentSearc
     }, [load, match]);
 
     if (match === null) {
-        return <p className="p-4 text-sm text-[#616161] dark:text-[#a0a0a0]">{tr('repoDetail.selectAMatchToPreviewIts')}</p>;
+        return <p className="p-4 text-sm text-ink-soft dark:text-ink-dark-soft">{tr('repoDetail.selectAMatchToPreviewIts')}</p>;
     }
     const preview = result?.match === match ? result.state : { status: 'loading' as const };
     const displayed = preview.status === 'ready' ? preview.lines : [];
@@ -80,14 +80,14 @@ export function ContentSearchSourcePreview({ match, load, onOpen }: ContentSearc
 
     return (
         <>
-            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs border-b border-[#e5e5e5] dark:border-[#3c3c3c]">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs border-b border-[#e5e5e5] dark:border-line-dark">
                 <span className="min-w-0 break-all" title={match.path}>
                     {tr('repoDetail.repoLabelPathLineLine', { repoLabel: match.repoLabel || match.workspaceId, path: match.path, line: match.line })}
                 </span>
                 <button
                     type="button"
                     data-content-search-action="open"
-                    className="shrink-0 px-2 py-1 rounded border border-[#c8c8c8] dark:border-[#555555] text-[#4a3bcc] dark:text-[#a69cf8]"
+                    className="shrink-0 px-2 py-1 rounded border border-[#c8c8c8] dark:border-line-dark-strong text-accent-strong dark:text-[#a69cf8]"
                     onClick={() => onOpen(match)}
                 >
                     {tr('repoDetail.openFile')}
@@ -99,12 +99,12 @@ export function ContentSearchSourcePreview({ match, load, onOpen }: ContentSearc
             </div>
             {preview.status === 'loading' && <p className="p-4 text-sm">{tr('repoDetail.loadingSourcePreview2')}</p>}
             {preview.status === 'error' && (
-                <p role="alert" className="p-4 text-sm text-[#a1260d] dark:text-[#f48771]">
+                <p role="alert" className="p-4 text-sm text-[#a1260d] dark:text-danger-dark">
                     {preview.message}
                 </p>
             )}
             {preview.status === 'ready' && (
-                <div data-testid="content-search-overlay-source" className="min-h-0 flex-1 overflow-auto bg-[#f8fafc] dark:bg-[#1e1e1e]">
+                <div data-testid="content-search-overlay-source" className="min-h-0 flex-1 overflow-auto bg-[#f8fafc] dark:bg-page-dark">
                     <div className="w-max min-w-full py-2 text-xs leading-6 font-mono">
                         {displayed.slice(from, to).map((text, offset) => {
                             const lineNumber = from + offset + 1;

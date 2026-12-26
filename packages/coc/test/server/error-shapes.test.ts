@@ -108,7 +108,7 @@ describe('Error response shapes', () => {
         registerApiRoutes(routes, throwingStore);
         registerChatReadTestRoutes(routes, { store: throwingStore });
         // Add a route that throws to test 500 handling
-        const handler = createRouter({ routes, spaHtml: '' });
+        const handler = createRouter({ routes });
         const srv = http.createServer(handler);
         await new Promise<void>((resolve, reject) => {
             srv.on('error', reject);

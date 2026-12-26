@@ -37,26 +37,26 @@ interface StatusVariant {
 
 const VARIANT: Record<string, StatusVariant> = {
     running: {
-        pill: 'border-[#5b4bdb]/40 bg-[#5b4bdb]/10 text-[#5b4bdb] dark:text-[#8577f5]',
-        dot: 'bg-[#5b4bdb] dark:bg-[#8577f5]',
+        pill: 'border-accent/40 bg-accent/10 text-accent dark:text-accent-dark',
+        dot: 'bg-accent dark:bg-accent-dark',
         pulse: true,
     },
     cancelling: {
-        pill: 'border-[#5b4bdb]/40 bg-[#5b4bdb]/10 text-[#5b4bdb] dark:text-[#8577f5]',
-        dot: 'bg-[#5b4bdb] dark:bg-[#8577f5]',
+        pill: 'border-accent/40 bg-accent/10 text-accent dark:text-accent-dark',
+        dot: 'bg-accent dark:bg-accent-dark',
         pulse: true,
     },
     queued: {
-        pill: 'border-[#848484]/30 bg-[#848484]/10 text-[#5a5a5a] dark:text-[#cccccc]',
+        pill: 'border-[#848484]/30 bg-[#848484]/10 text-[#5a5a5a] dark:text-ink-dark',
         dot: 'bg-[#848484]',
     },
     completed: {
-        pill: 'border-[#16825d]/30 bg-[#16825d]/10 text-[#16825d] dark:text-[#89d185]',
-        dot: 'bg-[#16825d] dark:bg-[#89d185]',
+        pill: 'border-success/30 bg-success/10 text-success dark:text-[#89d185]',
+        dot: 'bg-success dark:bg-[#89d185]',
     },
     failed: {
-        pill: 'border-[#f14c4c]/30 bg-[#f14c4c]/10 text-[#f14c4c] dark:text-[#f48771]',
-        dot: 'bg-[#f14c4c] dark:bg-[#f48771]',
+        pill: 'border-danger-bright/30 bg-danger-bright/10 text-danger-bright dark:text-danger-dark',
+        dot: 'bg-danger-bright dark:bg-danger-dark',
     },
     cancelled: {
         pill: 'border-[#e8912d]/30 bg-[#e8912d]/10 text-[#e8912d] dark:text-[#cca700]',
@@ -65,7 +65,7 @@ const VARIANT: Record<string, StatusVariant> = {
 };
 
 const FALLBACK: StatusVariant = {
-    pill: 'border-[#cccccc] bg-[#f3f3f3] text-[#5a5a5a] dark:bg-[#2d2d2d] dark:text-[#cccccc]',
+    pill: 'border-[#cccccc] bg-panel text-[#5a5a5a] dark:bg-raised-dark dark:text-ink-dark',
     dot: 'bg-[#848484]',
 };
 

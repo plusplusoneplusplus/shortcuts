@@ -364,7 +364,7 @@ export const MonacoFileDiffViewer = forwardRef<MonacoFileDiffViewerHandle, Monac
 
         if (identical) {
             return (
-                <div className="text-xs text-[#848484] px-4 py-2" data-testid={`${testId}-empty`}>
+                <div className="text-xs text-ink-faint px-4 py-2" data-testid={`${testId}-empty`}>
                     {tr('git.noChanges')}
                 </div>
             );
@@ -400,7 +400,7 @@ export const MonacoFileDiffViewer = forwardRef<MonacoFileDiffViewerHandle, Monac
                         />
                     )}
                     {!attached && !failed && (
-                        <div className="absolute inset-0 flex items-center gap-2 px-4 py-2 text-xs text-[#848484]" data-testid={`${testId}-loading`}>
+                        <div className="absolute inset-0 flex items-center gap-2 px-4 py-2 text-xs text-ink-faint" data-testid={`${testId}-loading`}>
                             <Spinner size="sm" />{' '}{tr('git.loadingEditor')}
                         </div>
                     )}

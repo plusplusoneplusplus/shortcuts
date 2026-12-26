@@ -13,9 +13,9 @@ import { browserCopyText } from '../hooks/useCanvasExport';
 import { locale, tr } from '../../../../i18n';
 
 const ACTION = 'px-2 py-1 text-[12px] rounded disabled:opacity-40 disabled:cursor-not-allowed ';
-const PRIMARY = `${ACTION}bg-[#5b4bdb] text-white hover:bg-[#4a3bcc]`;
-const PLAIN = `${ACTION}border border-[#e0e0e0] dark:border-[#3c3c3c] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]`;
-const FIELD = 'w-full rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] px-2 py-1 text-[12px]';
+const PRIMARY = `${ACTION}bg-accent text-white hover:bg-accent-strong`;
+const PLAIN = `${ACTION}border border-line dark:border-line-dark hover:bg-hover dark:hover:bg-raised-dark`;
+const FIELD = 'w-full rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark px-2 py-1 text-[12px]';
 
 const audienceLabel = (audience: ShareAudience) =>
     audience === ShareAudience.ORGANIZATION ? tr('canvas.shareWithOrganization') : tr('canvas.shareWithAnyone');
@@ -104,11 +104,11 @@ export function ShareMenu({ client, documentId, revision, inMenu }: ShareMenuPro
                     <button type="button" className={PRIMARY} data-testid="share-copy"
                         onClick={() => void browserCopyText(share.url).then(() => setCopied(true), fail)}>{copied ? tr('common.copied') : tr('common.copy')}</button>
                 </div>
-                <div className="text-[#848484]" data-testid="share-audience">
+                <div className="text-ink-faint" data-testid="share-audience">
                     {audienceLabel(share.audience)}{sharedWith && ` · ${nameOf(sharedWith)}`}
                 </div>
                 {!!share.expiresAt && (
-                    <div className={ended ? '' : 'text-[#848484]'} data-testid="share-end">
+                    <div className={ended ? '' : 'text-ink-faint'} data-testid="share-end">
                         {tr(ended ? 'canvas.shareEnded' : 'canvas.shareWorksUntil', { date: new Date(Number(share.expiresAt)).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }) })}
                     </div>
                 )}
@@ -128,7 +128,7 @@ export function ShareMenu({ client, documentId, revision, inMenu }: ShareMenuPro
             </div>
         </>;
     } else if (!accounts) {
-        body = !error && <div className="text-[#848484]">{tr('common.loadingDots')}</div>;
+        body = !error && <div className="text-ink-faint">{tr('common.loadingDots')}</div>;
     } else if (!account || !chosen) {
         body = <>
             <div>{tr('canvas.shareNeedsAccount')}</div>
@@ -149,7 +149,7 @@ export function ShareMenu({ client, documentId, revision, inMenu }: ShareMenuPro
                 onChange={event => setAudience(Number(event.target.value))}>
                 {account.audiences.map(who => <option key={who} value={who}>{audienceLabel(who)}</option>)}
             </select>
-            {account.links === StorageLinks.EXPIRING && <div className="text-[#848484]" data-testid="share-will-end">{tr('canvas.shareWillEnd')}</div>}
+            {account.links === StorageLinks.EXPIRING && <div className="text-ink-faint" data-testid="share-will-end">{tr('canvas.shareWillEnd')}</div>}
             <button type="button" className={`${PRIMARY} self-start`} disabled={busy} data-testid="share-create"
                 onClick={() => void run(async () => (await rpc.createShare({ documentId, accountId: account.id, audience: chosen })).share)}>
                 {busy ? tr('canvas.sharing') : tr('canvas.shareCreate')}
@@ -162,14 +162,14 @@ export function ShareMenu({ client, documentId, revision, inMenu }: ShareMenuPro
         return (
             <div className="-mx-1.5 flex flex-col">
                 <button ref={button} type="button" role="menuitem" aria-expanded={open} data-testid="canvas-panel-share"
-                    className="flex w-full min-h-[30px] max-sm:min-h-[40px] items-center gap-2.5 rounded px-2 text-left text-[13px] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]"
+                    className="flex w-full min-h-[30px] max-sm:min-h-[40px] items-center gap-2.5 rounded px-2 text-left text-[13px] text-ink dark:text-ink-dark hover:bg-hover dark:hover:bg-raised-dark"
                     onClick={() => setOpen(now => !now)}>
                     <span aria-hidden="true" className="h-4 w-4 flex-shrink-0" />
                     <span className="truncate">{label}</span>
                 </button>
                 {open && (
                     <div ref={menu} role="group" aria-label={tr('canvas.share')} data-testid="canvas-panel-share-menu"
-                        className="flex flex-col gap-2 px-2 pb-1 pt-1 text-[12px] text-[#1e1e1e] dark:text-[#cccccc]">
+                        className="flex flex-col gap-2 px-2 pb-1 pt-1 text-[12px] text-ink dark:text-ink-dark">
                         {body}
                         {error && <div role="alert" className="text-red-500" data-testid="share-error">{error}</div>}
                     </div>
@@ -181,13 +181,13 @@ export function ShareMenu({ client, documentId, revision, inMenu }: ShareMenuPro
     return (
         <div className="relative shrink-0">
             <button ref={button} type="button" aria-haspopup="dialog" aria-expanded={open} data-testid="canvas-panel-share"
-                className="px-2 py-0.5 text-[11px] rounded text-[#616161] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d] transition-colors"
+                className="px-2 py-0.5 text-[11px] rounded text-ink-soft dark:text-ink-dark hover:bg-hover dark:hover:bg-raised-dark transition-colors"
                 onClick={() => setOpen(now => !now)}>
                 {label}
             </button>
             {open && (
                 <div ref={menu} role="dialog" aria-label={tr('canvas.share')} data-testid="canvas-panel-share-menu"
-                    className="absolute right-0 top-6 z-20 flex w-[280px] flex-col gap-2 rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] text-[12px] text-[#1e1e1e] dark:text-[#cccccc] shadow-md p-3">
+                    className="absolute right-0 top-6 z-20 flex w-[280px] flex-col gap-2 rounded-md border border-line dark:border-line-dark bg-white dark:bg-panel-dark text-[12px] text-ink dark:text-ink-dark shadow-md p-3">
                     {body}
                     {error && <div role="alert" className="text-red-500" data-testid="share-error">{error}</div>}
                 </div>

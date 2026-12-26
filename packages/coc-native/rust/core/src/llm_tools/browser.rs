@@ -25,7 +25,7 @@ use tokio::sync::Notify;
 
 use super::{first_set, is, items, Host, ToolError, ToolResult};
 use crate::devtunnel::js::{utf16_len, utf16_prefix};
-use crate::forge_utils::is_js_whitespace;
+use crate::forge_utils::is_js_space;
 use crate::ralph::json::Js;
 
 /// UTF-16 units each kind of answer may have.
@@ -145,7 +145,7 @@ fn removed() -> ToolError {
 /// `value` on one line, runs of white space as one space.
 fn clean(value: &Js) -> String {
     let text = if value.is_nullish() { String::new() } else { value.js_string() };
-    text.split(is_js_whitespace).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ")
+    text.split(is_js_space).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
 /// `text` within `cap`, ending in `hint` when cut.
@@ -360,7 +360,7 @@ fn bounded_frames(text: &str, cap: usize) -> (String, usize) {
     let mut output = String::new();
     let mut consumed = 0;
     for segment in text.split_inclusive('\n') {
-        let line = segment.trim_end_matches(is_js_whitespace);
+        let line = segment.trim_end_matches(is_js_space);
         let (start, end) = (START.captures(line), END.captures(line));
         let mut next = closing.clone();
         if let Some(start) = &start {
@@ -386,7 +386,7 @@ fn bounded_frames(text: &str, cap: usize) -> (String, usize) {
         consumed += length;
         closing = next;
     }
-    let mut shown = vec![output.trim_end_matches(is_js_whitespace).to_owned()];
+    let mut shown = vec![output.trim_end_matches(is_js_space).to_owned()];
     shown.extend(closing.into_iter().rev());
     (shown.join("\n"), consumed)
 }

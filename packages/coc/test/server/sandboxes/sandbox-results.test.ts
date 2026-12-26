@@ -12,7 +12,8 @@ import { execFileSync } from 'child_process';
 import { sandboxClonePath as clonePath } from '@plusplusoneplusplus/coc-native';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerSandboxRoutes } from '../helpers/sandbox-rest-routes';
-import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
+import type { SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
+import { SandboxService } from '../../helpers/sandbox-service';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
 
@@ -88,7 +89,7 @@ describe('repo sandbox results', () => {
         });
         const routes: Route[] = [];
         registerSandboxRoutes(routes, service);
-        server = http.createServer(createRouter({ routes, spaHtml: '' }));
+        server = http.createServer(createRouter({ routes }));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', () => resolve()));
         baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     });
@@ -164,9 +165,6 @@ describe('repo sandbox results', () => {
         commitIn(sandbox.repos[0].path, 'a.txt');
         commitIn(sandbox.repos[1].path, 'b.txt');
         await request(baseUrl, `/api/sandboxes/${sandbox.id}/pr`, 'POST', {});
-
-        // Without a reader nothing is read.
-        expect(await service.refreshPullRequestStates()).toBe(0);
 
         const states: Record<string, string> = { 'https://git.example.test/pr/app': 'merged', 'https://git.example.test/pr/lib': 'open' };
         const read = vi.fn(async (url: string) => {

@@ -247,7 +247,7 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
                 onDoubleClick={onImageDoubleClick}
             />
             {svgSource !== null && (
-                <div className="absolute bottom-16 left-1/2 w-[min(90vw,640px)] -translate-x-1/2 cursor-default overflow-hidden rounded bg-white dark:bg-[#1e1e1e]">
+                <div className="absolute bottom-16 left-1/2 w-[min(90vw,640px)] -translate-x-1/2 cursor-default overflow-hidden rounded bg-white dark:bg-page-dark">
                     <RunCode kind="svg" source={svgSource} picture={() => imgRef.current} />
                 </div>
             )}

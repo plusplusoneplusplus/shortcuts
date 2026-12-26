@@ -37,7 +37,7 @@ export function ReposEmptyState({ onAddRepo, onCloneRepo, compact = false }: Rep
                     onClick={onAddRepo}
                     title={tr('repos.addRepository2')}
                     aria-label={tr('repos.addRepository2')}
-                    className="text-[#c8c8c8] dark:text-[#555555] hover:text-[#5b4bdb] dark:hover:text-[#5b4bdb] transition-colors p-1 rounded"
+                    className="text-[#c8c8c8] dark:text-[#555555] hover:text-accent dark:hover:text-accent transition-colors p-1 rounded"
                 >
                     <FolderIcon size={20} />
                 </button>
@@ -50,10 +50,10 @@ export function ReposEmptyState({ onAddRepo, onCloneRepo, compact = false }: Rep
             <div className="text-[#c8c8c8] dark:text-[#555555]">
                 <FolderIcon size={40} />
             </div>
-            <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
+            <h3 className="text-sm font-semibold text-ink dark:text-ink-dark">
                 {tr('repos.noRepositoriesYet')}
             </h3>
-            <p className="text-xs text-[#848484]">
+            <p className="text-xs text-ink-faint">
                 {tr('repos.addARepositoryToStartWorking')}
             </p>
             <div className="flex items-center gap-2">

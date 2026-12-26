@@ -1,30 +1,7 @@
-import type { PairingOptions, Pairings } from '../sdks';
-
-/** {@link Pairings}, in this process or, with promises, in another one. */
-export type PairingStore = {
-    [Name in keyof Pairings]: (...args: Parameters<Pairings[Name]>) => ReturnType<Pairings[Name]> | Promise<ReturnType<Pairings[Name]>>;
-};
-
-export interface TunnelAccess {
-    url: string;
-    token: string;
-    expiresAt: Date;
-}
-
-export interface DevTunnelPairingContext {
-    dataDir: string;
-    getPort: () => number;
-    phonePort?: { ensure(): Promise<number> };
-    env: NodeJS.ProcessEnv;
-    profile: DevTunnelProfile;
-}
-
-/** Executable adapters are supplied by the host, never imported from profile data. */
+/** What a pairing capability asks of a profile. Adapters are supplied by the host, never imported from profile data. */
 export interface DevTunnelPairingAdapter {
     /** Reject configuration the implementation cannot honor before startup has effects. */
     validate?(profile: DevTunnelProfile): void;
-    create(options: PairingOptions): PairingStore;
-    mintAccess(context: DevTunnelPairingContext): Promise<TunnelAccess>;
 }
 
 export type DevTunnelPairingAdapters = Readonly<Record<string, DevTunnelPairingAdapter>>;

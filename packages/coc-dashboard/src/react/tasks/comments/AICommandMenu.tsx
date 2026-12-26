@@ -100,7 +100,7 @@ export function AICommandMenu({
                             ? DASHBOARD_AI_COMMANDS.map(cmd => (
                                 <button
                                     key={cmd.id}
-                                    className="w-full text-left flex items-center gap-2 px-4 py-3 min-h-[44px] text-sm hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-[#1e1e1e] dark:text-[#cccccc]"
+                                    className="w-full text-left flex items-center gap-2 px-4 py-3 min-h-[44px] text-sm hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-ink dark:text-ink-dark"
                                     onClick={() => handleMenuCommand(cmd)}
                                     data-testid={`${testIdPrefix}-cmd-${cmd.id}`}
                                 >
@@ -112,7 +112,7 @@ export function AICommandMenu({
                                 <input
                                     ref={customInputRef}
                                     type="text"
-                                    className="w-full p-2 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] min-h-[44px]"
+                                    className="w-full p-2 text-sm rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark text-ink dark:text-ink-dark min-h-[44px]"
                                     placeholder={tr('tasks.askAnything')}
                                     value={customText}
                                     onChange={e => setCustomText(e.target.value)}
@@ -132,7 +132,7 @@ export function AICommandMenu({
             {menuOpen && !isMobile && ReactDOM.createPortal(
                 <div
                     ref={menuRef}
-                    className="fixed z-[10004] min-w-[160px] rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] shadow-lg py-1"
+                    className="fixed z-[10004] min-w-[160px] rounded-md border border-line dark:border-line-dark bg-white dark:bg-panel-dark shadow-lg py-1"
                     style={{ top: menuPos.top, left: menuPos.left }}
                     data-testid={`${testIdPrefix}-command-menu`}
                     onClick={e => e.stopPropagation()}
@@ -141,7 +141,7 @@ export function AICommandMenu({
                         ? DASHBOARD_AI_COMMANDS.map(cmd => (
                             <button
                                 key={cmd.id}
-                                className="w-full text-left flex items-center gap-2 px-3 py-1.5 text-xs hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-[#1e1e1e] dark:text-[#cccccc]"
+                                className="w-full text-left flex items-center gap-2 px-3 py-1.5 text-xs hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-ink dark:text-ink-dark"
                                 onClick={() => handleMenuCommand(cmd)}
                                 data-testid={`${testIdPrefix}-cmd-${cmd.id}`}
                             >
@@ -153,7 +153,7 @@ export function AICommandMenu({
                             <input
                                 ref={customInputRef}
                                 type="text"
-                                className="w-full p-1 text-xs rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc]"
+                                className="w-full p-1 text-xs rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark text-ink dark:text-ink-dark"
                                 placeholder={tr('tasks.askAnything')}
                                 value={customText}
                                 onChange={e => setCustomText(e.target.value)}

@@ -260,7 +260,7 @@ describe('MarkdownReviewEditor source mode', () => {
 
         // Error message should be displayed
         await waitFor(() => {
-            const errorEl = document.querySelector('.text-\\[\\#f14c4c\\]');
+            const errorEl = document.querySelector('.text-danger-bright');
             expect(errorEl).toBeTruthy();
         });
     });

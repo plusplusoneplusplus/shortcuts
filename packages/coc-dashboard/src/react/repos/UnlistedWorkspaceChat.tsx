@@ -21,14 +21,14 @@ export function UnlistedWorkspaceChat({ selectionId }: { selectionId: string }) 
     const unresolvedRemote = !!parseRemoteCloneKey(selectionId) && !baseUrl;
 
     if (unresolvedRemote) {
-        return <div data-testid="unlisted-workspace" role="status" className="flex-1 flex items-center justify-center text-sm text-[#848484]">
+        return <div data-testid="unlisted-workspace" role="status" className="flex-1 flex items-center justify-center text-sm text-ink-faint">
             {tr('repos.theServerThatOwnsThisChat')}
         </div>;
     }
     if (!taskId) {
-        return <div id="repo-detail-empty" data-testid="repo-detail-empty" role="status" className="flex-1 flex flex-col items-center justify-center gap-2 text-sm text-[#848484]">
+        return <div id="repo-detail-empty" data-testid="repo-detail-empty" role="status" className="flex-1 flex flex-col items-center justify-center gap-2 text-sm text-ink-faint">
             <span>{tr('repos.theWorkspaceWorkspaceIdIsNotIn', { workspaceId })}</span>
-            <a className="text-[#5b4bdb] hover:underline" href="#repos">{tr('repos.backToTheDashboard')}</a>
+            <a className="text-accent hover:underline" href="#repos">{tr('repos.backToTheDashboard')}</a>
         </div>;
     }
     return <WorkspaceChatView owner={owner} taskId={taskId} />;

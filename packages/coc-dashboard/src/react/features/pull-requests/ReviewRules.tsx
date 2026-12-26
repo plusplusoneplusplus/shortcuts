@@ -124,7 +124,7 @@ function RuleTestResult({ ruleTest, busy, onOpenPullRequest }: { ruleTest: Revie
                 <div className="flex flex-wrap items-center gap-2 border-t border-gray-200 px-4 py-2 dark:border-gray-700">
                     <span className="min-w-0 flex-1 text-gray-600 dark:text-gray-300" data-testid="review-testing-rules-verdict">{verdict(ruleTest)}</span>
                     {ruleTest.pullRequestUrl
-                        ? <a className="font-semibold text-[#5b4bdb] hover:underline dark:text-[#9d92f5]" href={ruleTest.pullRequestUrl} target="_blank" rel="noreferrer">{tr('reviewTesting.viewPullRequest')}</a>
+                        ? <a className="font-semibold text-accent hover:underline dark:text-[#9d92f5]" href={ruleTest.pullRequestUrl} target="_blank" rel="noreferrer">{tr('reviewTesting.viewPullRequest')}</a>
                         : (
                             <Button size="sm" loading={busy === 'pull-request'} disabled={busy !== null || !wanted.length} onClick={() => onOpenPullRequest(wanted)} data-testid="review-testing-open-rules">
                                 {tr('reviewTesting.addRules')}
