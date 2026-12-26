@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 36628af55f1e60e7660edf0c1054ea7a8e9c1eba
+          ref: 50d8844e5b96902c2008147622c456b065e2e4e1
           submodules: recursive
       - uses: dtolnay/rust-toolchain@master
         with:
@@ -41,13 +41,13 @@ jobs:
             packages/coc-native/sdks/connector
           shared-key: native-rust-checks
           save-if: false
-      - name: All server tests, not stopping at the first failure
+      - name: Lint everything
         shell: bash
-        env:
-          CARGO_TERM_COLOR: never
-          COC_TEST_POSTGRES: postgres://postgres@postgres/postgres?sslmode=disable
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          cd packages/coc-native/rust
-          timeout 2400 cargo test --locked -p coc-server --no-fail-fast 2>&1 | grep -vE "^ +Compiling|^ +Download" > /tmp/all.log || true
-          grep -cE "^test .* ok$" /tmp/all.log; grep -E "^test .*FAILED|^test result: FAILED|^error" /tmp/all.log | sort -u; grep -E -A7 "panicked at" /tmp/all.log | head -200; grep -E "^test .*(model|chosen)" /tmp/all.log
+          cargo clippy --locked --workspace --all-targets --keep-going --manifest-path packages/coc-native/rust/Cargo.toml -- -D warnings
+      - name: Rust formatting, lint and crate suites
+        shell: bash
+        env:
+          COC_TEST_POSTGRES: postgres://postgres@postgres/postgres?sslmode=disable
+        run: bash scripts/ci/native-rust-checks.sh
