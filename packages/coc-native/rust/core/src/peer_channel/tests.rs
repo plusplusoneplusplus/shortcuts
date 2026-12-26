@@ -236,6 +236,19 @@ fn streamed_events_are_handled_once_in_order_across_drops_and_restarts() {
 }
 
 #[test]
+fn a_call_that_is_taken_but_never_answered_is_made_again() {
+    let tunnel = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", tunnel.local_addr().unwrap());
+    let mut options = options(None);
+    options.stream_idle = Duration::from_millis(100);
+    let channel = PeerChannel::open(options, Arc::new(Recorder::default())).unwrap();
+    channel.set_peers(vec![Peer { identity: "remote".into(), url }]);
+    // Held open, so only the time limit ends the first call.
+    let _calls = [tunnel.accept().unwrap(), tunnel.accept().unwrap()];
+    wait_for("the reason", || channel.status()[0].last_error.is_some());
+}
+
+#[test]
 fn queued_events_reach_a_dialed_peer_in_order_despite_a_failure() {
     let state: State = Arc::default();
     let url = start_fake(state.clone());

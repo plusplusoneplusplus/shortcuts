@@ -2023,7 +2023,9 @@ describe.skipIf(why !== undefined)(`messages agents send${why ? ` [skipped: ${wh
             for (const [n, ms] of kills.entries()) {
                 const before = receipts();
                 await host.send(lead, `call tool send_message ${JSON.stringify({ thread: other, content: `message ${n}` })}`);
-                await vi.waitFor(() => expect(receipts()).toBeGreaterThan(before), { timeout: 20_000, interval: 2 });
+                // One that joins the turn the other chat went on with is in the chat at once, without a receipt.
+                const arrived = () => receipts() > before || got(host, other).some(({ content }) => content === `message ${n}`);
+                await vi.waitFor(() => expect(arrived(), JSON.stringify(host.turns(lead).slice(-2))).toBe(true), { timeout: 20_000, interval: 2 });
                 await new Promise(resolve => setTimeout(resolve, ms));
                 await host.front.kill();
                 const [{ tasks }] = host.query("SELECT COUNT(*) AS tasks FROM queue_tasks WHERE id LIKE 'pending-%'");
@@ -2057,7 +2059,8 @@ describe.skipIf(why !== undefined)(`dreams${why ? ` [skipped: ${why}]` : ''}`, (
         }],
         decisions: [{ candidateIndex: 0, verdict: 'accept', rationale: 'Repeated, source-linked and actionable.' }],
     });
-    const settings = 'dreams:\n  enabled: true\n  minIdleMs: 1\n';
+    // Never idle long enough at first: a loaded server looks for an idle repo late, when a test's own dream is due.
+    const settings = `dreams:\n  enabled: true\n  minIdleMs: ${Number.MAX_SAFE_INTEGER}\n`;
     const hosts = [
         new Host('server', { FAKE_COPILOT_SAYS: FOUND }, settings),
         // No Node server: coc-server says when a dream is due, queues it and runs it.
@@ -2146,7 +2149,10 @@ describe.skipIf(why !== undefined)(`dreams${why ? ` [skipped: ${why}]` : ''}`, (
     }, 60_000);
 
     it('start by themselves in a repo that is idle', async () => {
-        const { chats } = await dreams(host => host.restart(), 'completed');
+        const { chats } = await dreams(host => host.restart(() => {
+            const file = path.join(host.dir, 'data/config.yaml');
+            fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/minIdleMs: \d+/, 'minIdleMs: 1'));
+        }), 'completed');
         expect(JSON.stringify(chats)).toContain('"trigger":"idle"');
     }, 90_000);
 

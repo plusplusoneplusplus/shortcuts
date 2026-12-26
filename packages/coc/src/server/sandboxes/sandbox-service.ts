@@ -122,9 +122,7 @@ export interface SandboxServiceOptions {
     createPr?: (input: CreatePullRequestInput) => Promise<CreatePullRequestResult>;
     /** Title and description for a new PR (default: AI from the branch, see `sandbox-pr-text.ts`). */
     writePrText?: (repo: SandboxRepo, context: { sandboxTitle: string; request?: string }) => Promise<SandboxPrText>;
-    /** Queue a sandbox thread's first chat in its ready sandbox, once however often it is called; resolves to the process id. Absent: create refuses `firstChat`. */
-    startChat?: (sandbox: SandboxInfo, request: SandboxFirstChatRequest) => Promise<string>;
-    /** Set when coc-server queues the stored first chats; `startChat` is then not called. */
+    /** Queues a sandbox thread's stored first chat once its sandbox is ready. Absent: create refuses `firstChat`. */
     starts?: Pick<FrontThreadStarts, 'firstChat'>;
     /** Reads a pull request's current state by URL (see {@link SandboxService.refreshPullRequestStates}). */
     pullRequestState?: (url: string) => Promise<SandboxPullRequestState>;
@@ -179,9 +177,6 @@ export class SandboxService {
     private readonly activity: SandboxActivity;
     private readonly now: () => string;
     private readonly firstChats: DocumentCollection<FirstChatRecord>;
-    private readonly startingFirstChats = new Set<string>();
-    /** First chats waiting for their sandbox, so `waitForPrepared` also covers queueing them. */
-    private readonly firstChatWaits = new Map<string, Promise<void>>();
     /** processId -> the latest finished run's preview, keyed by that run's end. */
     private readonly finalPreviews = new Map<string, { stamp: string; preview: string | undefined }>();
     private canvases?: CanvasStore;
@@ -377,7 +372,7 @@ export class SandboxService {
             throw new SandboxError(400, `Invalid plugin snapshot: ${error instanceof Error ? error.message : String(error)}`);
         }
         const firstChat = rawFirstChat === undefined ? undefined : sanitizeFirstChat(rawFirstChat);
-        if (firstChat && !this.options.startChat) {throw new SandboxError(400, 'This server cannot start chats in sandboxes');}
+        if (firstChat && !this.options.starts) {throw new SandboxError(400, 'This server cannot start chats in sandboxes');}
         const origin = sandboxRequest.origin ? requested<SandboxInfo['origin']>('host.origin', { origin: sandboxRequest.origin, maxInstructions: PROJECT_INSTRUCTIONS_MAX_LENGTH }) : undefined;
         if (sandboxRequest.environmentId !== undefined) {
             Object.assign(sandboxRequest, await this.withEnvironmentSetup(sandboxRequest));
@@ -411,14 +406,7 @@ export class SandboxService {
         // A retried request (same requestId) returns the same sandbox and keeps its first chat.
         if (firstChat && !this.firstChats.get(RECORDS_KEY, sandbox.id)) {
             this.firstChats.put(RECORDS_KEY, sandbox.id, { sandboxId: sandbox.id, state: 'pending', request: firstChat });
-            if (this.options.starts) {
-                await this.options.starts.firstChat(sandbox.id);
-            } else {
-                const wait = this.manager.waitForPrepared(sandbox.id).catch(() => undefined)
-                    .then(() => this.startFirstChat(sandbox.id))
-                    .finally(() => this.firstChatWaits.delete(sandbox.id));
-                this.firstChatWaits.set(sandbox.id, wait);
-            }
+            await this.options.starts!.firstChat(sandbox.id);
         }
         return this.withFirstChat(sandbox);
     }
@@ -442,7 +430,6 @@ export class SandboxService {
     /** Wait for a sandbox's background preparation (tests, shutdown). */
     async waitForPrepared(id: string): Promise<void> {
         await this.manager.waitForPrepared(id);
-        await this.firstChatWaits.get(id);
     }
 
     async get(id: string): Promise<SandboxInfo | undefined> {
@@ -807,33 +794,7 @@ export class SandboxService {
 
     /** After a restart: fail sandboxes the last run left preparing, prune stale worktrees. */
     async recover(): Promise<void> {
-        // Read first: from here on coc-server may keep new ones, which it starts itself.
-        const pending = this.options.starts ? [] : this.firstChats.list(RECORDS_KEY).filter(item => item.state === 'pending');
         await this.manager.recover();
-        for (const chat of pending) {
-            await this.startFirstChat(chat.sandboxId);
-        }
-    }
-
-    /** Queue a pending first chat once its sandbox is ready; a sandbox that will never be ready fails it. */
-    private async startFirstChat(id: string): Promise<void> {
-        const chat = this.firstChats.get(RECORDS_KEY, id);
-        const record = this.manager.get(id);
-        if (chat?.state !== 'pending' || !chat.request || this.startingFirstChats.has(id)) {return;}
-        if (!record || record.status === 'failed' || record.status === 'removed') {
-            this.firstChats.put(RECORDS_KEY, id, { sandboxId: id, state: 'failed', error: record?.error ?? 'The sandbox could not be prepared' });
-            return;
-        }
-        if (record.status !== 'ready' || !this.options.startChat) {return;}
-        this.startingFirstChats.add(id);
-        try {
-            const processId = await this.options.startChat(record, chat.request);
-            this.firstChats.put(RECORDS_KEY, id, { sandboxId: id, state: 'started', processId, queuedAt: this.now() });
-        } catch (error) {
-            this.firstChats.put(RECORDS_KEY, id, { sandboxId: id, state: 'failed', error: error instanceof Error ? error.message : String(error) });
-        } finally {
-            this.startingFirstChats.delete(id);
-        }
     }
 
     private withFirstChat(record: SandboxInfo): SandboxInfo {

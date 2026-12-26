@@ -103,8 +103,8 @@ test("Windows consumers are separate jobs gated on the Windows addon alone, and 
     assert.match(jobOf("coc-test-windows").if, /needs\.changes\.outputs\.coc_test_windows == 'true'/);
     assert.deepEqual(jobOf("coc-test-windows").strategy.matrix.shard, jobOf("coc-test").strategy.matrix.shard);
     assert.deepEqual(needsOf("wsl-sandbox-test"), ["coc-native", "coc-server", "changes"]);
-    assert.deepEqual(needsOf("everything-in-rust"), ["coc-native-linux", "coc-server-linux", "build-server"]);
-    assert.deepEqual(needsOf("e2e-without-node"), needsOf("everything-in-rust"));
+    assert.deepEqual(needsOf("everything-in-rust"), ["coc-native-linux", "coc-server-linux", "build-server", "changes"]);
+    assert.deepEqual(needsOf("e2e-without-node"), ["coc-native-linux", "coc-server-linux", "build-server"]);
     assert.deepEqual(jobOf("e2e-without-node").steps, jobOf("e2e").steps);
 });
 
@@ -1559,7 +1559,7 @@ test("a macOS leg GitHub never found a runner for drops out instead of blocking"
 
 // Drafts get the fast Linux tier; marking a pull request ready runs the rest.
 // Drafts cannot merge, so the gate lets the full-tier jobs skip on them.
-const FULL_TIER = ["e2e", "coc-serve-smoke", "coc-serve-smoke-windows", "coc-desktop-test", "coc-desktop-test-windows", "coc-desktop-test-macos", "docker-build-smoke"];
+const FULL_TIER = ["e2e", "everything-in-rust", "coc-serve-smoke", "coc-serve-smoke-windows", "coc-desktop-test", "coc-desktop-test-windows", "coc-desktop-test-macos", "docker-build-smoke"];
 
 test("draft pull requests skip the full-tier jobs, and marking one ready runs them", () => {
     assert.deepEqual(ciWorkflow.on.pull_request.types, ["opened", "synchronize", "reopened", "ready_for_review"]);
