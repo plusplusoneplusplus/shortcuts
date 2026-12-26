@@ -13,6 +13,16 @@
 //! mutex and condition variable: writers run on blocking threads and never
 //! hold it across an `.await`.
 //!
+//! Lock order. The notes sync's own lock comes first: its `SyncLock` file,
+//! and in coc-server the wait for a running sync before "sync now" starts
+//! one. Inside it, the copy back into the notes folder
+//! (`notes_sync::copy_back`) takes one note's lock at a time, only around
+//! reading, comparing and writing that note; git, the network and the AI run
+//! with no note lock held. Nothing that holds a note's lock waits for the
+//! sync, for git, for the network or for another note lock (a writer that
+//! needs two paths takes them in one call), so the sync and the note writers
+//! can never wait for each other.
+//!
 //! A note's revision is its modified time in whole milliseconds, so a write
 //! must also leave a time that rounds differently from the one before it
 //! ([`move_revision_past`]); otherwise a second save from the old revision

@@ -6,6 +6,7 @@
 //! are skipped, and same-size files are compared before being rewritten, so
 //! `git add -A` need not hash them again.
 
+use std::collections::HashSet;
 use std::fs::{self, FileTimes, Metadata, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -54,19 +55,11 @@ pub fn copy_tree(
     deletes: Deletes,
     seen: &mut dyn FnMut(DiskCall<'_>),
 ) -> Result<u32, String> {
-    let (mirror_deletes, cutoff) = match deletes {
-        Deletes::None => (false, None),
-        Deletes::Mirror { preserve_newer_than_ms } => (true, preserve_newer_than_ms),
+    let cutoff = match deletes {
+        Deletes::None => None,
+        Deletes::Mirror { preserve_newer_than_ms } => preserve_newer_than_ms,
     };
-    let src_tree = snapshot(src, ignore);
-    let options = MirrorOptions {
-        ignore: ignore.to_vec(),
-        mirror_deletes,
-        preserve_newer_than_ms: cutoff,
-        src_names: volume_folding(src),
-        dest_names: volume_folding(dest),
-    };
-    let plan = plan_mirror(src_tree.as_deref(), snapshot(dest, ignore), &options);
+    let plan = plan_copy(src, dest, ignore, deletes);
 
     let mut copied = 0;
     for op in plan {
@@ -105,12 +98,55 @@ pub fn copy_tree(
     Ok(copied)
 }
 
-fn text(path: &Path) -> String {
+/// The steps that copy `src` over `dest`, from snapshots of both.
+pub fn plan_copy(src: &Path, dest: &Path, ignore: &[String], deletes: Deletes) -> Vec<MirrorOp> {
+    let (mirror_deletes, cutoff) = match deletes {
+        Deletes::None => (false, None),
+        Deletes::Mirror { preserve_newer_than_ms } => (true, preserve_newer_than_ms),
+    };
+    let src_tree = snapshot(src, ignore);
+    let options = MirrorOptions {
+        ignore: ignore.to_vec(),
+        mirror_deletes,
+        preserve_newer_than_ms: cutoff,
+        src_names: volume_folding(src),
+        dest_names: volume_folding(dest),
+    };
+    plan_mirror(src_tree.as_deref(), snapshot(dest, ignore), &options)
+}
+
+/// Every file under `dir` but the ignored names, as `/`-separated paths.
+/// Names only: nothing is read.
+pub fn list_files(dir: &Path, ignore: &[String]) -> HashSet<String> {
+    fn walk(dir: &Path, prefix: &str, ignore: &[String], out: &mut HashSet<String>) {
+        let Ok(entries) = node_fs::read_dir(&text(dir)) else { return };
+        for entry in entries {
+            if is_ignored(ignore, &entry.name) {
+                continue;
+            }
+            let rel = if prefix.is_empty() {
+                entry.name.clone()
+            } else {
+                format!("{prefix}/{}", entry.name)
+            };
+            if entry.is_dir {
+                walk(&dir.join(&entry.name), &rel, ignore, out);
+            } else if entry.is_file {
+                out.insert(rel);
+            }
+        }
+    }
+    let mut out = HashSet::new();
+    walk(dir, "", ignore, &mut out);
+    out
+}
+
+pub(super) fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
 /// A plan's `/`-separated path under `root`.
-fn under(root: &Path, relative: &str) -> PathBuf {
+pub(super) fn under(root: &Path, relative: &str) -> PathBuf {
     let mut path = root.to_path_buf();
     path.extend(relative.split('/').filter(|part| !part.is_empty()));
     path
@@ -149,7 +185,11 @@ fn copy_file(
     Ok(!same)
 }
 
-fn set_times(path: &Path, accessed: SystemTime, modified: SystemTime) -> std::io::Result<()> {
+pub(super) fn set_times(
+    path: &Path,
+    accessed: SystemTime,
+    modified: SystemTime,
+) -> std::io::Result<()> {
     let times = FileTimes::new().set_accessed(accessed).set_modified(modified);
     // Windows needs a writable handle; on Unix the owner may set the times of
     // a read-only file through a read handle.

@@ -13,6 +13,7 @@
 use std::path::Path;
 
 use super::mirror::is_ignored;
+use super::reconcile::{LOCAL_CONFLICT_LABEL, REMOTE_CONFLICT_LABEL};
 use crate::forge_git::repo::{ExecOptions, RepoGit};
 use crate::forge_git::{check_git_argument, check_transport};
 use crate::git::commit::file_bytes_at_commit;
@@ -284,6 +285,32 @@ impl<'a, R: SyncGitRunner> SyncGit<'a, R> {
 
     fn has_unmerged_paths(&mut self) -> bool {
         self.run(&["ls-files", "--unmerged"]).is_ok_and(|out| !out.is_empty())
+    }
+
+    /// Fetch the remote's HEAD and list the paths it differs in from the
+    /// mirror's HEAD: every path a pull of it can change.
+    pub fn incoming_paths(&mut self) -> Result<Vec<String>, String> {
+        self.run(&["fetch", "origin", "HEAD"])?;
+        let names = self.run(&["diff", "--name-only", "-z", "HEAD", "FETCH_HEAD"])?;
+        Ok(names.split('\0').filter(|name| !name.is_empty()).map(str::to_owned).collect())
+    }
+
+    /// `git merge-file`: merge into `ours` what changed from `base` to
+    /// `theirs`, with conflict markers where both changed the same lines.
+    /// The paths are relative to the mirror. A merge with conflicts fails;
+    /// `ours` then holds the markers.
+    pub fn merge_file(&mut self, ours: &str, base: &str, theirs: &str) -> Result<(), String> {
+        let mut items = vec![
+            "merge-file",
+            "-L",
+            LOCAL_CONFLICT_LABEL,
+            "-L",
+            "base",
+            "-L",
+            REMOTE_CONFLICT_LABEL,
+        ];
+        items.extend([ours, base, theirs]);
+        self.run(&items).map(|_| ())
     }
 
     pub fn push(&mut self) -> Result<(), String> {
