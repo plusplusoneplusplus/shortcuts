@@ -280,7 +280,7 @@ fn a_server_owned_service_is_answered_by_the_front() {
     assert_eq!(post_json(loopback, port, "/rpc/coc.v1.SettingService/ListAccounts", "{}").0, 503);
     assert_eq!(get(port, "/argv").0, 200);
     if let Some(ip) = non_loopback_ip() {
-        assert_eq!(post_json(ip, port, CHECK_CLAUDE_PROXY, "{}").0, 404, "Node gates other peers");
+        assert_eq!(post_json(ip, port, CHECK_CLAUDE_PROXY, "{}").0, 400, "the gate is here");
     }
     assert_eq!(get(port, "/exit?code=0").0, 200);
     assert_eq!(front.wait().code(), Some(0));
