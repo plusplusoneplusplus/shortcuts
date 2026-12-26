@@ -13,13 +13,13 @@ const { prepareChatDatabase } = require('../../../dist/server/front');
 
 /**
  * Start a coc-server, for a server whose process gets `env`: the switches, and
- * what coc-server gives its Node child.
+ * what coc-server gives its Node child. `extra` is for coc-server alone.
  */
-export async function spawnE2EFront(): Promise<{ front: FrontProcess; env: Record<string, string> }> {
+export async function spawnE2EFront(extra: Record<string, string> = {}): Promise<{ front: FrontProcess; env: Record<string, string> }> {
     const binary = findCocServerBinary();
     if (!binary) {throw new Error('The browser tests need coc-server: npm run build:native:core -w packages/coc-native');}
     const owners = { ...(process.env.COC_E2E_OWNERS === 'all' ? everythingInRust(false) : defaultsInRust()), ...turnsInNode() };
-    const front = await spawnFrontBesideStandIn(binary, owners);
+    const front = await spawnFrontBesideStandIn(binary, { ...owners, ...extra });
     const { hostname, port } = new URL(front.url);
     return { front, env: {
         ...owners,
@@ -31,8 +31,8 @@ export async function spawnE2EFront(): Promise<{ front: FrontProcess; env: Recor
 }
 
 /** Start a coc-server for the server this process starts next on `dataDir`. */
-export async function startE2EFront(dataDir: string): Promise<FrontProcess> {
-    const { front, env } = await spawnE2EFront();
+export async function startE2EFront(dataDir: string, extra: Record<string, string> = {}): Promise<FrontProcess> {
+    const { front, env } = await spawnE2EFront(extra);
     // The server takes them out of the environment again.
     Object.assign(process.env, env);
     try {

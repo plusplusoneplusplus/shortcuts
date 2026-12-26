@@ -31,6 +31,7 @@ use crate::forge_git::{check_git_argument, check_transport, safe_directory};
 use crate::forge_skills::node_fs::{node_error, remove_all};
 use crate::forge_skills::node_path::{dirname, join};
 use crate::git::commit::file_bytes_at_commit;
+use crate::notes_fs::{lock_note_paths, move_revision_past, note_temp_path, NOTE_TEMP_SUFFIX};
 use crate::store::task_group_domain::now_iso;
 use crate::transcripts::turns::js_trim;
 
@@ -314,6 +315,13 @@ fn mtime_ms(path: &str) -> Result<f64, String> {
     })
 }
 
+/// The pathspec that leaves note writers' temporary files out of staging,
+/// the status and the working-tree changes. An untracked folder holding only
+/// such files is left out too.
+fn leave_out_temporary_files() -> String {
+    format!(":(exclude)*{NOTE_TEMP_SUFFIX}")
+}
+
 fn mkdir_p(path: &str) -> Result<(), String> {
     fs::create_dir_all(path).map_err(|e| node_error(&e, "mkdir", Some(path), None))
 }
@@ -422,7 +430,7 @@ impl<'a> NotesGit<'a> {
         let gitignore = self.path_in(".gitignore");
         fs::write(&gitignore, GITIGNORE_CONTENT)
             .map_err(|e| node_error(&e, "open", Some(&gitignore), None))?;
-        self.git(&["add", "-A"])?;
+        self.stage_all()?;
         self.git(&["commit", "--allow-empty", "-m", "Initial notes commit"])?;
         Ok(())
     }
@@ -539,7 +547,8 @@ impl<'a> NotesGit<'a> {
             }
         }
 
-        let output = self.git(&["status", "--porcelain=v1", "-z"])?;
+        let leave_out = leave_out_temporary_files();
+        let output = self.git(&["status", "--porcelain=v1", "-z", "--", ".", &leave_out])?;
         let (staged, unstaged, untracked) = parse_status(&output);
         let total_changes = staged.len() + unstaged.len() + untracked.len();
         Ok(NotesStatus {
@@ -626,6 +635,8 @@ impl<'a> NotesGit<'a> {
     }
 
     fn working_tree_diff(&mut self) -> Vec<DiffFile> {
+        let leave_out = leave_out_temporary_files();
+        let only_notes: &[&str] = &["--", ".", &leave_out];
         let read_pair = |this: &mut Self, cached: bool| -> (String, String) {
             let (diff_args, status_args): (&[&str], &[&str]) = if cached {
                 (&["diff", "--cached"], &["diff", "--cached", "--name-status", "-z"])
@@ -634,9 +645,9 @@ impl<'a> NotesGit<'a> {
             };
             let mut diff = String::new();
             let mut status = String::new();
-            if let Ok(d) = this.git(&[NO_QUOTE_PATH, diff_args].concat()) {
+            if let Ok(d) = this.git(&[NO_QUOTE_PATH, diff_args, only_notes].concat()) {
                 diff = d;
-                if let Ok(s) = this.git(status_args) {
+                if let Ok(s) = this.git(&[status_args, only_notes].concat()) {
                     status = s;
                 }
             }
@@ -687,6 +698,13 @@ impl<'a> NotesGit<'a> {
         })
     }
 
+    /// `git add -A`, but never a note writer's temporary file: one still being
+    /// written, or one a crash left behind.
+    fn stage_all(&mut self) -> Result<String, String> {
+        let leave_out = leave_out_temporary_files();
+        self.git(&["add", "-A", "--", ".", &leave_out])
+    }
+
     /// Stage everything and commit (`message` trimmed; blank: a timestamped
     /// snapshot message). Nothing to commit is `committed: false`.
     fn commit_all(&mut self, message: Option<&str>) -> NotesGitResult<CommitResult> {
@@ -694,8 +712,9 @@ impl<'a> NotesGit<'a> {
             return Err(NotesGitError::other(NOT_INITIALIZED));
         }
         self.disable_inherited_git_hooks()?;
-        self.git(&["add", "-A"])?;
-        let status = self.git(&["status", "--porcelain=v1"])?;
+        self.stage_all()?;
+        // Untracked now is only what `stage_all` leaves out.
+        let status = self.git(&["status", "--porcelain=v1", "--untracked-files=no"])?;
         if js_trim(&status).is_empty() {
             return Ok(CommitResult { committed: false, hash: None, message: None });
         }
@@ -757,8 +776,9 @@ impl<'a> NotesGit<'a> {
         Ok(CommitResult { committed: true, hash: Some(sha), message: Some(message.to_owned()) })
     }
 
-    /// Overwrite `rel_path` with its text at `hash` (through a `.tmp` file
-    /// and a rename). Answers the file's new `mtimeMs`.
+    /// Overwrite `rel_path` with its text at `hash` (through a temporary file
+    /// of its own and a rename, under the note's write lock so a save at the
+    /// same time can't interleave). Answers the file's new `mtimeMs`.
     pub fn restore_file(&mut self, rel_path: &str, hash: &str) -> NotesGitResult<f64> {
         let resolved = self.inside(rel_path)?;
         Self::check_hash(hash)?;
@@ -768,11 +788,23 @@ impl<'a> NotesGit<'a> {
             Ok(Some(bytes)) => bytes,
             _ => self.read_revision(hash, rel_path)?.into_bytes(),
         };
-        let tmp = format!("{resolved}.tmp");
+        let _lock = lock_note_paths(&[Path::new(&resolved)]);
+        let previous = fs::metadata(&resolved).and_then(|meta| meta.modified()).ok();
+        let tmp = note_temp_path(Path::new(&resolved)).to_string_lossy().into_owned();
         mkdir_p(&dirname(&resolved))?;
-        fs::write(&tmp, &content).map_err(|e| node_error(&e, "open", Some(&tmp), None))?;
-        fs::rename(&tmp, &resolved)
-            .map_err(|e| node_error(&e, "rename", Some(&tmp), Some(&resolved)))?;
+        let written = fs::write(&tmp, &content)
+            .map_err(|e| node_error(&e, "open", Some(&tmp), None))
+            .and_then(|()| {
+                fs::rename(&tmp, &resolved)
+                    .map_err(|e| node_error(&e, "rename", Some(&tmp), Some(&resolved)))
+            });
+        if written.is_err() {
+            let _ = fs::remove_file(&tmp);
+        }
+        written?;
+        if let Some(previous) = previous {
+            move_revision_past(Path::new(&resolved), previous);
+        }
         Ok(mtime_ms(&resolved)?)
     }
 }

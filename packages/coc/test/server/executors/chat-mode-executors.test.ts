@@ -178,9 +178,12 @@ describe('admitted first-turn image lifetime', () => {
             vi.mocked(imageStore.saveImagesToTempFiles).mockReturnValueOnce(saved);
             task.payload = { kind: 'chat', mode: 'ask', prompt: 'Describe this image', images: [dataUrl] };
         } else if (source === 'incoming') {
+            // As coc-server saves the images of a chat app's message.
+            const root = path.join(tempDir, 'repos', 'image-workspace', 'attachments');
+            fs.mkdirSync(root, { recursive: true });
             const prepared = processMessageAttachments({
                 attachments: [{ name: 'image-1', mimeType: 'image/png', size: bytes.length, dataUrl }],
-            }, fs.mkdtempSync(path.join(tempDir, 'incoming-')));
+            }, fs.mkdtempSync(path.join(root, 'incoming-')));
             imagePath = prepared.sdkAttachments[0].path;
             fs.renameSync(documentPath, path.join(prepared.imageTempDir, 'context.txt'));
             task.payload = { kind: 'chat', mode: 'ask', prompt: 'Describe this image',

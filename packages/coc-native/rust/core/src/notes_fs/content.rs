@@ -11,7 +11,6 @@
 //! **selected** root has no such escape hatch and goes through
 //! [`resolve_safe_notes_path`].
 
-use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -22,6 +21,7 @@ use super::path_safety::{
     resolve_safe_notes_path, PathSafetyError, SafePathOptions, PATH_SAFETY_STATUS_CODE,
 };
 use super::timestamp::{js_round, unix_millis_f64};
+use super::write_lock::{lock_note_paths, move_revision_past, note_temp_path};
 
 /// Which regime the request runs under, and what the default root is allowed to
 /// reach.
@@ -147,9 +147,11 @@ pub fn read_note(
 /// would report phantom conflicts. A missing file is never a conflict — that is
 /// the first save of a new note.
 ///
-/// The write itself goes to a `.tmp` sibling and is renamed into place, so a
-/// reader (the search indexer, the git autocommit, another tab) never observes
-/// a half-written note.
+/// The write itself goes to a temporary sibling of its own and is renamed into
+/// place, so a reader (the search indexer, the git autocommit, another tab)
+/// never observes a half-written note. The note's write lock is held from the
+/// check to the rename: of several saves from one revision exactly one wins,
+/// and the others get the conflict.
 pub fn write_note(
     notes_root: &Path,
     requested_path: &str,
@@ -158,18 +160,21 @@ pub fn write_note(
     options: ContentOptions<'_>,
 ) -> Result<WriteOutcome, ContentError> {
     let resolved = resolve_content_path(notes_root, requested_path, options)?;
+    let _lock = lock_note_paths(&[resolved.as_path()]);
 
-    match fs::metadata(&resolved) {
+    // The note's time before this write: the write must not keep its revision.
+    let previous = match fs::metadata(&resolved) {
         Ok(metadata) if metadata.is_file() => {
             let bytes = fs::read(&resolved).map_err(ContentError::Io)?;
             if std::str::from_utf8(&bytes).is_err() {
                 return Err(ContentError::InvalidUtf8);
             }
+            metadata.modified().ok()
         }
-        Ok(_) => {}
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Ok(_) => None,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
         Err(error) => return Err(ContentError::Io(error)),
-    }
+    };
 
     if let Some(expected) = expected_mtime {
         match fs::metadata(&resolved) {
@@ -192,25 +197,31 @@ pub fn write_note(
     if let Some(parent) = resolved.parent() {
         fs::create_dir_all(parent).map_err(ContentError::Io)?;
     }
-    fs::write(&temp_path, content).map_err(ContentError::Io)?;
-    fs::rename(&temp_path, &resolved).map_err(ContentError::Io)?;
+    let written = fs::write(&temp_path, content).and_then(|()| fs::rename(&temp_path, &resolved));
+    if let Err(error) = written {
+        let _ = fs::remove_file(&temp_path);
+        return Err(ContentError::Io(error));
+    }
+    if let Some(previous) = previous {
+        #[cfg(test)]
+        tests::keep_stamp_if_coarse(&resolved, previous);
+        move_revision_past(&resolved, previous);
+    }
 
     let metadata = fs::metadata(&resolved).map_err(ContentError::Io)?;
     index_sync::file_changed(notes_root, &resolved);
     Ok(WriteOutcome::Written { mtime_ms: modified_millis(&metadata) })
 }
 
-/// `<resolved>.tmp`. On a selected root the concatenated name is re-checked,
-/// because the suffix is glued onto the string: if the target were a symlinked
-/// directory entry the sibling could land somewhere the original never could.
+/// A temporary sibling of `resolved` for this write alone. On a selected root
+/// it is re-checked like any path there, so a symlinked folder can't send it
+/// somewhere the note itself could never go.
 fn temp_sibling(
     notes_root: &Path,
     resolved: &Path,
     options: ContentOptions<'_>,
 ) -> Result<PathBuf, ContentError> {
-    let mut name = OsString::from(resolved.as_os_str());
-    name.push(".tmp");
-    let temp_path = PathBuf::from(name);
+    let temp_path = note_temp_path(resolved);
     if options.is_default_root {
         return Ok(temp_path);
     }
@@ -234,4 +245,49 @@ fn read_error(error: io::Error) -> ContentError {
         return ContentError::NotFound;
     }
     ContentError::Io(error)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::notes_fs::write_lock::set_modified;
+    use std::cell::Cell;
+    use std::time::{Duration, SystemTime};
+
+    thread_local! {
+        /// Saves on this thread act as on a filesystem with coarse times: the
+        /// new text keeps the time the note had before the write.
+        static COARSE: Cell<bool> = const { Cell::new(false) };
+    }
+
+    pub(super) fn keep_stamp_if_coarse(path: &Path, previous: SystemTime) {
+        if COARSE.with(Cell::get) {
+            set_modified(path, previous).expect("keep the old time");
+        }
+    }
+
+    /// Two saves from one revision, where the first one's text got the same
+    /// time as the note had: the second must still get the conflict. The
+    /// same time is forced, not waited for.
+    #[test]
+    fn a_save_that_keeps_the_old_time_still_ends_that_revision() {
+        COARSE.with(|coarse| coarse.set(true));
+        let dir = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(dir.path()).unwrap();
+        let note = root.join("note.md");
+        fs::write(&note, "base").unwrap();
+        let base_ms = 1_600_000_000_000_u64;
+        set_modified(&note, SystemTime::UNIX_EPOCH + Duration::from_millis(base_ms)).unwrap();
+        let options = ContentOptions { is_default_root: false, allowed_prefixes: &[] };
+        let base = Some(base_ms as f64);
+
+        let first = write_note(&root, "note.md", "first", base, options).unwrap();
+        let second = write_note(&root, "note.md", "second", base, options).unwrap();
+
+        let WriteOutcome::Written { mtime_ms } = first else { panic!("{first:?}") };
+        assert_ne!(js_round(mtime_ms), base_ms as f64);
+        let WriteOutcome::Conflict { current_content, .. } = &second else { panic!("{second:?}") };
+        assert_eq!(current_content, "first");
+        assert_eq!(fs::read_to_string(&note).unwrap(), "first");
+    }
 }

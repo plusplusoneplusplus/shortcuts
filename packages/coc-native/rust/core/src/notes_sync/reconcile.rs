@@ -8,6 +8,9 @@
 //!   missing, unreadable, malformed or wrong-shaped to `None`; writing goes
 //!   through a temp file and a rename, as `JSON.stringify(value, null, 2)`
 //!   plus a newline.
+//! - The unfinished-sync marker (`coc-copy-back-pending`), also in `.git`:
+//!   written before the mirror takes the remote's notes, removed once they
+//!   are copied back.
 //! - The predicates that route a tick into reconcile.
 //! - The two tree reads (`isNotesTreeNonEmpty`, `scanTreeToMap`) and the
 //!   write-back of a union-merge plan.
@@ -20,6 +23,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use super::mirror::is_ignored;
 use super::union_merge::{MergeOutcome, MergePlan};
 use crate::forge_skills::node_fs::{self, node_error};
 use crate::transcripts::json::{write_js_number, write_js_string, Json};
@@ -28,6 +32,8 @@ use crate::transcripts::json::{write_js_number, write_js_string, Json};
 pub const RECONCILE_MARKER_NAME: &str = "coc-reconciled.json";
 /// Resolution marker filename, inside the sync repo's `.git`.
 pub const RESOLUTION_MARKER_NAME: &str = "coc-last-resolution.json";
+/// Unfinished-sync marker filename, inside the sync repo's `.git`.
+pub const PENDING_MARKER_NAME: &str = "coc-copy-back-pending";
 /// The reconcile marker's schema version.
 pub const RECONCILE_MARKER_VERSION: f64 = 1.0;
 
@@ -244,17 +250,78 @@ pub fn stringify_pretty(value: &Json) -> String {
     out
 }
 
+/// A sync that took the remote's notes into the mirror and has not yet
+/// copied them back into the notes folder. Its marker is written before the
+/// mirror takes anything and removed only once the copy back has finished;
+/// a sync that finds it knows the last one stopped in between, and that a
+/// copy out now would put this device's old notes over the remote's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PendingCopyBack {
+    /// A sync's pull: the mirror's commit before it, exactly what that sync
+    /// copied out.
+    Commit(String),
+    /// The merge with the remote's notes (the reconcile): it starts over.
+    Reconcile,
+}
+
+const PENDING_RECONCILE: &str = "reconcile";
+
+/// The unfinished sync's marker, if there is one. Anything in it that is not
+/// a commit id reads as an unfinished merge: running that again loses
+/// nothing.
+pub fn read_pending_copy_back(sync_repo_dir: &Path) -> Option<PendingCopyBack> {
+    let path = marker_path(sync_repo_dir, PENDING_MARKER_NAME);
+    if !path.exists() {
+        return None;
+    }
+    let text = read_marker_text(&path).unwrap_or_default();
+    let text = text.trim();
+    let is_commit = (40..=64).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_hexdigit());
+    Some(if is_commit {
+        PendingCopyBack::Commit(text.to_owned())
+    } else {
+        PendingCopyBack::Reconcile
+    })
+}
+
+/// Write the unfinished sync's marker, through a temp file and a rename.
+pub fn write_pending_copy_back(
+    sync_repo_dir: &Path,
+    pending: &PendingCopyBack,
+) -> Result<(), String> {
+    let text = match pending {
+        PendingCopyBack::Commit(commit) => commit.as_str(),
+        PendingCopyBack::Reconcile => PENDING_RECONCILE,
+    };
+    write_marker_text(sync_repo_dir, PENDING_MARKER_NAME, &format!("{text}\n"))
+}
+
+/// Remove the marker: the copy back has finished.
+pub fn clear_pending_copy_back(sync_repo_dir: &Path) -> Result<(), String> {
+    let path = marker_path(sync_repo_dir, PENDING_MARKER_NAME);
+    match fs::remove_file(&path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(node_error(&e, "unlink", Some(&display(&path)), None))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// Write `value` as `JSON.stringify(value, null, 2) + '\n'` through a temp
 /// file and a rename, creating `.git` when needed. Errors read like Node's.
 fn write_marker(sync_repo_dir: &Path, name: &str, value: &Json) -> Result<(), String> {
+    write_marker_text(sync_repo_dir, name, &format!("{}\n", stringify_pretty(value)))
+}
+
+/// Write `text` to a marker through a temp file and a rename.
+fn write_marker_text(sync_repo_dir: &Path, name: &str, text: &str) -> Result<(), String> {
     let target = marker_path(sync_repo_dir, name);
     let dir = target.parent().unwrap_or(sync_repo_dir);
     fs::create_dir_all(dir).map_err(|e| node_error(&e, "mkdir", Some(&display(dir)), None))?;
     let mut tmp = target.clone().into_os_string();
     tmp.push(".tmp");
     let tmp = PathBuf::from(tmp);
-    fs::write(&tmp, format!("{}\n", stringify_pretty(value)))
-        .map_err(|e| node_error(&e, "open", Some(&display(&tmp)), None))?;
+    fs::write(&tmp, text).map_err(|e| node_error(&e, "open", Some(&display(&tmp)), None))?;
     fs::rename(&tmp, &target)
         .map_err(|e| node_error(&e, "rename", Some(&display(&tmp)), Some(&display(&target))))
 }
@@ -400,10 +467,6 @@ pub fn should_reconcile(
     !marker_present && local_tree_non_empty && remote_has_commits
 }
 
-fn ignored(ignore: &[String], name: &str) -> bool {
-    ignore.iter().any(|i| i == name)
-}
-
 /// Whether `dir` holds at least one non-ignored entry that is not a
 /// directory, at any depth. Missing or unreadable reads as empty.
 pub fn is_notes_tree_non_empty(dir: &Path, ignore: &[String]) -> bool {
@@ -411,7 +474,7 @@ pub fn is_notes_tree_non_empty(dir: &Path, ignore: &[String]) -> bool {
         return false;
     };
     for entry in entries {
-        if ignored(ignore, &entry.name) {
+        if is_ignored(ignore, &entry.name) {
             continue;
         }
         if entry.is_dir {
@@ -445,7 +508,7 @@ fn scan_into(
         return Ok(());
     };
     for entry in entries {
-        if ignored(ignore, &entry.name) {
+        if is_ignored(ignore, &entry.name) {
             continue;
         }
         let abs = dir.join(&entry.name);
