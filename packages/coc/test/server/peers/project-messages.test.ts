@@ -204,15 +204,17 @@ describe('messages between projects on two servers', () => {
             const oldPort = new URL(arm.url).port;
             await arm.close();
             mark('arm closed');
-            if (process.platform === 'win32') {
-                const ps = (script: string) => { try { return require('child_process').execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf-8' }); } catch (e) { return String(e); } };
-                mark(`old port ${oldPort} after close:\n${ps(`Get-NetTCPConnection -LocalPort ${oldPort} -ErrorAction SilentlyContinue | ForEach-Object { $p = Get-CimInstance Win32_Process -Filter "ProcessId=$($_.OwningProcess)"; '{0} {1}:{2} owner {3} {4} parent {5} cmd {6}' -f $_.State, $_.RemoteAddress, $_.RemotePort, $_.OwningProcess, $p.Name, $p.ParentProcessId, $p.CommandLine }`)}`);
-                mark(`hop sockets to old port:\n${ps(`Get-NetTCPConnection -RemotePort ${oldPort} -ErrorAction SilentlyContinue | ForEach-Object { '{0} local {1} owner {2}' -f $_.State, $_.LocalPort, $_.OwningProcess }`)}`);
-            }
+            let newPort = '0';
+            const ps = (script: string) => { try { return require('child_process').execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf-8' }); } catch (e) { return `(${String(e).slice(0, 200)})`; } };
+            const ports = () => process.platform !== 'win32' ? '' : ps(`Get-NetTCPConnection -ErrorAction SilentlyContinue | Where-Object { @(${oldPort}, ${new URL(hop.url).port}, ${newPort}) -contains $_.LocalPort -or @(${oldPort}, ${new URL(hop.url).port}, ${newPort}) -contains $_.RemotePort } | ForEach-Object { '{0} {1} -> {2} owner {3}' -f $_.State, $_.LocalPort, $_.RemotePort, $_.OwningProcess } | Out-String`);
+            mark(`after close (old ${oldPort}, hop ${new URL(hop.url).port}):\n${ports()}`);
             arm = await openArm();
             mark(`arm open at ${arm.url}`);
+            newPort = new URL(arm.url).port;
             const sent = await send();
             mark(`sent ${JSON.stringify(sent)}`);
+            setTimeout(() => mark(`at +3s (new ${newPort}), arm status ${JSON.stringify(arm.channel.status())}:\n${ports()}`), 3000);
+            setTimeout(() => mark(`at +8s:\n${ports()}`), 8000);
             await until(() => expect(results).toHaveLength(1));
             mark('result');
         } catch (error) {
