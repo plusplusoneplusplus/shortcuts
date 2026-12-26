@@ -724,6 +724,7 @@ name = "coc-native-core"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "axum",
  "base64 0.22.1",
  "blake3",
  "bytes",
@@ -3757,11 +3758,9 @@ name = "mock-onedrive"
 version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
+ "axum",
  "base64 0.22.1",
  "bytes",
- "http-body-util",
- "hyper",
- "hyper-util",
  "parking_lot 0.12.5",
  "reqwest",
  "serde_json",

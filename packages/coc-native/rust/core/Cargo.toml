@@ -102,6 +102,7 @@ psl = "2"
 tokio = { version = "1", default-features = false, features = ["macros", "net", "rt", "sync", "time"] }
 # The LLM-tool bridge's loopback MCP server (`mcp_bridge`); already in the
 # tree for the front server.
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 bytes = "1"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["server", "http1"] }
