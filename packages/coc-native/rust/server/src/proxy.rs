@@ -21,7 +21,7 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::live_config::LiveConfig;
-use crate::node_connections::{self, NodeConnector};
+use crate::node_connections::NodeConnector;
 use crate::phone_ports::Gate;
 use crate::rpc::{with_causes, Upstream};
 use crate::services::{Caller, Route};

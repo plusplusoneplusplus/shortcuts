@@ -26,6 +26,7 @@ pub mod azure_cli;
 pub mod batch;
 pub mod calls;
 pub mod canvas_extensions;
+pub mod chat_apps;
 pub mod chat_database;
 pub mod chat_delivery;
 mod chat_messages;
@@ -83,7 +84,6 @@ mod own_canvases;
 mod own_cards;
 mod own_changes;
 mod own_chat_activity;
-pub mod own_chat_apps;
 mod own_chat_edits;
 mod own_chat_ends;
 mod own_chat_histories;
@@ -210,6 +210,7 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
+use crate::chat_apps::ChatApps;
 use crate::chat_database::ChatDatabase;
 use crate::chat_runner::{ChatTurns, Providers};
 use crate::child::{FrontEnv, NodeCommand};
@@ -299,6 +300,9 @@ fn unmet_needs<'a>(
         (StoreId::Messaging, StoreId::Queue, "it hears from there when a turn ended"),
         (StoreId::Messaging, StoreId::Settings, "it follows the settings there"),
         (StoreId::Messaging, StoreId::AgentCatalog, "a command asks it for the quotas"),
+        (StoreId::Messaging, StoreId::ChatDelivery, "it takes the chats' locks there"),
+        (StoreId::Messaging, StoreId::RemoteServers, "a command lists their repos"),
+        (StoreId::Messaging, StoreId::PeerChannel, "a command reads their chats"),
     ];
     let in_database = [
         (StoreId::Queue, "queue is"),
@@ -795,17 +799,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         delivery.runs_turns(&node, here.turns.clone(), own_answers.is_some());
                     }
                     let services = local.get_or_init(|| {
-                        if let Some(chats) = &stores.teams_chats {
-                            tokio::spawn(chats.clone().relay(node.clone()));
-                        }
-                        if let Some(chats) = &stores.account_chats {
-                            tokio::spawn(chats.clone().relay(node.clone()));
-                        }
-                        if let Some(connection) = &stores.teams_connection {
-                            tokio::spawn(connection.clone().relay(node.clone()));
-                        }
-                        if let Some(whatsapp) = &stores.whatsapp {
-                            tokio::spawn(whatsapp.clone().relay(node.clone()));
+                        // Without Node they are open already.
+                        if own_answers.is_none() {
+                            ChatApps::new(&stores).open();
                         }
                         if let Some(sandboxes) = &stores.sandboxes {
                             sandboxes.connect(node.clone());
@@ -977,6 +973,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         }
                         continue;
                     }
+                    ChatApps::new(&stores).connect();
                     eprintln!("[coc-server] ready: proxying to the Node server on {upstream}");
                     // The first RPC the front makes itself, typed by coc-api.
                     match rpc::get_server(upstream).await {

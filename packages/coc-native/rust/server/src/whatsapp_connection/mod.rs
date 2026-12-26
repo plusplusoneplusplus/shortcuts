@@ -1,24 +1,12 @@
-//! The WhatsApp connection when this front owns the `whatsapp` store: the
-//! linked device, its settings (`messaging/whatsapp/native/config.json`) and
-//! its sign-in (`auth/` beside them). The TypeScript twin is coc's
-//! `messaging/whatsapp-messaging-manager.ts`. It must not be made for a store
-//! owned here; `FrontWhatsApp` takes its place in Node.
-//!
-//! What happens here is told to Node in order ([`WhatsAppConnection::relay`]):
-//! after every change the whole [`State`] as Node shows it, and each inbound
-//! message, as long as Node has the commands and the answers. The state also
-//! counts how often the connection was reset and made, so Node misses neither
-//! when it gets only the newest state. When this process owns the `messaging`
-//! store too, it hears the messages itself ([`WhatsAppConnection::hear`]).
+//! The WhatsApp connection: the linked device, its settings
+//! (`messaging/whatsapp/native/config.json`) and its sign-in (`auth/` beside
+//! them). [`crate::messaging`] hears its messages, in order
+//! ([`WhatsAppConnection::hear`]).
 //!
 //! Message text, pairing codes and account ids are never logged.
 //!
-//! `tests/fixtures/whatsapp-connection.json` is a script that checks both
-//! owners: `tests.rs` here runs it, coc's
-//! `test/server/messaging/whatsapp-connection-parity.test.ts` runs and records
-//! it. Tests never reach WhatsApp.
+//! Tests never reach WhatsApp.
 
-use std::collections::VecDeque;
 use std::fmt;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -26,13 +14,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use base64::prelude::{Engine, BASE64_STANDARD};
-use coc_base::store_owner::StoreId;
 use coc_native_core::messaging::incoming_images::Image;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::js_trim;
 use messaging_connector::{ErrorCode as Kind, ImageDownloadOptions, ImageSource};
-use serde_json::{json, Value};
+use serde_json::Value;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use whatsapp::{
@@ -41,8 +27,6 @@ use whatsapp::{
 };
 
 use crate::incoming_images::{DownloadFailure, IncomingImage};
-use crate::internal::{ChannelError, ErrorCode, Registry};
-use crate::rpc::{self, Upstream};
 use crate::whatsapp_answers::requests::Message;
 
 #[cfg(test)]
@@ -50,20 +34,15 @@ mod tests;
 
 const START_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_IMAGE_WAIT: Duration = Duration::from_secs(30);
-/// Images of recent messages that can still be downloaded.
-const MAX_IMAGES: usize = 2_000;
 /// Longest device and group name, in UTF-16 units as JavaScript counts them.
 const MAX_NAME: usize = 100;
-/// How often a message that Node did not take is told again.
-const TELL_AGAIN: usize = 5;
 
 /// Makes the bot of one connection, which reports to the observer.
 pub type MakeBot = Arc<
     dyn Fn(ConnectorOptions, Arc<dyn ConnectorObserver>) -> Arc<dyn WhatsAppBackend> + Send + Sync,
 >;
 
-/// Why a call failed; coc's `front-whatsapp.ts` makes the error of it that
-/// Node's own connection throws.
+/// Why a call failed.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Failure {
     NotConnected,
@@ -102,18 +81,6 @@ impl Failure {
             "Unknown"
         } else {
             "NotAttempted"
-        }
-    }
-
-    fn json(&self) -> Value {
-        match self {
-            Failure::NotConnected => json!({ "kind": "not-connected" }),
-            Failure::Messaging { code, unknown } => json!({
-                "kind": "messaging",
-                "code": format!("{code:?}"),
-                "delivery": Self::delivery(*unknown),
-            }),
-            Failure::Message(message) => json!({ "kind": "message", "message": message }),
         }
     }
 }
@@ -207,7 +174,7 @@ pub struct Patch {
 }
 
 impl Patch {
-    /// `None` for what Node refuses as an "Invalid WhatsApp configuration".
+    /// `None` for an "Invalid WhatsApp configuration".
     pub fn parse(config: &Js) -> Option<Patch> {
         let Js::Obj(fields) = config else { return None };
         let name =
@@ -241,7 +208,7 @@ fn is_group(jid: &str) -> bool {
     })
 }
 
-/// A new group's name as Node takes it; `None` for one it refuses.
+/// A new group's name as it is made; `None` for one that is refused.
 pub fn group_name(name: &str) -> Option<&str> {
     let trimmed = js_trim(name);
     (!trimmed.is_empty() && name.encode_utf16().count() <= MAX_NAME).then_some(trimmed)
@@ -300,21 +267,13 @@ struct State {
     bot: Option<Bot>,
     /// Changes with every connect and disconnect; work of an older one ends.
     generation: u64,
-    /// Counts the changes, so Node keeps the newest of two states.
-    revision: u64,
-    /// How often what Node keeps for a connection, such as images that wait for
-    /// their instructions, had to go.
-    resets: u64,
-    /// How often WhatsApp connected.
-    connects: u64,
     /// Ends with the next reset.
     lifetime: CancellationToken,
-    images: VecDeque<(String, Arc<dyn ImageSource>)>,
-    /// Who hears the messages in this process instead of Node.
+    /// Who hears the messages.
     heard: Option<mpsc::UnboundedSender<Inbound>>,
 }
 
-/// What somebody in this process hears, in order.
+/// What is heard of the connection, in order.
 pub enum Inbound {
     /// The connection ended: what is kept for it has to go.
     Reset,
@@ -349,8 +308,6 @@ impl State {
     fn reset(&mut self) {
         self.lifetime.cancel();
         self.lifetime = CancellationToken::new();
-        self.images.clear();
-        self.resets += 1;
         self.hear(Inbound::Reset);
     }
 
@@ -380,24 +337,6 @@ impl State {
         Js::Obj(fields)
     }
 
-    /// What Node keeps.
-    fn json(&self) -> Value {
-        json!({
-            "revision": self.revision, "resets": self.resets, "connects": self.connects,
-            "accountKey": self.bot.as_ref().and_then(|bot| bot.backend.account_key()),
-            "enabled": self.config.enabled, "deviceName": self.config.device_name,
-            "groupJid": self.config.group_jid, "groupName": self.config.group_name,
-            "status": status_name(self.status), "error": self.error, "qr": self.qr,
-        })
-    }
-}
-
-/// What Node is told, in order.
-enum Told {
-    /// Something changed.
-    State,
-    /// A message, with the `resets` it belongs to.
-    Message(u64, Value),
 }
 
 #[derive(Clone)]
@@ -408,8 +347,6 @@ struct Shared {
     state: Mutex<State>,
     /// Held while a bot starts, so the next one opens its sign-in after it.
     starting: tokio::sync::Mutex<()>,
-    told: mpsc::UnboundedSender<Told>,
-    untold: Mutex<Option<mpsc::UnboundedReceiver<Told>>>,
 }
 
 impl Default for WhatsAppConnection {
@@ -420,13 +357,10 @@ impl Default for WhatsAppConnection {
 
 impl WhatsAppConnection {
     pub fn new(make_bot: MakeBot) -> Self {
-        let (told, untold) = mpsc::unbounded_channel();
         Self(Arc::new(Shared {
             make_bot,
             state: Mutex::default(),
             starting: tokio::sync::Mutex::default(),
-            told,
-            untold: Mutex::new(Some(untold)),
         }))
     }
 
@@ -435,17 +369,11 @@ impl WhatsAppConnection {
         self.0.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Changes the state and tells Node.
     fn change<T>(&self, change: impl FnOnce(&mut State) -> T) -> T {
-        let mut state = self.state();
-        let result = change(&mut state);
-        state.revision += 1;
-        let _ = self.0.told.send(Told::State);
-        result
+        change(&mut self.state())
     }
 
-    /// What comes in from now on, which Node is not told any more. Only the last
-    /// caller hears it.
+    /// What comes in from now on. Only the last caller hears it.
     pub fn hear(&self) -> mpsc::UnboundedReceiver<Inbound> {
         let (heard, inbound) = mpsc::unbounded_channel();
         self.state().heard = Some(heard);
@@ -489,7 +417,8 @@ impl WhatsAppConnection {
             return Err(Failure::new("the whatsapp store is open on another data directory"));
         }
         let config = Config::read(&directory)?;
-        self.change(|state| (state.directory, state.config) = (directory, config));
+        let mut state = self.state();
+        (state.directory, state.config) = (directory, config);
         Ok(())
     }
 
@@ -644,26 +573,6 @@ impl WhatsAppConnection {
         Ok(WhatsAppGroup { jid, name: name.to_owned() })
     }
 
-    /// The bytes of a message's image; the failure is what `ImageDownloadError`
-    /// calls it.
-    async fn download(
-        &self,
-        id: &str,
-        max_bytes: usize,
-        timeout: Duration,
-    ) -> Result<Vec<u8>, &'static str> {
-        let (image, cancellation) = {
-            let state = self.state();
-            let image = state.images.iter().find(|(known, _)| known == id);
-            // It went with its connection.
-            let (_, image) = image.ok_or("cancelled")?;
-            (Arc::clone(image), state.lifetime.child_token())
-        };
-        let timeout = timeout.min(MAX_IMAGE_WAIT);
-        let options = ImageDownloadOptions { max_bytes, timeout, cancellation };
-        image.download(options).await.map_err(|error| DownloadFailure::from(error).code())
-    }
-
     /// Passes a message on, unless it says nothing or where it was said is unclear.
     fn inbound(
         &self,
@@ -678,163 +587,25 @@ impl WhatsAppConnection {
         if message.text.is_empty() && images.is_empty() {
             return;
         }
-        let mut state = self.state();
+        let state = self.state();
         if !observer.is_current(&state) || !state.config.enabled || !is_up(state.status) {
             return;
         }
-        if state.heard.is_some() {
-            let lifetime = &state.lifetime;
-            let image = |(mime_type, source)| {
-                let lifetime = lifetime.clone();
-                Arc::new(HeardImage { mime_type, source, lifetime }) as Arc<dyn IncomingImage>
-            };
-            let heard = Message {
-                chat: message.chat_jid,
-                id: message.message_id,
-                text: message.text,
-                from_me: message.from_me,
-                quoted: message.quoted_message_id.filter(|id| !id.is_empty()),
-                images: images.into_iter().map(image).collect(),
-            };
-            state.hear(Inbound::Message(heard, state.lifetime.clone()));
-            return;
-        }
-        let mut told = json!({
-            "resets": state.resets, "chatJid": message.chat_jid, "fromMe": message.from_me,
-            "senderJid": message.sender_jid, "messageId": message.message_id, "text": message.text,
-            "images": [],
-        });
-        let optional = [
-            ("participantJid", message.participant_jid.filter(|jid| !jid.is_empty())),
-            ("quotedMessageId", message.quoted_message_id),
-            ("senderName", message.sender_name),
-        ];
-        for (key, value) in optional {
-            if let Some(value) = value {
-                told[key] = value.into();
-            }
-        }
-        for (mime_type, image) in images {
-            let id = uuid::Uuid::new_v4().to_string();
-            if let Some(told) = told["images"].as_array_mut() {
-                told.push(json!({ "id": id, "mimeType": mime_type }));
-            }
-            state.images.push_back((id, image));
-        }
-        while state.images.len() > MAX_IMAGES {
-            state.images.pop_front();
-        }
-        let _ = self.0.told.send(Told::Message(state.resets, told));
-    }
-
-    /// Tells Node what happens here, in order, for as long as this front runs.
-    pub async fn relay(self, node: Upstream) {
-        let untold = self.0.untold.lock().unwrap_or_else(PoisonError::into_inner).take();
-        let Some(mut untold) = untold else { return };
-        let mut last = 0;
-        while let Some(told) = untold.recv().await {
-            match told {
-                Told::State => loop {
-                    let state = self.state().json();
-                    let revision = state["revision"].as_u64().unwrap_or_default();
-                    // An earlier turn told this one already.
-                    if revision == last || tell(&node, "whatsapp-state", "state", &state).await {
-                        last = revision;
-                        break;
-                    }
-                    tokio::time::sleep(Duration::from_secs(1)).await;
-                },
-                // Node knows a message it already has by its id.
-                Told::Message(resets, message) => {
-                    for _ in 0..TELL_AGAIN {
-                        let gone = self.state().resets != resets;
-                        if gone || tell(&node, "whatsapp-message", "message", &message).await {
-                            break;
-                        }
-                        tokio::time::sleep(Duration::from_secs(1)).await;
-                    }
-                }
-            }
-        }
-    }
-
-    /// Serve what Node calls on the internal channel.
-    pub fn register(&self, registry: &mut Registry) {
-        for op in [
-            "configure",
-            "update",
-            "connect",
-            "disconnect",
-            "send",
-            "react",
-            "groups",
-            "create-group",
-        ] {
-            let connection = self.clone();
-            registry.register(StoreId::Whatsapp.as_str(), op, move |body| {
-                let connection = connection.clone();
-                // As its own task: a caller that goes away must not stop a send
-                // or a connect halfway.
-                let call = tokio::spawn(async move { connection.call(op, &body).await });
-                async move {
-                    call.await.map_err(|e| ChannelError::new(ErrorCode::Internal, e.to_string()))?
-                }
-            });
-        }
-        let connection = self.clone();
-        registry.register(StoreId::Whatsapp.as_str(), "download-image", move |body| {
-            let connection = connection.clone();
-            async move {
-                let (Some(id), Some(max), Some(wait)) =
-                    (body["id"].as_str(), body["maxBytes"].as_u64(), body["timeoutMs"].as_u64())
-                else {
-                    return Err(invalid("id, maxBytes and timeoutMs are required"));
-                };
-                let max = usize::try_from(max).unwrap_or(usize::MAX);
-                let bytes = connection.download(id, max, Duration::from_millis(wait)).await;
-                Ok(match bytes {
-                    Ok(bytes) => json!({ "bytes": BASE64_STANDARD.encode(bytes) }),
-                    Err(code) => json!({ "failure": code }),
-                })
-            }
-        });
-    }
-
-    /// `{ state, result }`, or `{ state, failure }`.
-    async fn call(&self, op: &str, body: &Value) -> Result<Value, ChannelError> {
-        let text =
-            |key: &str| body[key].as_str().ok_or_else(|| invalid(&format!("{key} is required")));
-        let result = match op {
-            "configure" => self.configure(Path::new(text("dataDir")?)).map(|()| Value::Null),
-            "update" => {
-                let patch = Patch::parse(&Js::from_value(&body["config"]))
-                    .ok_or_else(|| invalid("Invalid WhatsApp configuration"))?;
-                self.update(patch).await.map(|()| Value::Null)
-            }
-            "connect" => self.connect(body["repair"] == true).await.map(|()| Value::Null),
-            "disconnect" => {
-                self.disconnect().await;
-                Ok(Value::Null)
-            }
-            "send" => self.send(text("text")?, body["replyTo"].as_str()).await.map(Value::from),
-            "react" => self.react(text("messageId")?).await.map(|()| Value::Null),
-            "groups" => self.groups().await.map(|groups| json!(groups)),
-            _ => self.create_group(text("name")?).await.map(|group| json!(group)),
+        let lifetime = &state.lifetime;
+        let image = |(mime_type, source)| {
+            let lifetime = lifetime.clone();
+            Arc::new(HeardImage { mime_type, source, lifetime }) as Arc<dyn IncomingImage>
         };
-        let state = self.state().json();
-        Ok(match result {
-            Ok(result) => json!({ "state": state, "result": result }),
-            Err(failure) => json!({ "state": state, "failure": failure.json() }),
-        })
+        let heard = Message {
+            chat: message.chat_jid,
+            id: message.message_id,
+            text: message.text,
+            from_me: message.from_me,
+            quoted: message.quoted_message_id.filter(|id| !id.is_empty()),
+            images: images.into_iter().map(image).collect(),
+        };
+        state.hear(Inbound::Message(heard, state.lifetime.clone()));
     }
-}
-
-fn invalid(message: &str) -> ChannelError {
-    ChannelError::new(ErrorCode::InvalidArgument, message)
-}
-
-async fn tell(node: &Upstream, event: &str, field: &str, value: &Value) -> bool {
-    rpc::send_event(node, event, &json!({ field: value.to_string() })).await
 }
 
 fn forget_sign_in(folder: &Path) -> Outcome<()> {
@@ -894,7 +665,6 @@ impl ConnectorObserver for Observer {
             // Coming back from making a group is not a new connection.
             if status == ConnectorStatus::Connected && previous != ConnectorStatus::CreatingGroup {
                 state.qr = None;
-                state.connects += 1;
                 state.hear(Inbound::Connected);
             }
         });

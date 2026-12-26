@@ -1,5 +1,4 @@
-//! `list remotes` and `list topics <n.m|name@server>`: coc's
-//! `server/messaging/remote-browse.ts`. Repos of other servers are only
+//! `list remotes` and `list topics <n.m|name@server>`. Repos of other servers are only
 //! looked at, never selected. A reply holds names, no addresses; why a read
 //! failed goes to the log.
 

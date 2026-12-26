@@ -1,7 +1,5 @@
-//! What a chat app is told of the jobs it started, and what is saved of them,
-//! against what Node did. coc's `whatsapp-notices-parity.test.ts` ran every
-//! step of `fixtures/whatsapp-notices.json` on Node's classes and wrote down
-//! what came of it. Teams is made up here, to try threads. Nothing here
+//! What a chat app is told of the jobs it started, and what is saved of them
+//! (`fixtures/whatsapp-notices.json`). Teams is made up here, to try threads. Nothing here
 //! reaches WhatsApp or Teams.
 
 use std::collections::{HashMap, VecDeque};

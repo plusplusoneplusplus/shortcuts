@@ -1,7 +1,5 @@
-//! What somebody writes in the WhatsApp group, against what Node made of it.
-//! coc's `whatsapp-requests-parity.test.ts` ran every step of
-//! `fixtures/whatsapp-requests.json` on Node's router and wrote down what came
-//! of it. The commands themselves are made up: they have their own script.
+//! What somebody writes in the WhatsApp group, and what comes of it
+//! (`fixtures/whatsapp-requests.json`). The commands themselves are made up: they have their own script.
 //! Nothing here reaches WhatsApp.
 
 use std::collections::{HashMap, VecDeque};
@@ -217,8 +215,8 @@ impl AskingChats for Shared {
 
 #[async_trait]
 impl RequestQueue for Shared {
-    async fn controls_chats(&self) -> Result<bool, String> {
-        Ok(self.world().get("controls").truthy())
+    fn controls_chats(&self) -> bool {
+        self.world().get("controls").truthy()
     }
 
     async fn project_chat(&self, workspace_id: &str) -> Result<Option<String>, String> {

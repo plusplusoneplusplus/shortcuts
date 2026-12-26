@@ -81,7 +81,7 @@ pub struct ChatRequest {
 #[async_trait]
 pub trait RequestQueue: Send + Sync {
     /// Whether a chat belongs to the bridge that started it.
-    async fn controls_chats(&self) -> Result<bool, String>;
+    fn controls_chats(&self) -> bool;
 
     /// The chat of a project that takes what names no other.
     async fn project_chat(&self, workspace_id: &str) -> Result<Option<String>, String>;
@@ -639,7 +639,7 @@ impl Visit<'_> {
             self.check()?;
             return Ok(saved);
         };
-        let controlled = self.requests.0.queue.controls_chats().await?;
+        let controlled = self.requests.0.queue.controls_chats();
         self.check()?;
         if controlled && !is_free(&task.prop("botControl")) {
             return Err(Failure::Other);

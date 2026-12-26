@@ -1,7 +1,5 @@
-//! What somebody writes in the Teams channel, against what Node made of it.
-//! coc's `teams-requests-parity.test.ts` ran every step of
-//! `fixtures/teams-requests.json` on Node's handler and wrote down what came
-//! of it. The commands themselves are made up: they have their own script.
+//! What somebody writes in the Teams channel, and what comes of it
+//! (`fixtures/teams-requests.json`). The commands themselves are made up: they have their own script.
 //! Nothing here reaches Teams.
 
 use std::collections::BTreeMap;
@@ -208,8 +206,8 @@ impl AskingChats for Shared {
 
 #[async_trait]
 impl RequestQueue for Shared {
-    async fn controls_chats(&self) -> Result<bool, String> {
-        Ok(false)
+    fn controls_chats(&self) -> bool {
+        false
     }
 
     async fn project_chat(&self, _: &str) -> Result<Option<String>, String> {

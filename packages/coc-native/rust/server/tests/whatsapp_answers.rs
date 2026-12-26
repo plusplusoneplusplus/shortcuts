@@ -1,7 +1,5 @@
-//! Answers to WhatsApp, and the receipts saved for them, against what Node
-//! did with the same requests. coc's `whatsapp-answers-parity.test.ts` ran
-//! every step of `fixtures/whatsapp-answers.json` on Node's classes and wrote
-//! down what came of it. Nothing here reaches WhatsApp.
+//! Answers to WhatsApp, and the receipts saved for them
+//! (`fixtures/whatsapp-answers.json`). Nothing here reaches WhatsApp.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::fs;

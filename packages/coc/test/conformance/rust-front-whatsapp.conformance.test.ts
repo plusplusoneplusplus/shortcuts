@@ -1,7 +1,6 @@
 /**
- * The WhatsApp connection in coc-server (`COC_STORE_OWNER_WHATSAPP=server`),
- * end to end: its settings are read, changed and refused alike whether Node or
- * coc-server answers. WhatsApp stays switched off, so nothing here links a
+ * The WhatsApp connection of a whole server: how its settings are read, changed
+ * and refused. WhatsApp stays switched off, so nothing here links a
  * device or reaches WhatsApp. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'node:fs';
@@ -32,7 +31,7 @@ async function transcript(front: RustFront): Promise<unknown[]> {
     await ask(messaging.listMessagingGroups({ provider: MessagingProvider.TEAMS }) as never);
     await ask(messaging.createMessagingGroup({ provider, name: 'CoC' }) as never);
     await ask(messaging.updateMessagingConnection({ provider, config: { enabled: false, groupJid: null } }));
-    // Another network's connection is Node's.
+    // No network at all.
     await ask(messaging.getMessagingConnection({ provider: MessagingProvider.UNSPECIFIED }));
     const folder = path.join(front.dataDir, 'messaging', 'whatsapp', 'native');
     answers.push(fs.readdirSync(folder), fs.readFileSync(path.join(folder, 'config.json'), 'utf8'));
@@ -43,20 +42,8 @@ describe.skipIf(why !== undefined)(`the WhatsApp connection in coc-server${why ?
     let front: RustFront | undefined;
     afterEach(async () => { await front?.close(); front = undefined; });
 
-    it('answers as Node does', async () => {
-        const seen: unknown[][] = [];
-        for (const env of [
-            {},
-            { COC_STORE_OWNER_WHATSAPP: 'server' },
-            { COC_STORE_OWNER_WHATSAPP: 'server', COC_STORE_OWNER_TEAMS_CHATS: 'server', COC_SERVICE_OWNER_MESSAGING_SERVICE: 'server' },
-        ]) {
-            front = await startRustFront('127.0.0.1', env);
-            seen.push(await transcript(front));
-            await front.close();
-            front = undefined;
-        }
-        expect(seen[0][2]).toMatchObject({ enabled: false, deviceName: 'Désk "1"', groupJid: '1@g.us', status: 'disconnected' });
-        expect(seen[1]).toEqual(seen[0]);
-        expect(seen[2]).toEqual(seen[0]);
+    it('reads, changes and refuses settings', async () => {
+        front = await startRustFront();
+        expect(await transcript(front)).toMatchSnapshot();
     }, 180_000);
 });

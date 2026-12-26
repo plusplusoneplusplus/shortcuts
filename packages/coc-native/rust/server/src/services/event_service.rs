@@ -8,13 +8,8 @@
 //! The `changes` subscriptions come from [`ChangeFeed`], the `files` ones from
 //! `watch_files`, the `chats` ones from `watch_chats`, the `projects` ones from
 //! `watch_projects`, a chat's `activity` from `watch_chat`, its messages from
-//! `watch_messages` and the `notifications` from `project_notifications`. The
-//! `messages` ones come from `watch_messaging` when this front owns both the
-//! Teams chats and the accounts. Until then Node makes them: they run as one
-//! `Watch` between this front and Node, whose events are passed on byte for
-//! byte. When that part breaks, the client's stream ends with an error.
-//!
-//! Nothing else is ever left to Node, which would send it back here.
+//! `watch_messages`, the `notifications` from `project_notifications` and the
+//! `messages` ones from `watch_messaging`.
 
 use std::collections::HashSet;
 use std::sync::{Arc, Once};
@@ -34,7 +29,7 @@ use tokio::time::Instant;
 use crate::account_chats::AccountChats;
 use crate::chat_database::ChatDatabase;
 use crate::live::{ChangeFeed, TOPICS};
-use crate::rpc::{self, Upstream};
+use crate::rpc::Upstream;
 use crate::streams::{self, Item};
 use crate::teams_chats::TeamsChats;
 
@@ -52,7 +47,8 @@ use super::{encode, Answer, Code, Codec, ConnectError, Registry, ServiceContext}
 
 pub const SERVICE: &str = "EventService";
 /// The start refuses this service without them.
-pub const STORES: &[StoreId] = &[StoreId::Sqlite, StoreId::Queue];
+pub const STORES: &[StoreId] = 
+    &[StoreId::Sqlite, StoreId::Queue, StoreId::TeamsChats, StoreId::AccountChats];
 pub const WATCH: &str = "coc.v1.EventService/Watch";
 
 const MAX_SUBSCRIPTIONS: usize = 32;
@@ -96,7 +92,7 @@ struct Sources {
     /// The chat database, which has the projects too.
     database: ChatDatabase,
     notifications: ProjectNotifications,
-    /// The chats of the Messages view, when this process owns all of them.
+    /// The chats of the Messages view; none without the stores in [`STORES`].
     messaging: Option<(TeamsChats, AccountChats)>,
 }
 
@@ -113,7 +109,6 @@ async fn watch(
     let (send, mut events) = mpsc::channel(32);
     // Dropped with this stream, which ends every subscription.
     let mut running = JoinSet::new();
-    let mut from_node = Vec::new();
     for subscription in request.subscriptions {
         let Subscription { id, target } = subscription;
         let events = Tagged { id, codec, send: send.clone() };
@@ -145,24 +140,22 @@ async fn watch(
                 let sent = sources.notifications.subscribe();
                 running.spawn(async move { watch_notifications(sent, events).await });
             }
-            Some(Target::Messages(request)) => match sources.messaging {
-                Some((teams, accounts)) => {
-                    running.spawn(async move { watch_messaging(teams, accounts, events).await });
-                }
-                None => {
-                    let target = Some(Target::Messages(request));
-                    from_node.push(Subscription { id: events.id, target });
-                }
-            },
+            Some(Target::Messages(_)) => {
+                running.spawn(async move {
+                    match sources.messaging {
+                        Some((teams, accounts)) => watch_messaging(teams, accounts, events).await,
+                        None => {
+                            let why = "the chat apps are not open";
+                            events.fail(&ConnectError::new(Code::Unavailable, why)).await;
+                        }
+                    }
+                });
+            }
             None => {
                 let error = ConnectError::new(Code::InvalidArgument, "subscription has no target");
                 running.spawn(async move { events.fail(&error).await });
             }
         }
-    }
-    if !from_node.is_empty() {
-        let send = send.clone();
-        running.spawn(async move { pass_on(&sources.node, codec, from_node, send).await });
     }
     drop(send);
 
@@ -393,60 +386,9 @@ fn known_topics(asked: Vec<String>) -> Vec<String> {
     asked.into_iter().filter(known).collect()
 }
 
-/// The `messages` subscriptions, which Node still makes the events of.
-async fn pass_on(node: &Upstream, codec: Codec, subscriptions: Vec<Subscription>, events: Events) {
-    let ids: Vec<String> = subscriptions.iter().map(|asked| asked.id.clone()).collect();
-    let request = encode(codec, &WatchRequest { subscriptions });
-    let mut from_node = rpc::server_stream(node.clone(), WATCH, codec, request, false);
-    // This stream has heartbeats of its own.
-    let heartbeat = heartbeat(codec);
-    loop {
-        match from_node.recv().await {
-            Some(Item::Message(message)) if message == heartbeat => {}
-            Some(Item::Message(message)) => {
-                let _ = events.send(Ok(message)).await;
-            }
-            // Every subscription has ended, each with its own event.
-            Some(Item::End(end)) if &end[..] == b"{}" => return,
-            Some(Item::End(end)) => {
-                let Some(error) = not_here(&end) else {
-                    let _ = events.send(Err(end)).await;
-                    return;
-                };
-                for id in ids {
-                    Tagged { id, codec, send: events.clone() }.fail(&error).await;
-                }
-                return;
-            }
-            None => {
-                let _ = events.send(Err(streams::broken())).await;
-                return;
-            }
-        }
-    }
-}
-
-/// The refusal of a server without Node (`without_node.rs`). It ends what it
-/// is about and leaves the page the rest of its stream.
-fn not_here(end: &[u8]) -> Option<ConnectError> {
-    let error = serde_json::from_slice::<serde_json::Value>(end).ok()?["error"].take();
-    let message = error["message"].as_str().unwrap_or_default();
-    (error["code"] == Code::Unimplemented.as_str())
-        .then(|| ConnectError::new(Code::Unimplemented, message))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn only_what_is_not_here_ends_alone() {
-        let end = |code| streams::end_with(&ConnectError::new(code, "why"));
-        let error = not_here(&end(Code::Unimplemented)).unwrap();
-        assert_eq!((error.code.as_str(), &error.message[..]), ("unimplemented", "why"));
-        assert!(not_here(&end(Code::Unavailable)).is_none());
-        assert!(not_here(b"{}").is_none());
-    }
 
     #[test]
     fn unknown_and_repeated_topics_are_left_out() {

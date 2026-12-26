@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
 import { claimRepoGroupOrchestrator, createRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
-import { createProjectOrchestratorLookup, projectOrchestratorContext } from '../../../src/server/messaging/project-orchestrator';
+import { createProjectOrchestratorLookup } from '../../../src/server/workspaces/project-orchestrator';
 import { createListProjectsTool, type ProjectMessagesCapability } from '../../../src/server/llm-tools/project-messages';
 import { createSendMessageTools } from '../../../src/server/llm-tools/send-message-tool';
 import type { SendMessageFn } from '../../../src/server/llm-tools/send-to-conversation-tool';
@@ -12,7 +12,7 @@ import { createSendMessageCapability } from '../../../src/server/processes/send-
 import type { QueueExecutorBridge } from '../../../src/server/queue/queue-executor-bridge';
 import type { WorkspaceDirectory } from '../../../src/server/servers/workspace-directory';
 
-describe('project orchestrator for phone chats', () => {
+describe('a project\'s own chat', () => {
     let dir: string;
     let store: SqliteProcessStore;
     let groupId: string;
@@ -47,22 +47,13 @@ describe('project orchestrator for phone chats', () => {
         fs.rmSync(dir, { recursive: true, force: true });
     });
 
-    it('finds the live orchestrator of a project', async () => {
-        await addProcess('orch-1', groupId);
-        await claimRepoGroupOrchestrator(dir, store, groupId, 'orch-1');
-        const lookup = createProjectOrchestratorLookup(dir, store);
-        expect(await lookup(groupId)).toBe('orch-1');
-    });
-
-    it('finds nothing for plain repos, projects without one, or a failed orchestrator', async () => {
+    it('is the one that the project has', async () => {
         const lookup = createProjectOrchestratorLookup(dir, store);
         expect(await lookup('ws-v2-aaa')).toBeUndefined();
         expect(await lookup(groupId)).toBeUndefined();
-        await claimRepoGroupOrchestrator(dir, store, groupId, 'missing');
-        expect(await lookup(groupId)).toBeUndefined();
-        await addProcess('orch-failed', groupId, 'failed');
-        await claimRepoGroupOrchestrator(dir, store, groupId, 'orch-failed');
-        expect(await lookup(groupId)).toBeUndefined();
+        await addProcess('orch-1', groupId);
+        await claimRepoGroupOrchestrator(dir, store, groupId, 'orch-1');
+        expect(await lookup(groupId)).toBe('orch-1');
     });
 
     it('counts a queued first turn as the live orchestrator', async () => {
@@ -95,7 +86,7 @@ describe('project orchestrator for phone chats', () => {
         await claimRepoGroupOrchestrator(dir, store, groupId, id);
         store.close();
         store = new SqliteProcessStore({ dbPath: path.join(dir, 'processes.db') });
-        const lookup = createProjectOrchestratorLookup(dir, store, undefined, 'project-message');
+        const lookup = createProjectOrchestratorLookup(dir, store);
         const directory: WorkspaceDirectory = {
             list: vi.fn().mockResolvedValue({ entries: [
                 { id: groupId, name: 'Team', type: 'group', server: 'local', serverKind: 'local', online: true },
@@ -105,7 +96,6 @@ describe('project orchestrator for phone chats', () => {
         const tool = createListProjectsTool({ directory, projects: { orchestrator: lookup } });
         const result = await tool.handler!({}, {} as never) as { projects: { orchestrator: string }[] };
         expect(result.projects[0].orchestrator).toBe(id);
-        expect(await createProjectOrchestratorLookup(dir, store)(groupId)).toBeUndefined();
         const enqueue = vi.fn().mockResolvedValue('follow-up');
         const send = createSendMessageCapability(store, { enqueue } as Partial<QueueExecutorBridge> as QueueExecutorBridge);
         const admitted = await messageProject('A new explicit request', send, { orchestrator: lookup });
@@ -121,7 +111,7 @@ describe('project orchestrator for phone chats', () => {
     });
 
     it('keeps genuinely absent bindings and chats missing for explicit discovery', async () => {
-        const lookup = createProjectOrchestratorLookup(dir, store, undefined, 'project-message');
+        const lookup = createProjectOrchestratorLookup(dir, store);
         expect(await lookup(groupId)).toBeUndefined();
         await claimRepoGroupOrchestrator(dir, store, groupId, 'queue_missing');
         expect(await lookup(groupId)).toBeUndefined();
@@ -146,7 +136,7 @@ describe('project orchestrator for phone chats', () => {
             } } : {}),
         });
         await claimRepoGroupOrchestrator(dir, store, groupId, 'queue_stopped');
-        const lookup = createProjectOrchestratorLookup(dir, store, undefined, 'project-message');
+        const lookup = createProjectOrchestratorLookup(dir, store);
         expect(await lookup(groupId)).toBe('queue_stopped');
         const send = vi.fn();
         const register = vi.fn();
@@ -157,11 +147,5 @@ describe('project orchestrator for phone chats', () => {
         expect(send).not.toHaveBeenCalled();
         expect(register).not.toHaveBeenCalled();
         expect((await store.getProcess('queue_stopped', groupId))?.status).toBe(status);
-    });
-
-    it('asks new project chats without a mode prefix to become the orchestrator', () => {
-        expect(projectOrchestratorContext('group-team', undefined)).toEqual({ orchestrator: true });
-        expect(projectOrchestratorContext('group-team', 'autopilot')).toBeUndefined();
-        expect(projectOrchestratorContext('ws-v2-aaa', undefined)).toBeUndefined();
     });
 });

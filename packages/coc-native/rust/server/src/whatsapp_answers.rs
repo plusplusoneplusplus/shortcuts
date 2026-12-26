@@ -1,7 +1,5 @@
 //! Sends the answer to each request that came from WhatsApp back to it, as a
-//! reply to the message: the Rust side of coc's
-//! `server/messaging/whatsapp-answer-relay.ts`. The requests are the
-//! [`Receipts`].
+//! reply to the message. The requests are the [`Receipts`].
 //!
 //! An answer longer than a message goes in parts, and each is recorded before
 //! and after it is sent. A part whose fate is unknown is never sent again; the

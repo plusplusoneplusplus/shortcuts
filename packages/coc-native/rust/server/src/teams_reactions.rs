@@ -1,7 +1,7 @@
 //! Tasks that the user hands over by adding the Robot reaction to a message in
 //! one of their own Teams chats, while the `teamsReactionDelegation` feature is
 //! on: a new Ask chat runs the dispatcher skill on the message and the ones
-//! before it. For `node` this is coc's `server/messaging/teams-reaction-*.ts`.
+//! before it.
 //!
 //! Only a reaction that Teams reports live counts, and only once; one that was
 //! missed is never looked up. The message gets eyes when the chat starts, then
@@ -9,9 +9,8 @@
 //! passed on, not checked.
 //!
 //! Everything starts anew when the feature, the workspace, the skill settings
-//! or the region change. The skill is found and the chat is queued here
-//! ([`crate::teams_launches`]) when this process has the chats' locks, and else
-//! by Node (`teams-reaction-dispatcher` and `teams-reaction`).
+//! or the region change. [`crate::teams_launches`] finds the skill
+//! and queues the chat.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -38,7 +37,6 @@ use url::Url;
 
 use crate::chat_messages::values::text;
 use crate::messaging_admission::Failed;
-use crate::rpc;
 use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::task_queues::Ended;
 use crate::teams_chats::client::{ChatClient, Failure, Network};
@@ -129,8 +127,7 @@ impl ReactionsStatus {
 pub struct Parts {
     pub teams: TeamsConnection,
     pub chats: Arc<dyn Chats>,
-    /// Queues here in place of Node.
-    pub launches: Option<Launches>,
+    pub launches: Launches,
     pub compliance: Compliance,
     pub status: ReactionsStatus,
 }
@@ -145,9 +142,9 @@ pub struct Reactions {
 #[derive(Clone, PartialEq)]
 struct Wanted {
     on: bool,
-    /// The settings that Node finds the skill by.
+    /// The settings that the skill is found by.
     dispatcher: String,
-    region: Option<String>,
+    region: Option<&'static str>,
 }
 
 impl Reactions {
@@ -169,7 +166,7 @@ impl Reactions {
         Wanted {
             on: settings.feature(FEATURE),
             dispatcher: dispatcher.unwrap_or_default(),
-            region: self.parts.teams.ic3_region(),
+            region: self.parts.teams.region(),
         }
     }
 
@@ -184,7 +181,7 @@ impl Reactions {
                 // What the last one still did ends first.
                 drop(current.take());
                 self.parts.status.restart(if wanted.on { "connecting" } else { "disabled" });
-                let started = wanted.on.then(|| self.start(wanted.region.clone()));
+                let started = wanted.on.then(|| self.start(wanted.region));
                 current = Some((wanted, started));
             }
             tokio::select! {
@@ -198,7 +195,7 @@ impl Reactions {
         }
     }
 
-    fn start(&self, region: Option<String>) -> DropGuard {
+    fn start(&self, region: Option<&'static str>) -> DropGuard {
         let stop = CancellationToken::new();
         let (parts, jobs, free) = (self.parts.clone(), self.jobs.clone(), self.free.clone());
         let ended = stop.clone();
@@ -211,7 +208,7 @@ impl Reactions {
                     let (parts, jobs, free) = (parts.clone(), jobs.clone(), free.clone());
                     let connection =
                         Connection { parts: parts.clone(), jobs, free, stop, registration: None };
-                    if let Err((failure, why)) = connection.run(region.as_deref()).await {
+                    if let Err((failure, why)) = connection.run(region).await {
                         parts.status.failed(&ended, failure, &why);
                     }
                     drop(guard);
@@ -469,34 +466,17 @@ impl Parts {
     /// The skill and the workspace it runs in:
     /// `{workspaceId, workingDirectory, dispatcherSkillPath}`.
     async fn dispatcher(&self) -> Result<Value, String> {
-        if let Some(launches) = &self.launches {
-            return launches.dispatcher().await.map(|at| {
-                json!({
-                    "workspaceId": at.workspace_id, "workingDirectory": at.folder,
-                    "dispatcherSkillPath": at.skill,
-                })
-            });
-        }
-        let body = json!({ "input": "{}" });
-        let found = rpc::query(&self.compliance.node, "teams-reaction-dispatcher", &body);
-        found.await.map_err(|error| error.to_string())
+        let at = self.launches.dispatcher().await?;
+        Ok(json!({
+            "workspaceId": at.workspace_id, "workingDirectory": at.folder,
+            "dispatcherSkillPath": at.skill,
+        }))
     }
 
     /// Queue the chat of the request `id`: its workspace and its id.
     async fn launch(&self, id: &str, context: &str) -> Result<(String, String), Failed> {
-        if let Some(launches) = &self.launches {
-            let workspace_id = launches.reaction(id, context).await?;
-            return Ok((workspace_id, format!("{QUEUE_PREFIX}{id}")));
-        }
-        let input = json!({ "requestId": id, "messageContext": context });
-        let body = json!({ "input": input.to_string() });
-        let answer = rpc::query_and_wait(&self.compliance.node, "teams-reaction", &body).await;
-        let answer = answer.map_err(|error| Failed::Unknown(error.to_string()))?;
-        if let Some(refused) = answer["refused"].as_str() {
-            return Err(Failed::Refused(refused.to_owned()));
-        }
-        let field = |key: &str| answer[key].as_str().unwrap_or_default().to_owned();
-        Ok((field("workspaceId"), field("processId")))
+        let workspace_id = self.launches.reaction(id, context).await?;
+        Ok((workspace_id, format!("{QUEUE_PREFIX}{id}")))
     }
 }
 

@@ -225,21 +225,6 @@ impl Stores {
         let whatsapp = owned(StoreId::Whatsapp).then(WhatsAppConnection::default);
         let teams_connection = (chats.clone().filter(|_| owned(StoreId::TeamsConnection)))
             .map(|chats| TeamsConnection::new(chats, Network::teams(), Default::default()));
-        let bridges = whatsapp.clone().zip(teams_connection.clone());
-        let apps = bridges.zip(settings.clone()).zip(transforms.clone());
-        let messaging = match (apps, &chats, &queue, &agent_catalog) {
-            (
-                Some((((whatsapp, teams), settings), transforms)),
-                Some(chats),
-                Some(queue),
-                Some(catalog),
-            ) if owned(StoreId::Messaging) => {
-                let locks = chat_delivery.as_ref().map(ChatDelivery::locks);
-                let apps = Apps { whatsapp, teams, settings, transforms, locks };
-                Some(Messaging::new(apps, chats.clone(), queue.clone(), catalog.clone()))
-            }
-            _ => None,
-        };
         // `unmet_needs` refuses this one without the database.
         let remote_servers = (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
             .map(|chats| RemoteServers::new(chats, Default::default()));
@@ -296,9 +281,20 @@ impl Stores {
             peers: peer_channel.clone(),
             ..Default::default()
         };
-        if let (Some(messaging), Some(remotes)) = (&messaging, machines.remotes()) {
-            messaging.use_remotes(remotes);
-        }
+        // `unmet_needs` refuses this one without the others.
+        let bridges = whatsapp.clone().zip(teams_connection.clone());
+        let follows = settings.clone().zip(transforms.clone());
+        let sends = chat_delivery.as_ref().map(ChatDelivery::locks).zip(machines.remotes());
+        let messaging = match (bridges.zip(follows).zip(sends), &chats, &queue, &agent_catalog) {
+            (Some((apps, (locks, remotes))), Some(chats), Some(queue), Some(catalog))
+                if owned(StoreId::Messaging) =>
+            {
+                let ((whatsapp, teams), (settings, transforms)) = apps;
+                let apps = Apps { whatsapp, teams, settings, transforms, locks, remotes };
+                Some(Messaging::new(apps, chats.clone(), queue.clone(), catalog.clone()))
+            }
+            _ => None,
+        };
         let page_sockets = owned(StoreId::PageSockets).then(PageSockets::default);
         let server_browser = owned(StoreId::ServerBrowser).then(ServerBrowser::default);
         // Both, or Node runs the agents' `browser` tool.
@@ -401,18 +397,6 @@ impl Stores {
         let mut registry = Registry::default();
         for files in [&self.comments, &self.schedules, &self.accounts].into_iter().flatten() {
             files.register(&mut registry);
-        }
-        if let Some(chats) = &self.teams_chats {
-            chats.register(&mut registry);
-        }
-        if let Some(chats) = &self.account_chats {
-            chats.register(&mut registry);
-        }
-        if let Some(connection) = &self.teams_connection {
-            connection.register(&mut registry);
-        }
-        if let Some(whatsapp) = &self.whatsapp {
-            whatsapp.register(&mut registry);
         }
         if let Some(phones) = Phones::of(self) {
             phones.register(&mut registry);

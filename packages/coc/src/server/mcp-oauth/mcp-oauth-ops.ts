@@ -13,8 +13,6 @@ import {
 import type { PendingMcpOAuth } from '@plusplusoneplusplus/coc-native';
 
 export interface McpOauthOpsContext {
-    cancelTeamsOAuth?: (requestId: string) => void;
-    isTeamsOAuthPending?: (requestId: string) => boolean;
     /** Where the pages hear that a chat's sign-in is done. */
     store?: ProcessStore;
     /** Sends a chat's message again after its sign-in. */

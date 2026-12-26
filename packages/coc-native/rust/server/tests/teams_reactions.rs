@@ -23,8 +23,9 @@ use coc_server::teams_chats::client::Network;
 use coc_server::teams_connection::{Pace, TeamsConnection};
 use common::phone::connection;
 use common::queue::Queue;
+use common::remote::remotes;
 use common::teams::{SignIn, ANN, ME};
-use common::{copilot_saying, Answers, Front, NodeAnswer};
+use common::{copilot_saying, Front};
 use serde_json::{json, Value};
 use teams::mock::{MockChatKind, MockController, MockTeamsServer};
 use teams::notifications::{NotificationConnector, NotificationSocket};
@@ -62,7 +63,7 @@ impl NotificationSocket for LiveSocket {
     }
 }
 
-/// What Node does with the next request.
+/// What the queue does with the next request.
 #[derive(Clone, Copy)]
 enum Launch {
     Queue,
@@ -76,6 +77,8 @@ struct Server {
     settings: LiveConfig,
     database: Database,
     queue: Queue,
+    bridge: TeamsConnection,
+    messaging: Messaging,
     front: Front,
     launch: Arc<Mutex<Launch>>,
     asked: Arc<Mutex<Vec<Value>>>,
@@ -116,86 +119,89 @@ async fn start(allowed: bool) -> Server {
         teams: bridge.clone(),
         settings: settings.clone(),
         transforms: Default::default(),
-        locks: None,
+        locks: Default::default(),
+        remotes: remotes(&chats),
     };
     let messaging = Messaging::new(apps, chats.clone(), queues.clone(), AgentCatalog::default());
     let stores = Stores {
-        teams_connection: Some(bridge),
+        teams_connection: Some(bridge.clone()),
         chats: Some(chats),
         queue: Some(queues),
-        messaging: Some(messaging),
+        messaging: Some(messaging.clone()),
         ..Stores::default()
     };
     let asked = Arc::<Mutex<Vec<Value>>>::default();
     let launch = Arc::new(Mutex::new(Launch::Queue));
-    let (asking, adding, how) = (asked.clone(), queue.clone(), launch.clone());
-    let reaction = NodeAnswer::reply(move |body| {
-        let body: Value = serde_json::from_str(body).unwrap();
-        let request: Value = serde_json::from_str(body["input"].as_str().unwrap()).unwrap();
-        let id = request["requestId"].as_str().unwrap().to_owned();
-        asking.lock().unwrap().push(request);
+    let (asking, how) = (asked.clone(), launch.clone());
+    let mut answers = queue.answers(move |task| {
+        let prompt = task["payload"]["prompt"].as_str().unwrap();
+        let context = prompt.rsplit("\n\n").next().unwrap();
+        let context: Value = serde_json::from_str(context).unwrap();
+        let context = &context["messageContext"];
+        asking
+            .lock()
+            .unwrap()
+            .push(json!({ "requestId": task["id"], "messageContext": context }));
         match *how.lock().unwrap() {
-            Launch::Queue => {}
-            Launch::Refuse => return json!({ "result": { "refused": "no skill" } }).to_string(),
-            Launch::Fail => return json!({ "result": null }).to_string(),
+            Launch::Queue => None,
+            Launch::Refuse => Some(json!({ "result": { "refused": "full" } })),
+            Launch::Fail => Some(json!({ "error": { "code": "internal", "message": "gone" } })),
         }
-        let payload = json!({
-            "kind": "chat", "workspaceId": "w1", "prompt": "p", "mode": "ask",
-            "relayRequestId": id,
-        });
-        let task = json!({
-            "id": id, "type": "chat", "priority": "normal", "repoId": "w1",
-            "payload": payload, "config": {},
-        });
-        adding.change_now("enqueue", json!([task]));
-        let job = json!({ "workspaceId": "w1", "processId": format!("queue_{id}") });
-        json!({ "result": job }).to_string()
     });
-    let skill = json!({
-        "workspaceId": "w1", "workingDirectory": data.path(), "dispatcherSkill": "go",
-        "dispatcherSkillPath": "/skills/go/SKILL.md",
+    let skill = data.path().join("skills/go");
+    std::fs::create_dir_all(&skill).unwrap();
+    std::fs::write(skill.join("SKILL.md"), "Do it.").unwrap();
+    let folder = data.path().to_str().unwrap().to_owned();
+    let skills = json!({
+        "dataDir": folder, "cwd": folder, "home": folder, "configFile": config,
+        "bundledDir": data.path().join("bundled"), "pluginsEnabled": false,
+        "globalExtraFolders": [], "autoDetectDefaultFolders": false,
+        "repo": {
+            "id": "w1", "rootPath": folder, "disabledSkills": [], "configured": [],
+            "extraFolders": [], "enDevVisible": false, "members": [], "projectSkillsOff": [],
+            "workspaces": [],
+        },
     });
+    answers.insert("skill-context", skills.into());
     let odds = json!({ "allow": f64::from(allowed), "block": f64::from(!allowed) });
     let decision =
         json!({ "answers": { "compliance": { "type": "choice", "probabilities": odds } } });
-    let answers = Answers::from([
-        ("teams-reaction", reaction),
-        (
-            "teams-reaction-dispatcher",
-            NodeAnswer::reply(move |_| json!({ "result": skill }).to_string()),
-        ),
-        ("copilot-transform", copilot_saying(&decision.to_string())),
-    ]);
+    answers.insert("copilot-transform", copilot_saying(&decision.to_string()));
     let front = Front::start_with("CHAT_SERVICE", stores, answers, None).await;
-    let server =
-        Server { teams, frames, settings, database, queue, front, launch, asked, _data: data };
+    let server = Server {
+        teams,
+        frames,
+        settings,
+        database,
+        queue,
+        bridge,
+        messaging,
+        front,
+        launch,
+        asked,
+        _data: data,
+    };
     server.queue.change("open", json!([100])).await;
-    server.call("messaging/restore", json!({ "input": "{}" })).await;
-    let configure = json!({ "dataDir": server._data.path(), "hostname": "host" });
-    server.call("teams_connection/configure", configure).await;
+    let restored = server.front.store("messaging/restore", json!({ "input": "{}" })).await;
+    assert!(restored.get("error").is_none(), "{restored}");
+    server.bridge.configure(server._data.path().to_str().unwrap(), "host");
     server
 }
 
 /// One whose notifications have started.
 async fn listening(allowed: bool) -> Server {
     let server = start(allowed).await;
-    server.call("teams_connection/update", json!({ "ic3Region": "amer" })).await;
+    server.bridge.change(json!({ "ic3Region": "amer" })).await.unwrap();
     server.until("/state", "connected").await;
     server
 }
 
 impl Server {
-    async fn call(&self, op: &str, body: Value) -> Value {
-        let mut answer = self.front.store(op, body).await;
-        assert!(answer.get("error").is_none(), "{op}: {answer}");
-        answer["result"].take()
-    }
-
     /// Waits until the status has `value` at `path`.
     async fn until(&self, path: &str, value: &str) -> Value {
         let mut status = Value::Null;
         for _ in 0..1000 {
-            status = self.call("messaging/reactions-status", json!({ "input": "{}" })).await;
+            status = self.messaging.reactions_status();
             if status.pointer(path).and_then(Value::as_str) == Some(value) {
                 return status;
             }
@@ -228,7 +234,7 @@ impl Server {
         self.robots(chat, message, &[(ME, now_ms() as i64)]);
     }
 
-    /// What Node was asked to start, once it is `count` chats.
+    /// What was to start, once it is `count` chats.
     async fn requests(&self, count: usize) -> Vec<Value> {
         for _ in 0..1000 {
             let asked = self.asked.lock().unwrap().clone();
@@ -375,7 +381,7 @@ async fn it_follows_the_settings() {
     let server = start(true).await;
     // There is no region yet.
     assert_eq!(server.until("/error", "configuration").await["state"], "error");
-    server.call("teams_connection/update", json!({ "ic3Region": "amer" })).await;
+    server.bridge.change(json!({ "ic3Region": "amer" })).await.unwrap();
     server.until("/trouter/state", "registered").await;
     server.until("/state", "connected").await;
     server.set("features.teamsReactionDelegation", Js::Bool(false));

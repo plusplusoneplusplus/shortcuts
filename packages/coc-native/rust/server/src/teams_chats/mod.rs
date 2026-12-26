@@ -1,50 +1,37 @@
-//! The signed-in user's Teams chats for the Messages view, when this front
-//! owns the `teams_chats` store: one [`client::ChatClient`] for the configured
-//! region, the local message store, page tokens and one live watch for every
-//! viewer. The TypeScript twin is coc's `messaging/teams-chats-runtime.ts`.
-//! It must not be made for a store owned here; `FrontTeamsChats` takes its
-//! place in Node.
+//! The signed-in user's Teams chats for the Messages view: one
+//! [`client::ChatClient`] for the configured region, the local message store,
+//! page tokens and one live watch for every viewer.
 //!
-//! Node says which region is set and whether Messages is on (`configure`),
-//! and when its first viewer comes and its last one leaves (`watch`). Live
-//! events go back to it in order ([`relay`]) for the streams that end there;
-//! when Node misses one, it gets a `reconcile`. A stream that this front makes
-//! itself follows them with [`TeamsChats::follow`]. Node also hands on the
-//! `MessagingService` requests that end there (`call`, as Connect JSON text).
+//! [`crate::chat_apps`] says which region is set and whether Messages is on
+//! ([`TeamsChats::configure`]), and saves the one a search found. A viewer's
+//! stream follows the live events with [`TeamsChats::follow`].
 //! [`channels`] has the channels, which use another sign-in.
 //! Nothing here contacts Teams until someone asks for the chats.
 //! Message text and tokens are never logged.
 //!
-//! `tests/fixtures/teams-chats.json` is one conversation with messaging-sdk's
-//! mock Teams server that checks both owners: `tests/teams_chats.rs` runs it,
-//! coc's `test/server/teams-chats-parity.test.ts` runs and records it. Tests
-//! never reach Teams.
+//! `tests/teams_chats.rs` runs `tests/fixtures/teams-chats.json`, one
+//! conversation with messaging-sdk's mock Teams server. Tests never reach Teams.
 
 use std::collections::HashSet;
 use std::future::Future;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use coc_api::v1::watch_messages_response::Event;
 use coc_api::v1::{MessagingState, Reconcile, StatusChanged, WatchMessagesResponse};
-use coc_base::store_owner::StoreId;
 use coc_native_core::messaging::teams_chats::{
     read_settings, same_user, save_settings, store_conversation_id, ChatSettings, GroupAlerts,
     StoreAccount,
 };
 use messaging_core::notify::{self, NotifyPolicy};
 use messaging_store::{AccountKey, SqliteStore, StoreHost};
-use serde_json::{json, Value};
 use teams::ic3::Region;
 use teams::live::LiveEvent;
 use teams::{ChatId, Cursor};
 use tokio::sync::broadcast::{self, error::RecvError};
-use tokio::sync::{mpsc, oneshot, watch};
+use tokio::sync::watch;
 
-use crate::internal::{ChannelError, ErrorCode, Registry};
-use crate::json;
-use crate::rpc::{self, Upstream};
 use crate::services::messaging_service::live_event;
 use crate::services::Code;
 use client::{ChatClient, Failure, Network, SignedIn};
@@ -89,14 +76,6 @@ impl Default for Pace {
     }
 }
 
-/// What Node is told, in order.
-enum Told {
-    Event(Box<WatchMessagesResponse>),
-    /// The region a search found. Node saves it and configures this again
-    /// before the answer.
-    Region(&'static str, oneshot::Sender<()>),
-}
-
 /// What `GetMessagingStatus` shows.
 pub struct Status {
     pub state: MessagingState,
@@ -113,8 +92,8 @@ struct Shared {
     pace: Pace,
     state: Mutex<State>,
     teams: tokio::sync::Mutex<channels::KnownTeams>,
-    told: mpsc::UnboundedSender<Told>,
-    untold: Mutex<Option<mpsc::UnboundedReceiver<Told>>>,
+    /// Saves the region that a search found and configures this again.
+    save_region: OnceLock<Box<dyn Fn(&'static str) + Send + Sync>>,
     live: broadcast::Sender<WatchMessagesResponse>,
 }
 
@@ -132,9 +111,7 @@ struct State {
     /// `None` until first used; `Some(None)` when it can't be opened.
     store: Option<Option<SqliteStore>>,
     cursors: Vec<(String, String, Cursor, Instant)>,
-    /// Node has viewers.
-    node_watches: bool,
-    /// The streams made here.
+    /// The streams that follow.
     watches: usize,
     total_unread: u32,
     retry: Duration,
@@ -148,10 +125,6 @@ struct State {
 }
 
 impl State {
-    fn has_viewers(&self) -> bool {
-        self.node_watches || self.watches > 0
-    }
-
     fn is_current(&self, client: &Arc<ChatClient>) -> bool {
         self.client.as_ref().is_some_and(|current| Arc::ptr_eq(current, client))
     }
@@ -195,13 +168,11 @@ impl TeamsChats {
     /// `network: None` when this system can't set up the sign-in: every
     /// request then fails.
     pub fn new(network: Option<Network>, pace: Pace) -> Self {
-        let (told, untold) = mpsc::unbounded_channel();
         Self(Arc::new(Shared {
             network,
             pace,
             teams: Default::default(),
-            told,
-            untold: Mutex::new(Some(untold)),
+            save_region: OnceLock::new(),
             live: broadcast::Sender::new(WAITING_EVENTS),
             state: Mutex::new(State {
                 data_dir: None,
@@ -215,7 +186,6 @@ impl TeamsChats {
                 settings: ChatSettings::default(),
                 store: None,
                 cursors: Vec::new(),
-                node_watches: false,
                 watches: 0,
                 total_unread: 0,
                 retry: pace.retry,
@@ -234,22 +204,10 @@ impl TeamsChats {
         self.0.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Serve what Node calls on the internal channel: `configure` and `watch`
-    /// here, `call` for the methods (`services/messaging_service.rs`).
-    pub fn register(&self, registry: &mut Registry) {
-        let store = StoreId::TeamsChats.as_str();
-        let chats = self.clone();
-        registry.register(store, "configure", move |body| {
-            std::future::ready(chats.configure_from(&body))
-        });
-        let chats = self.clone();
-        registry.register(store, "watch", move |body| {
-            let viewers = body["viewers"].as_bool().unwrap_or(false);
-            chats.change_viewers(|state| state.node_watches = viewers);
-            let status = serde_json::from_str(&json::encode(&chats.status_event()));
-            std::future::ready(Ok(status.expect("an encoded message is JSON")))
-        });
-        crate::services::messaging_service::register_calls(registry, self);
+    /// Who saves the region that a search finds, and configures this with it.
+    /// The first caller counts.
+    pub fn save_region_with(&self, save: impl Fn(&'static str) + Send + Sync + 'static) {
+        let _ = self.0.save_region.set(Box::new(save));
     }
 
     /// The status as the live event a new viewer sees first.
@@ -267,7 +225,7 @@ impl TeamsChats {
     /// Follows the live events, which keeps the live watch running.
     pub fn follow(&self) -> WatchedTeams {
         let events = self.0.live.subscribe();
-        self.change_viewers(|state| state.watches += 1);
+        self.change_viewers(|watches| watches + 1);
         WatchedTeams { chats: self.clone(), events }
     }
 
@@ -279,25 +237,6 @@ impl TeamsChats {
         if let Some(client) = state.client.take() {
             client.close();
         }
-    }
-
-    pub(crate) fn configure_from(&self, body: &Value) -> Result<Value, ChannelError> {
-        let invalid = |message: &str| ChannelError::new(ErrorCode::InvalidArgument, message);
-        let data_dir = body["dataDir"].as_str().filter(|dir| !dir.is_empty());
-        let data_dir = data_dir.ok_or_else(|| invalid("dataDir is required"))?;
-        let region = match &body["region"] {
-            Value::Null => None,
-            name => Some(
-                REGIONS
-                    .into_iter()
-                    .find(|region| name == region)
-                    .ok_or_else(|| invalid("region must be amer, emea or apac"))?,
-            ),
-        };
-        let enabled = body["enabled"].as_bool().ok_or_else(|| invalid("enabled is required"))?;
-        self.configure(Path::new(data_dir), region, enabled)
-            .map(|()| Value::Null)
-            .map_err(|message| invalid(&message))
     }
 
     /// Use `region`, or nothing while Messages is off or no region is set.
@@ -344,7 +283,7 @@ impl TeamsChats {
         };
         (state.status, state.error) = (status, error.to_owned());
         self.emit_status(&state);
-        let watch = state.client.is_some() && state.has_viewers();
+        let watch = state.client.is_some() && state.watches > 0;
         drop(state);
         if watch {
             self.start_watch();
@@ -592,14 +531,14 @@ impl TeamsChats {
         }
     }
 
-    /// Whether anyone watches the messages in Node: the first viewer starts
-    /// the live watch and the last one stops it.
-    fn change_viewers(&self, change: impl FnOnce(&mut State)) {
+    /// Changes how many streams follow: the first one starts the live watch and
+    /// the last one stops it.
+    fn change_viewers(&self, change: impl FnOnce(usize) -> usize) {
         let (viewers, client) = {
             let mut state = self.state();
-            let before = state.has_viewers();
-            change(&mut state);
-            let viewers = state.has_viewers();
+            let before = state.watches > 0;
+            state.watches = change(state.watches);
+            let viewers = state.watches > 0;
             if before == viewers {
                 return;
             }
@@ -619,7 +558,7 @@ impl TeamsChats {
     fn start_watch(&self) {
         let (client, generation) = {
             let mut state = self.state();
-            let Some(client) = state.client.clone().filter(|_| state.has_viewers()) else { return };
+            let Some(client) = state.client.clone().filter(|_| state.watches > 0) else { return };
             state.generation += 1;
             (client, state.generation)
         };
@@ -724,7 +663,7 @@ impl TeamsChats {
     }
 
     /// Finds the region whose chat list loads with the existing sign-in and
-    /// has Node save it. Runs only when someone reads the status, never at
+    /// has it saved. Runs only when someone reads the status, never at
     /// server start, so a server that doesn't use Teams never reaches it.
     async fn search_region(&self) {
         let mut done = {
@@ -767,9 +706,9 @@ impl TeamsChats {
             match found {
                 Ok(_) => {
                     eprintln!("[Teams chats] found the Teams region: {name}");
-                    let (saved, wait) = oneshot::channel();
-                    let _ = self.0.told.send(Told::Region(name, saved));
-                    let _ = wait.await;
+                    if let Some(save) = self.0.save_region.get() {
+                        save(name);
+                    }
                     return;
                 }
                 Err(failure) if failure.is_sign_in() => {
@@ -795,37 +734,10 @@ impl TeamsChats {
 
     fn emit(&self, state: &State, event: Event) {
         let event = WatchMessagesResponse { event: Some(event), total_unread: state.total_unread };
-        if state.node_watches {
-            let _ = self.0.told.send(Told::Event(Box::new(event.clone())));
-        }
-        // An error means that no stream is made here now.
+        // An error means that no stream follows now.
         let _ = self.0.live.send(event);
     }
 
-    /// Hands Node the live events, one after the other, for as long as this
-    /// process runs. When Node misses one, it gets a "read again" instead of
-    /// what had queued up. Runs once.
-    pub async fn relay(self, node: Upstream) {
-        let untold = self.0.untold.lock().unwrap_or_else(PoisonError::into_inner).take();
-        let Some(mut untold) = untold else { return };
-        while let Some(told) = untold.recv().await {
-            let event = match told {
-                Told::Region(region, saved) => {
-                    let body = json!({ "region": region });
-                    rpc::send_event(&node, "teams-region-found", &body).await;
-                    let _ = saved.send(());
-                    continue;
-                }
-                Told::Event(event) => event,
-            };
-            let mut taken = tell(&node, &event).await;
-            while !taken {
-                tokio::time::sleep(Duration::from_secs(1)).await;
-                while untold.try_recv().is_ok() {}
-                taken = tell(&node, &self.reconcile_event("overflow")).await;
-            }
-        }
-    }
 }
 
 /// One stream's live events. The live watch may stop with the last of these.
@@ -854,12 +766,8 @@ impl WatchedTeams {
 
 impl Drop for WatchedTeams {
     fn drop(&mut self) {
-        self.chats.change_viewers(|state| state.watches -= 1);
+        self.chats.change_viewers(|watches| watches - 1);
     }
-}
-
-async fn tell(node: &Upstream, event: &WatchMessagesResponse) -> bool {
-    rpc::send_event(node, "teams-chats-event", &json!({ "event": json::encode(event) })).await
 }
 
 /// The local message store, opened on first use.

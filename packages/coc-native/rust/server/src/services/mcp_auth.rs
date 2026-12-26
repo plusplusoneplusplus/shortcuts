@@ -1,15 +1,13 @@
 //! ExtensionService's sign-ins to MCP servers (List, Get, Create, Update and
-//! DeleteMcpAuthRequest), while this front keeps them (`crate::mcp_sign_ins`).
-//! For `node` it is coc's `server/mcp-oauth/mcp-oauth-ops.ts`.
+//! DeleteMcpAuthRequest), over `crate::mcp_sign_ins`.
 //!
 //! A request of a chat is only shown to, finished for or removed for that chat
 //! when the caller names one.
 //!
 //! The Microsoft Teams server is signed in to with the account connected to it
-//! in CoC, never through Copilot (`crate::mcp_sign_ins::teams`). Node still
-//! keeps the request of the Teams messaging's own sign-in, so it is asked
-//! whether that one runs and told to cancel it (`mcp-teams-messaging-sign-in`).
-//! Node also tells the chat that a sign-in is done and sends its message again
+//! in CoC, never through Copilot (`crate::mcp_sign_ins::teams`). The
+//! Teams channel's own sign-in is in the list too (`crate::chat_apps`). Node
+//! tells the chat that a sign-in is done and sends its message again
 //! (`mcp-sign-in-completed`), since it has the queue.
 
 use std::path::PathBuf;
@@ -30,6 +28,7 @@ use serde_json::json;
 use super::mcp_servers::McpServers;
 use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry};
 use crate::agent_catalog::Launch;
+use crate::chat_apps::ChatApps;
 use crate::chat_database::ChatDatabase;
 use crate::mcp_sign_ins::login::{Login, Started};
 use crate::mcp_sign_ins::teams::TEAMS;
@@ -44,12 +43,14 @@ pub(super) fn register(
     all: &McpSignIns,
     servers: &McpServers,
     chats: &ChatDatabase,
+    apps: ChatApps,
     node: &Upstream,
 ) {
     let calls = Calls {
         all: all.clone(),
         servers: servers.clone(),
         chats: chats.clone(),
+        apps,
         node: node.clone(),
     };
     let of = calls.clone();
@@ -132,6 +133,7 @@ struct Calls {
     all: McpSignIns,
     servers: McpServers,
     chats: ChatDatabase,
+    apps: ChatApps,
     node: Upstream,
 }
 
@@ -171,18 +173,11 @@ impl Calls {
 
     // ── Teams ───────────────────────────────────────────────────────────────
 
-    async fn messaging(&self, op: &str, id: &str) -> Result<bool, Answer> {
-        let body = json!({ "op": op, "id": id });
-        let answer = rpc::slow_query(&self.node, "mcp-teams-messaging-sign-in", &body).await;
-        let answer = answer.map_err(|error| node_query_failed("the Teams sign-in", error))?;
-        Ok(answer == true)
-    }
-
     /// Cancels the sign-in that `entry` waits for, if CoC makes it itself.
     async fn cancel(&self, entry: &PendingMcpOAuth) -> Result<(), Answer> {
         match entry.server_name.as_str() {
             TEAMS => self.all.cancel_teams(&entry.id),
-            TEAMS_MESSAGING => drop(self.messaging("cancel", &entry.id).await?),
+            TEAMS_MESSAGING => self.apps.cancel_sign_in(&entry.id),
             _ => {}
         }
         Ok(())
@@ -200,7 +195,7 @@ impl Calls {
         let done = match entry.server_name.as_str() {
             TEAMS_MESSAGING => {
                 entry.status == PendingMcpOAuthStatus::Completed
-                    && !self.messaging("isPending", &entry.id).await?
+                    && !self.apps.waits(&entry.id)
             }
             TEAMS => {
                 !self.all.teams_waits(&entry.id) && self.teams_token(&entry.server_url).await.is_ok()

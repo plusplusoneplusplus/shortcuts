@@ -33,7 +33,7 @@ use coc_native_core::schedules::js_trim;
 use prost_types::Timestamp;
 
 use crate::json;
-use crate::phones::WaysIn;
+use crate::phones::{Door, WaysIn};
 use crate::services::{failed, Answer, Code, ConnectError, Registry};
 
 /// coc-api's `PAIRING_QR_PREFIX`.

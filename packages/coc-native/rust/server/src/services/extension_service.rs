@@ -48,6 +48,7 @@ use super::plugin_store::Plugins;
 use super::skills::{self, Skills};
 use super::{agent_providers, built_in_prompts, failed, language_servers, mcp_auth, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::agent_catalog::AgentCatalog;
+use crate::chat_apps::ChatApps;
 use crate::one_shot::OneShots;
 use crate::own_chat_histories::json_of;
 use crate::rpc::{self, Upstream};
@@ -70,7 +71,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     };
     let mcp = McpServers::new(node, &chats);
     let skills = Skills::new(node, &chats);
-    mcp_auth::register(registry, &sign_ins, &mcp, &chats, node);
+    mcp_auth::register(registry, &sign_ins, &mcp, &chats, ChatApps::new(stores), node);
     language_servers::register(registry, stores.language_servers.as_ref(), node);
     let (list_node, list_mcp, of) = (node.clone(), mcp.clone(), catalog.clone());
     registry.register_unary("coc.v1.ExtensionService/ListExtensions", move |req| {

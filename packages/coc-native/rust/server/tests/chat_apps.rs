@@ -1,5 +1,5 @@
-//! The chat apps when no Node server runs: how they start, what they ask of
-//! Node, and the questions of a chat. WhatsApp, Teams, Graph and Microsoft are
+//! The chat apps when no Node server runs: how they start, sign in and follow
+//! the settings, and the questions of a chat. WhatsApp, Teams, Graph and Microsoft are
 //! made up.
 
 mod common;
@@ -9,26 +9,30 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use coc_base::store_owner::StoreOwners;
+use coc_server::chat_apps::{ChatApps, NotSignedIn};
 use coc_native_core::messaging::teams_state::ChannelBinding;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::store::process_ops::{
     get_process_json, insert_process_json, register_workspace_json, update_process_json,
 };
 use coc_server::mcp_sign_ins::Filter;
-use coc_server::messaging::{Apps, Messaging};
+use coc_server::messaging::{AppChats, Apps, Messaging};
 use coc_server::messaging_admission::{Admission, Failed};
 use coc_server::own_answers::OwnAnswers;
 use coc_server::rpc::Upstream;
 use coc_server::stores::Stores;
 use coc_server::teams_chats::client::Network;
-use coc_server::teams_connection::{Pace, TeamsConnection};
+use coc_server::teams_chats::TeamsChats;
+use coc_server::teams_connection::{Pace, Refused, TeamsConnection};
 use coc_server::teams_launches::{Launches, OwnCommand};
 use coc_server::turn_writes::Line;
+use coc_server::whatsapp_answers::requests::RequestQueue;
 use coc_server::whatsapp_answers::OwnChats;
 use coc_server::without_node::stand_in;
 use common::graph::{network, page, post, sign_in, Graph, AFTER, ME, POSTS, SEND, TENANT};
 use common::microsoft::Microsoft;
 use common::phone::{connection, inbound, Phone};
+use common::remote::remotes;
 use common::teams::SignIn;
 use hyper::header::HeaderValue;
 use serde_json::{json, Value};
@@ -127,13 +131,15 @@ async fn start_with(on: bool, config: &str, teams: Option<MockTeamsServer>) -> S
     let short = Duration::from_millis(20);
     let pace = Pace { active: short, idle: short, idle_after: short };
     let whatsapp = connection(&phone);
+    stores.teams_chats = Some(TeamsChats::new(Some(network.clone()), Default::default()));
     let teams = TeamsConnection::new(chats.clone(), Some(network), pace);
     let apps = Apps {
         whatsapp: whatsapp.clone(),
         teams: teams.clone(),
         settings,
         transforms: Default::default(),
-        locks: stores.chat_delivery.as_ref().map(|delivery| delivery.locks()),
+        locks: stores.chat_delivery.as_ref().unwrap().locks(),
+        remotes: remotes(&chats),
     };
     let (queue, catalog) = (stores.queue.clone().unwrap(), Default::default());
     stores.messaging = Some(Messaging::new(apps, chats, queue, catalog));
@@ -148,7 +154,7 @@ async fn start_with(on: bool, config: &str, teams: Option<MockTeamsServer>) -> S
         Default::default(),
     );
     let own = Arc::new(own.unwrap());
-    own.open_chat_apps().await;
+    own.open_chat_apps();
     Server { own, stores, phone, graph, microsoft, dir }
 }
 
@@ -157,11 +163,12 @@ impl Server {
     async fn begin(&self) {
         let addr = stand_in(self.own.clone()).await.unwrap();
         let node = Upstream { addr, secret: HeaderValue::from_static("s") };
-        let stores = &self.stores;
-        tokio::spawn(stores.whatsapp.clone().unwrap().relay(node.clone()));
-        tokio::spawn(stores.teams_connection.clone().unwrap().relay(node.clone()));
-        tokio::spawn(stores.messaging.clone().unwrap().start(node));
+        tokio::spawn(self.stores.messaging.clone().unwrap().start(node));
         self.own.begin().await;
+    }
+
+    fn apps(&self) -> ChatApps {
+        ChatApps::new(&self.stores)
     }
 
     async fn ask(&self, name: &str, body: Value) -> Value {
@@ -248,12 +255,11 @@ async fn the_apps_that_are_on_connect_once_the_server_is_ready() {
     server.seen("start").await;
     server.teams_is("connected").await;
 
-    let parts = server.ask("teams-connection-parts", json!({})).await;
-    let features = json!({
-        "oauthAvailable": true, "teamsOAuthAvailable": true, "teamsBridgeObservabilityEnabled": true,
-    });
-    assert_eq!(parts["features"], features);
-    assert!(parts["ownCommands"].is_object() && parts["reactions"].is_object(), "{parts}");
+    let apps = server.apps();
+    assert!(apps.signs_in() && apps.observes());
+    let messaging = apps.messaging().unwrap();
+    assert!(messaging.own_commands_status().is_object());
+    assert!(messaging.reactions_status().is_object());
 }
 
 /// Closed, not switched off: the next start connects them again.
@@ -264,7 +270,9 @@ async fn the_apps_are_closed_when_the_server_stops() {
     server.seen("start").await;
     server.teams_is("connected").await;
     let chats = server.stores.teams_chats.as_ref().unwrap();
-    assert!(server.own.hear("teams-region-found", &json!({ "region": "emea" })).await);
+    let teams = server.stores.teams_connection.as_ref().unwrap();
+    teams.change(json!({ "ic3Region": "emea" })).await.unwrap();
+    until("the chats", || chats.status().error.is_empty().then_some(())).await;
     assert!(chats.call(|_| async { Ok(()) }).await.is_ok());
     let config = server.dir.path().join("messaging/whatsapp/native/config.json");
     let saved = std::fs::read_to_string(&config).unwrap();
@@ -275,7 +283,6 @@ async fn the_apps_are_closed_when_the_server_stops() {
     assert_eq!(server.teams("status"), "disconnected");
     assert_eq!(server.teams("enabled"), true);
     assert_eq!(std::fs::read_to_string(&config).unwrap(), saved);
-    // Node may have closed them before.
     let calls = server.phone.lock().unwrap().calls.len();
     server.stores.close_chat_apps().await;
     assert_eq!(server.phone.lock().unwrap().calls.len(), calls);
@@ -285,14 +292,14 @@ async fn the_apps_are_closed_when_the_server_stops() {
 async fn the_apps_that_are_off_stay_off() {
     let server = start(false, "{}").await;
     server.begin().await;
-    let refused = server.ask("teams-connection-connect", json!({})).await;
-    assert_eq!(refused, json!({ "error": "Teams integration is disabled" }));
+    let refused = server.apps().connect_teams().await;
+    assert_eq!(refused, Err("Teams integration is disabled".to_owned()));
     assert!(server.phone.lock().unwrap().calls.is_empty());
     assert!(server.graph.got(common::graph::TEAMS).is_empty());
 
     let teams = server.stores.teams_connection.as_ref().unwrap();
     assert!(teams.change(json!({ "enabled": true })).await.is_ok());
-    assert_eq!(server.ask("teams-connection-connect", json!({})).await, json!({}));
+    server.apps().connect_teams().await.unwrap();
     assert_eq!(server.teams("status"), "connected");
 }
 
@@ -523,12 +530,12 @@ async fn an_image_from_a_chat_app_reaches_the_turn_as_it_was_sent() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_project_has_the_chat_its_messages_go_to() {
     let server = start(false, "features:\n  botManagedConversations: true\n").await;
-    let ask =
-        |name: &'static str, input: Value| server.ask(name, json!({ "input": input.to_string() }));
-    assert_eq!(ask("messaging-controls-chats", json!({})).await, true);
-    let of = |id: &str| json!({ "workspaceId": id });
-    assert_eq!(ask("messaging-project-chat", of("w1")).await, Value::Null);
-    assert_eq!(ask("messaging-project-chat", of(PROJECT)).await, Value::Null);
+    let admission = server.launches().await.admission;
+    let chats = OwnChats { chats: admission.chats.clone(), queues: admission.queues.clone() };
+    let asks = AppChats { source: "whatsapp", admission, chats };
+    assert!(asks.controls_chats());
+    let chat_of = async |id: &str| asks.project_chat(id).await.unwrap();
+    assert_eq!((chat_of("w1").await, chat_of(PROJECT).await), (None, None));
     for (id, workspace, status, found) in [
         ("lead", PROJECT, "completed", true),
         ("failed", PROJECT, "failed", false),
@@ -541,27 +548,28 @@ async fn a_project_has_the_chat_its_messages_go_to() {
         let group = json!({ "name": "P", "members": [], "orchestratorProcessId": id });
         let file = server.dir.path().join("repos").join(PROJECT).join("group.json");
         std::fs::write(file, group.to_string()).unwrap();
-        let expected = if found { json!(id) } else { Value::Null };
-        assert_eq!(ask("messaging-project-chat", of(PROJECT)).await, expected, "{id}");
+        assert_eq!(chat_of(PROJECT).await.as_deref(), found.then_some(id), "{id}");
     }
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_teams_chats_follow_their_region_and_the_settings() {
-    let server = start(false, "{}").await;
+    let teams = MockTeamsServer::new(common::teams::ME, "Fixture");
+    let server = start_with(false, "{}", Some(teams)).await;
     let chats = server.stores.teams_chats.clone().unwrap();
-    let says = |words: &'static str| {
+    let teams = server.stores.teams_connection.as_ref().unwrap();
+    server.begin().await;
+    teams.change(json!({ "ic3Region": null })).await.unwrap();
+''    let says = |words: &'static str| {
         let chats = chats.clone();
         async move { until(words, || (chats.status().error == words).then_some(())).await }
     };
     let no_region = "Set the Teams IC3 region in Admin > Teams to see your chats.";
     says(no_region).await;
-    // Found by asking Teams: saved, and used before the search goes on.
-    assert!(server.own.hear("teams-region-found", &json!({ "region": "emea" })).await);
-    assert_eq!((server.teams("ic3Region"), &*chats.status().error), (json!("emea"), ""));
-    server.begin().await;
-    let teams = server.stores.teams_connection.as_ref().unwrap();
-    assert!(teams.change(json!({ "ic3Region": null })).await.is_ok());
+    // Found by asking Teams: saved, and used at once.
+    chats.refresh_status().await;
+    assert_eq!((server.teams("ic3Region"), &*chats.status().error), (json!("amer"), ""));
+    teams.change(json!({ "ic3Region": null })).await.unwrap();
     says(no_region).await;
     let config = server.dir.path().join("config.yaml");
     let off = coc_native_core::ralph::json::Js::parse(r#"{"features":{"teamsMessages":false}}"#);
@@ -572,38 +580,37 @@ async fn the_teams_chats_follow_their_region_and_the_settings() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sign_in_waits_in_the_list_until_it_ends() {
     let server = start(false, "{}").await;
-    let pending = |id: Value| {
-        server.ask("mcp-teams-messaging-sign-in", json!({ "op": "isPending", "id": id }))
-    };
-    let begin = || async { server.ask("teams-connection-sign-in", json!({})).await };
-    let first = begin().await["signIn"].take();
+    let apps = server.apps();
+    let begin = async || apps.sign_in().await;
+    let pending = |id: &Value| apps.waits(id.as_str().unwrap());
+    let first = begin().await.unwrap();
     let id = &first["requestId"];
     let entry = server.sign_in_of(id);
     assert_eq!(
         (&entry["serverName"], &entry["status"]),
         (&json!("Teams messaging"), &json!("pending"))
     );
-    assert_eq!(pending(id.clone()).await, true);
+    assert!(pending(id));
     let busy = begin().await;
     let already = "Microsoft Teams authorization is already in progress";
-    assert_eq!(busy, json!({ "error": already, "kind": "failed" }));
+    assert_eq!(busy, Err(NotSignedIn::Refused(Refused::Failed(already.into()))));
     server.microsoft.sign_in(first["authorizationUrl"].as_str().unwrap(), ME).await;
     server.sign_in_is(id, "completed").await;
-    assert_eq!(pending(id.clone()).await, false);
+    assert!(!pending(id));
 
     // Cancelled in the list, and ended with the connection it was for.
-    let second = begin().await["signIn"]["requestId"].take();
-    server.ask("mcp-teams-messaging-sign-in", json!({ "op": "cancel", "id": second })).await;
-    assert_eq!(pending(second.clone()).await, false);
+    let second = begin().await.unwrap()["requestId"].take();
+    apps.cancel_sign_in(second.as_str().unwrap());
+    assert!(!pending(&second));
     let why = "Microsoft sign-in was interrupted";
     assert_eq!(server.sign_in_is(&second, "failed").await["error"], why);
-    let third = begin().await["signIn"]["requestId"].take();
+    let third = begin().await.unwrap()["requestId"].take();
     let teams = server.stores.teams_connection.as_ref().unwrap();
     assert!(teams.change(json!({ "clientId": TENANT })).await.is_ok());
     assert_eq!(server.sign_in_is(&third, "failed").await["error"], why);
 
     assert!(teams.change(json!({ "tenantId": "" })).await.is_ok());
-    assert_eq!(begin().await["kind"], "invalid");
+    assert!(matches!(begin().await, Err(NotSignedIn::Refused(Refused::Invalid(_)))));
 }
 
 #[tokio::test(flavor = "multi_thread")]
