@@ -209,5 +209,7 @@
     "runningLower": "running",
     "pausedLower": "paused",
     "failedLower": "failed",
-    "anyChange": "any change"
+    "anyChange": "any change",
+    "missedAt": "Missed at {{time}}: {{reason}}",
+    "lateDueAt": "Late: due at {{time}}. {{reason}}"
 }

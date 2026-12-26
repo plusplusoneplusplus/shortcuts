@@ -1,6 +1,8 @@
 //! Chat-loop crons, one-shot wakeups and repo-defined schedules: the rules
 //! coc's cron and schedule subsystems decide by.
 //!
+//! - [`clock_marks`]: what each schedule's clock waits for, kept across
+//!   restarts, and what to do about a time that passed meanwhile.
 //! - [`cron_policy`]: whether a cron tick fires, skips, pauses or expires, how
 //!   a finished tick, pause, resume or cancel changes the cron, and when a
 //!   wakeup is due.
@@ -30,6 +32,7 @@
 //! The clocks and the runs are coc's `schedule-manager.ts`, or coc-server's
 //! `schedule_runs.rs` when it owns them.
 
+pub mod clock_marks;
 pub mod cron_policy;
 pub mod files;
 pub mod fire;

@@ -6,9 +6,9 @@ export function normalizePromptScheduleMode(mode: unknown, fallback: PromptSched
     return fallback;
 }
 
-import { describeRepoEventTrigger, type RepoEventTrigger, type Schedule } from '@plusplusoneplusplus/coc-shared/coc';
+import { describeRepoEventTrigger, type RepoEventTrigger, type Schedule, type ScheduleRunRecord } from '@plusplusoneplusplus/coc-shared/coc';
 import { describeNextRun, describeScheduleClock } from './scheduleClock';
-import { tr } from '../../../i18n';
+import { locale, serverText, tr } from '../../../i18n';
 
 export type { Schedule, ScheduleRunRecord as RunRecord } from '@plusplusoneplusplus/coc-shared/coc';
 
@@ -43,4 +43,28 @@ export function describeScheduleTriggers(schedule: Pick<Schedule, 'cronDescripti
         schedule.api ? 'API' : null,
     ].filter(Boolean);
     return parts.length > 0 ? parts.join(' · ') : tr('schedules.runByHand');
+}
+
+/** "1:00 AM", with the day when it isn't today. */
+function runClockTime(iso: string, now: Date): string {
+    const at = new Date(iso);
+    if (!Number.isFinite(at.getTime())) return iso;
+    const time = at.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
+    if (at.toDateString() === now.toDateString()) return time;
+    return `${at.toLocaleDateString(locale, { month: 'short', day: 'numeric' })}, ${time}`;
+}
+
+/** How the server says a clock's run is late: `Late: due at <ISO time>. <why>`. */
+const LATE_RUN = /^Late: due at (\S+)\. (.+)$/;
+
+/**
+ * A clock's time that passed without its run ("Missed at 1:00 AM: CoC was not running"), or a run that started late
+ * ("Late: due at 9:00 AM. CoC was not running"); null for any other run.
+ */
+export function describeRunTiming(run: Pick<ScheduleRunRecord, 'status' | 'startedAt' | 'error' | 'summary'>, now = new Date()): string | null {
+    if (run.status === 'missed') {
+        return tr('schedules.missedAt', { time: runClockTime(run.startedAt, now), reason: serverText(run.error ?? '') });
+    }
+    const late = run.summary?.match(LATE_RUN);
+    return late ? tr('schedules.lateDueAt', { time: runClockTime(late[1], now), reason: serverText(late[2]) }) : null;
 }

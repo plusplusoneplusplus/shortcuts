@@ -3,7 +3,7 @@ import { cn } from '../../ui';
 import { useCocClient } from '../../repos/cloneRouting';
 import { getCocClientFor } from '../../api/cocClient';
 import { formatRelativeTime } from '../../utils/format';
-import type { RunRecord } from '../schedules/scheduleTypes';
+import { describeRunTiming, type RunRecord } from '../schedules/scheduleTypes';
 import { schedulesApi } from '../../api/automations';
 import { startLiveRead } from '../../api/liveRead';
 import { chatHash } from '../projects-shell/projectsModel';
@@ -106,6 +106,9 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, baseUrl, s
                     {visibleHistory.map(run => {
                         const isExpanded = showOutputId === run.id;
                         const hasOutput = !!(run.stdout || run.stderr);
+                        // "Missed at 1:00 AM: CoC was not running", or "Late: due at …" for a run that started late.
+                        const timing = describeRunTiming(run);
+                        const missed = run.status === 'missed';
                         return (
                             <div key={run.id} className="text-[11px] text-[#616161] dark:text-[#999] border-b border-[#eaeef2] dark:border-[#3c3c3c] last:border-b-0" data-testid={`run-row-${run.id}`}>
                                 <div className="flex flex-wrap items-start gap-x-3 gap-y-1 px-4 py-2">
@@ -131,9 +134,11 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, baseUrl, s
                                             >
                                                 {RUN_TRIGGER_LABELS[run.trigger] ?? run.trigger}
                                             </span>
-                                            {run.summary && <span data-testid={`run-summary-${run.id}`}>{run.summary}</span>}
+                                            {run.summary && <span data-testid={`run-summary-${run.id}`}>{!missed && timing ? timing : run.summary}</span>}
                                         </span>
-                                        {run.error && <span className="block mt-0.5 text-[#cf222e] dark:text-red-400" data-testid={`run-error-${run.id}`}>{run.error}</span>}
+                                        {missed && timing
+                                            ? <span className="block mt-0.5 text-[#9a6700] dark:text-amber-300" data-testid={`run-missed-${run.id}`}>{timing}</span>
+                                            : run.error && <span className="block mt-0.5 text-[#cf222e] dark:text-red-400" data-testid={`run-error-${run.id}`}>{run.error}</span>}
                                     </span>
                                     <span className="text-right font-mono text-[11px] text-[#656d76] dark:text-[#848484] flex-shrink-0 mt-[2px] tabular-nums">
                                         {run.durationMs != null ? formatDuration(run.durationMs) : '—'}

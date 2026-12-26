@@ -91,5 +91,8 @@
     "The turn failed": "本轮运行失败",
     "Finished": "已完成",
     "Reminder: back from being set aside": "提醒：之前搁置的线程已恢复",
-    "Decision: ": "决策："
+    "Decision: ": "决策：",
+    "CoC was not running": "CoC 当时没有运行",
+    "The computer was asleep": "电脑当时在睡眠",
+    "Previous schedule run still active": "上一次运行还没结束"
 }

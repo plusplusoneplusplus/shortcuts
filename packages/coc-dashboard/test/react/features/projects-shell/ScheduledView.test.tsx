@@ -227,6 +227,20 @@ describe('ScheduledView', () => {
         expect(list.mock.calls.length).toBeGreaterThanOrEqual(6);
     });
 
+    it('says when a time was missed and why, beside Run now', async () => {
+        const at = new Date();
+        at.setHours(1, 0, 0, 0);
+        list.mockImplementation(async (ws: string) => ws === 'ws-a' ? [schedule('s1', {
+            name: 'Nightly',
+            nextRun: new Date(Date.now() + 22 * 60 * 60_000).toISOString(),
+            lastRun: { id: 'run-1', scheduleId: 's1', startedAt: at.toISOString(), status: 'missed', trigger: 'cron', error: 'CoC was not running' },
+        })] : []);
+        render(<ScheduledView sources={[global, repo]} />);
+        await waitFor(() => expect(screen.getAllByTestId('projects-scheduled-row')).toHaveLength(1));
+        expect(screen.getByTestId('projects-scheduled-run-summary').textContent).toMatch(/^in 22h · Missed at 1:00\sAM: CoC was not running$/);
+        expect(screen.getByTestId('projects-scheduled-run').hasAttribute('disabled')).toBe(false);
+    });
+
     it('shows errors and an empty state', async () => {
         list.mockResolvedValueOnce([schedule('s1', { status: 'paused' })]).mockResolvedValue([]);
         enable.mockRejectedValue(new Error('nope'));

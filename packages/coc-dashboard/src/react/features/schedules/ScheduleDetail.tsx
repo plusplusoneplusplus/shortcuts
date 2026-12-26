@@ -3,7 +3,7 @@ import { formatRelativeTime } from '../../utils/format';
 import { StatusBadge, failureLabel } from './ScheduleStatusBadge';
 import { RunHistoryList } from '../chat/RunHistoryList';
 import type { Schedule, RunRecord } from './scheduleTypes';
-import { describeScheduleNextRun, describeScheduleTriggers, normalizePromptScheduleMode } from './scheduleTypes';
+import { describeRunTiming, describeScheduleNextRun, describeScheduleTriggers, normalizePromptScheduleMode } from './scheduleTypes';
 import { timeUntil } from './scheduleClock';
 import { ScheduleForm, scheduleFormValues } from './ScheduleForm';
 import { ScheduleTriggersCard } from './ScheduleTriggersCard';
@@ -150,6 +150,8 @@ export function ScheduleDetail({ schedule, workspaceId, baseUrl, selectionId, hi
     }, [schedule.source, onSaved]);
 
     const lastRun = useMemo(() => history.find(r => r.status !== 'running'), [history]);
+    // The newest entry is a time that passed without its run: say so beside Run now.
+    const missedRun = !schedule.isRunning && history[0]?.status === 'missed' ? history[0] : undefined;
     const successRate = useMemo(() => computeSuccessRate(history), [history]);
     const crumbParent = schedule.source === 'repo' ? tr('schedules.repoSchedules') : tr('schedules.mySchedules');
     const tLabel = typeLabel(schedule);
@@ -241,6 +243,11 @@ export function ScheduleDetail({ schedule, workspaceId, baseUrl, selectionId, hi
                                 <b className="text-[#1f2328] dark:text-[#cccccc] font-semibold">{successRate == null ? '—' : `${successRate}%`}</b>
                             </span>
                         </div>
+                        {missedRun && (
+                            <div className="mt-2 text-xs font-medium text-[#9a6700] dark:text-amber-300" role="status" data-testid="schedule-missed">
+                                {describeRunTiming(missedRun)}
+                            </div>
+                        )}
                     </div>
 
                     {/* ── Action toolbar ──────────────────────────────────── */}
