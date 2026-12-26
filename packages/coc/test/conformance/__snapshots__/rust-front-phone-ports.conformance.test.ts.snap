@@ -1693,7 +1693,7 @@ exports[`Rust front phone ports > lets phones in through the Dev Tunnel port 1`]
       "an SSH phone",
       "two credentials",
     ],
-    "502 application/json "{\\"error\\":\\"the CoC server is not reachable\\"}"": [
+    "404 application/json "{\\"error\\":\\"there is no such connection\\"}"": [
       "a tunnel phone",
       "more after it",
     ],
@@ -1786,7 +1786,7 @@ exports[`Rust front phone ports > lets phones in through the Dev Tunnel port 1`]
       "an SSH phone",
       "two credentials",
     ],
-    "502 application/json "{\\"error\\":\\"the CoC server is not reachable\\"}"": [
+    "404 application/json "{\\"error\\":\\"there is no such connection\\"}"": [
       "a tunnel phone",
       "more after it",
     ],
@@ -1801,7 +1801,7 @@ exports[`Rust front phone ports > lets phones in through the Dev Tunnel port 1`]
       "an SSH phone",
       "two credentials",
     ],
-    "502 application/json "{\\"error\\":\\"the CoC server is not reachable\\"}"": [
+    "404 application/json "{\\"error\\":\\"there is no such connection\\"}"": [
       "a tunnel phone",
       "more after it",
     ],
@@ -1816,7 +1816,7 @@ exports[`Rust front phone ports > lets phones in through the Dev Tunnel port 1`]
       "an SSH phone",
       "two credentials",
     ],
-    "502 application/json "{\\"error\\":\\"the CoC server is not reachable\\"}"": [
+    "404 application/json "{\\"error\\":\\"there is no such connection\\"}"": [
       "a tunnel phone",
       "more after it",
     ],
@@ -1861,7 +1861,7 @@ exports[`Rust front phone ports > lets phones in through the Dev Tunnel port 1`]
       "an SSH phone",
       "two credentials",
     ],
-    "404 no type """: [
+    "404 application/json "{\\"error\\":\\"Remote endpoint is not registered or connected\\"}"": [
       "a tunnel phone",
       "more after it",
     ],
@@ -1945,7 +1945,7 @@ exports[`Rust front phone ports > lets phones in through the Dev Tunnel port 1`]
       "an SSH phone",
       "two credentials",
     ],
-    "404 no type """: [
+    "404 application/json "{\\"error\\":\\"Remote endpoint is not registered or connected\\"}"": [
       "a tunnel phone",
       "more after it",
     ],
@@ -1988,7 +1988,7 @@ exports[`Rust front phone ports > lets phones in through the Dev Tunnel port 1`]
       "an SSH phone",
       "two credentials",
     ],
-    "404 no type """: [
+    "404 application/json "{\\"error\\":\\"Remote endpoint is not registered or connected\\"}"": [
       "a tunnel phone",
       "more after it",
     ],
@@ -2070,7 +2070,7 @@ exports[`Rust front phone ports > lets phones in through the Dev Tunnel port 1`]
       "an SSH phone",
       "two credentials",
     ],
-    "502 application/json "{\\"error\\":\\"the CoC server is not reachable\\"}"": [
+    "404 application/json "{\\"error\\":\\"there is no such connection\\"}"": [
       "a tunnel phone",
       "more after it",
     ],
@@ -2091,7 +2091,7 @@ exports[`Rust front phone ports > lets phones in through the Dev Tunnel port 1`]
     ],
   },
   "WebSocket /rpc/coc.v1.ServerService/CreateDevice": {
-    "502 application/json "{\\"error\\":\\"the CoC server is not reachable\\"}"": [
+    "404 application/json "{\\"error\\":\\"there is no such connection\\"}"": [
       "nobody",
       "a tunnel phone",
       "a Tailscale phone",
@@ -2113,7 +2113,7 @@ exports[`Rust front phone ports > lets phones in through the Dev Tunnel port 1`]
       "an SSH phone",
       "two credentials",
     ],
-    "502 application/json "{\\"error\\":\\"the CoC server is not reachable\\"}"": [
+    "404 application/json "{\\"error\\":\\"there is no such connection\\"}"": [
       "a tunnel phone",
       "more after it",
     ],
@@ -2128,7 +2128,7 @@ exports[`Rust front phone ports > lets phones in through the Dev Tunnel port 1`]
       "an SSH phone",
       "two credentials",
     ],
-    "502 application/json "{\\"error\\":\\"the CoC server is not reachable\\"}"": [
+    "404 application/json "{\\"error\\":\\"there is no such connection\\"}"": [
       "a tunnel phone",
       "more after it",
     ],
@@ -2182,7 +2182,7 @@ exports[`Rust front phone ports > lets phones in through the Dev Tunnel port 1`]
       "an SSH phone",
       "two credentials",
     ],
-    "502 application/json "{\\"error\\":\\"the CoC server is not reachable\\"}"": [
+    "404 application/json "{\\"error\\":\\"there is no such connection\\"}"": [
       "a tunnel phone",
       "more after it",
     ],
@@ -2227,7 +2227,7 @@ exports[`Rust front phone ports > lets phones in through the Dev Tunnel port 1`]
     ],
   },
   "WebSocket /rpc/coc.v1.ServerService/RenewTunnelAccess": {
-    "502 application/json "{\\"error\\":\\"the CoC server is not reachable\\"}"": [
+    "404 application/json "{\\"error\\":\\"there is no such connection\\"}"": [
       "nobody",
       "a tunnel phone",
       "a Tailscale phone",
@@ -2249,7 +2249,7 @@ exports[`Rust front phone ports > lets phones in through the Dev Tunnel port 1`]
       "an SSH phone",
       "two credentials",
     ],
-    "502 application/json "{\\"error\\":\\"the CoC server is not reachable\\"}"": [
+    "404 application/json "{\\"error\\":\\"there is no such connection\\"}"": [
       "a tunnel phone",
       "more after it",
     ],
