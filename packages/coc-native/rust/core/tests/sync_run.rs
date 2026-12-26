@@ -402,32 +402,70 @@ fn syncs_like_the_typescript_did() {
     a_push_right_before_the_pull_arrives(home.path());
     a_base_that_cannot_be_read_stops_the_sync(home.path());
     the_same_line_changed_on_both_sides_keeps_both(home.path());
+    for (name, then) in
+        [("stopped-before-push", Then::StopBefore), ("stopped-after-push", Then::StopAfter)]
+    {
+        a_sync_stopped_at_its_push_loses_nothing(home.path(), name, then);
+    }
+    a_sync_stopped_in_its_copy_back_loses_nothing(home.path());
+    a_merge_stopped_before_its_copy_back_loses_nothing(home.path());
+    a_marker_naming_a_lost_commit_merges_both_sides(home.path());
 }
 
-/// The mirror's git, with `during` run once just before the first `command`
-/// (with `fails`, that command then fails): a person saving, creating and
-/// deleting notes, or another device pushing, while the sync is under way.
+/// What an injected step does with the git command it waits for.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Then {
+    Run,
+    Fail,
+    /// CoC stops just before the command: the sync ends there (a panic the
+    /// test catches).
+    StopBefore,
+    /// CoC stops just after the command.
+    StopAfter,
+}
+
+/// One step injected into the mirror's git: `during` runs just before the
+/// first command that names `command` (a person saving notes, another
+/// device pushing), which then runs, fails or stops the sync.
+struct Step<'a> {
+    command: &'static str,
+    then: Then,
+    during: Option<Box<dyn FnOnce() + 'a>>,
+}
+
+fn step<'a>(command: &'static str, then: Then, during: impl FnOnce() + 'a) -> Step<'a> {
+    Step { command, then, during: Some(Box::new(during)) }
+}
+
+fn at(command: &'static str, then: Then) -> Step<'static> {
+    Step { command, then, during: None }
+}
+
+/// The mirror's git with [`Step`]s injected.
 struct During<'a, R: SyncGitRunner> {
     git: R,
-    command: &'static str,
-    fails: bool,
-    during: Option<Box<dyn FnOnce() + 'a>>,
+    steps: Vec<Step<'a>>,
 }
 
 impl<R: SyncGitRunner> SyncGitRunner for During<'_, R> {
     fn run(&mut self, args: &[String]) -> Result<String, String> {
-        if args.first().is_some_and(|command| command == self.command) {
-            if let Some(during) = self.during.take() {
-                during();
-                if self.fails {
-                    return Err(format!(
-                        "git {} failed: unable to access the remote",
-                        self.command
-                    ));
-                }
+        let names = |step: &Step| args.iter().any(|arg| arg == step.command);
+        let Some(index) = self.steps.iter().position(names) else {
+            return self.git.run(args);
+        };
+        let step = self.steps.remove(index);
+        if let Some(during) = step.during {
+            during();
+        }
+        match step.then {
+            Then::Run => self.git.run(args),
+            Then::Fail => Err(format!("git {} failed: unable to access the remote", step.command)),
+            Then::StopBefore => panic!("CoC stopped before git {}", step.command),
+            Then::StopAfter => {
+                let ran = self.git.run(args);
+                panic!("CoC stopped after git {}: {ran:?}", step.command)
             }
         }
-        self.git.run(args)
     }
 
     fn file_bytes(&mut self, rev: &str, path: &str) -> Result<Option<Vec<u8>>, String> {
@@ -471,19 +509,21 @@ impl SyncWorld {
     /// One sync that ends without an error; `during` runs just before its
     /// first push. Answers the log.
     fn sync(&mut self, during: Option<Box<dyn FnOnce() + '_>>) -> Vec<String> {
-        let logs = self.sync_with("push", false, during);
+        let steps =
+            during.map(|during| Step { command: "push", then: Then::Run, during: Some(during) });
+        let logs = self.sync_with(steps.into_iter().collect());
         assert_eq!(self.status["lastError"], Value::Null, "{logs:?}");
         logs
     }
 
-    /// One sync, with `during` run just before its first `command`, which
-    /// then fails with `fails`. Answers the log.
-    fn sync_with(
-        &mut self,
-        command: &'static str,
-        fails: bool,
-        during: Option<Box<dyn FnOnce() + '_>>,
-    ) -> Vec<String> {
+    /// A sync that CoC stops at one of `steps`.
+    fn stopped(&mut self, steps: Vec<Step<'_>>) {
+        let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.sync_with(steps)));
+        assert!(ran.is_err(), "the sync was not stopped: {:?}", ran.ok());
+    }
+
+    /// One sync with `steps` injected into its git. Answers the log.
+    fn sync_with(&mut self, steps: Vec<Step<'_>>) -> Vec<String> {
         let job = SyncJob {
             sync_repo_dir: self.mirror.clone(),
             local_dir: self.notes.clone(),
@@ -503,7 +543,7 @@ impl SyncWorld {
         let machine = Host::current();
         let route = Route::from_context(machine.resolve_context(Some(dir)), None);
         let repo = RepoGit::new(dir, route, &ProcessSpawner, None, machine);
-        let mut runner = During { git: MirrorRunner::new(&repo), command, fails, during };
+        let mut runner = During { git: MirrorRunner::new(&repo), steps };
         run_sync(&mut runner, &mut host, &job);
         host.logs
     }
@@ -834,13 +874,9 @@ fn a_push_right_before_the_pull_arrives(home: &Path) {
     write_files(&world.notes, &json!({ "a.md": "a, changed here\n" }));
 
     let (root, remote) = (world.root.clone(), world.remote.clone());
-    let logs = world.sync_with(
-        "pull",
-        false,
-        Some(Box::new(move || {
-            push_from_another_device(&root, &remote, &json!({ "b.md": "b, changed there\n" }));
-        })),
-    );
+    let logs = world.sync_with(vec![step("pull", Then::Run, move || {
+        push_from_another_device(&root, &remote, &json!({ "b.md": "b, changed there\n" }));
+    })]);
 
     assert_eq!(world.status["lastError"], Value::Null, "{logs:?}");
     let expected = json!({ "a.md": "a, changed here\n", "b.md": "b, changed there\n" });
@@ -860,7 +896,7 @@ fn a_base_that_cannot_be_read_stops_the_sync(home: &Path) {
     world.push_from_another_device(&json!({ "a.md": "a, changed there\n" }));
     write_files(&world.notes, &json!({ "b.md": "b, changed here\n" }));
 
-    let logs = world.sync_with("hash-object", true, Some(Box::new(|| {})));
+    let logs = world.sync_with(vec![at("hash-object", Then::Fail)]);
 
     let error = world.last_error();
     assert!(error.starts_with("Could not read what this sync copied out"), "{error} {logs:?}");
@@ -894,4 +930,104 @@ fn the_same_line_changed_on_both_sides_keeps_both(home: &Path) {
     assert!(note.starts_with("one\ntwo\n") && note.ends_with("four\n"), "{note}");
     world.sync(None);
     assert_eq!(world.remote_notes(), json!({ "note.md": note }));
+}
+
+/// The other device changed `a.md`, this one `b.md`; both changes must be
+/// here and on the remote.
+fn changed_on_both_devices(home: &Path, name: &str) -> SyncWorld {
+    let mut world = SyncWorld::new(home, name);
+    write_files(&world.notes, &json!({ "a.md": "a\n", "b.md": "b\n" }));
+    world.sync(None);
+    world.push_from_another_device(&json!({ "a.md": "a, changed there\n" }));
+    write_files(&world.notes, &json!({ "b.md": "b, changed here\n" }));
+    world
+}
+
+/// CoC stops just before the push (the mirror has pulled, the notes folder
+/// has not) or just after it (the remote has this sync's merge too). The
+/// next sync must not put this device's old `a.md` over the pulled one.
+fn a_sync_stopped_at_its_push_loses_nothing(home: &Path, name: &str, then: Then) {
+    let mut world = changed_on_both_devices(home, name);
+    world.stopped(vec![at("push", then)]);
+    assert_eq!(world.notes(), json!({ "a.md": "a\n", "b.md": "b, changed here\n" }));
+
+    let logs = world.sync(None);
+
+    assert!(logs.iter().any(|line| line.contains("last sync stopped")), "{logs:?}");
+    let expected = json!({ "a.md": "a, changed there\n", "b.md": "b, changed here\n" });
+    assert_eq!(world.notes(), expected, "{logs:?}");
+    assert_eq!(world.remote_notes(), expected);
+    world.sync(None);
+    assert_eq!(world.notes(), expected);
+    assert_eq!(world.remote_notes(), expected);
+}
+
+/// CoC stops in the middle of the copy back: at the merge of a note changed
+/// on both sides, other pulled notes possibly taken already.
+fn a_sync_stopped_in_its_copy_back_loses_nothing(home: &Path) {
+    let mut world = changed_on_both_devices(home, "stopped-in-copy-back");
+    write_files(&world.notes, &json!({ "m.md": "1\n2\n3\n4\n5\n" }));
+    world.sync(None);
+    world.push_from_another_device(&json!({ "m.md": "ONE\n2\n3\n4\n5\n" }));
+
+    let notes = world.notes.clone();
+    world.stopped(vec![
+        step("push", Then::Run, move || {
+            write_files(&notes, &json!({ "m.md": "1\n2\n3\n4\nFIVE\n" }));
+        }),
+        at("merge-file", Then::StopBefore),
+    ]);
+    assert_eq!(fs::read_to_string(world.notes.join("m.md")).unwrap(), "1\n2\n3\n4\nFIVE\n");
+
+    let logs = world.sync(None);
+
+    let expected = json!({
+        "a.md": "a, changed there\n",
+        "b.md": "b, changed here\n",
+        "m.md": "ONE\n2\n3\n4\nFIVE\n",
+    });
+    assert_eq!(world.notes(), expected, "{logs:?}");
+    assert_eq!(world.remote_notes(), expected);
+}
+
+/// CoC stops the first merge with a remote that already has notes after its
+/// push and before its copy back: the next sync merges again and loses
+/// nothing.
+fn a_merge_stopped_before_its_copy_back_loses_nothing(home: &Path) {
+    let mut world = SyncWorld::new(home, "merge-stopped");
+    world.push_from_another_device(&json!({ "remote.md": "from the remote\n" }));
+    write_files(&world.notes, &json!({ "local.md": "from here\n" }));
+    // `-u` names the branch push, after the backup tag's.
+    world.stopped(vec![at("-u", Then::StopAfter)]);
+    assert_eq!(world.notes(), json!({ "local.md": "from here\n" }));
+
+    let logs = world.sync(None);
+
+    assert!(logs.iter().any(|line| line.contains("Initial reconcile")), "{logs:?}");
+    let expected = json!({ "local.md": "from here\n", "remote.md": "from the remote\n" });
+    assert_eq!(world.notes(), expected, "{logs:?}");
+    assert_eq!(world.remote_notes(), expected);
+    world.sync(None);
+    assert_eq!(world.notes(), expected);
+}
+
+/// A marker naming a commit the mirror does not have: no copy out over the
+/// pulled notes; the merge with the remote keeps both sides.
+fn a_marker_naming_a_lost_commit_merges_both_sides(home: &Path) {
+    let mut world = changed_on_both_devices(home, "marker-lost-commit");
+    world.stopped(vec![at("push", Then::StopBefore)]);
+    let marker = world.mirror.join(".git/coc-copy-back-pending");
+    assert!(marker.exists());
+    fs::write(&marker, format!("{}\n", "0123456789".repeat(4))).unwrap();
+
+    let logs = world.sync(None);
+
+    assert!(logs.iter().any(|line| line.contains("did not finish")), "{logs:?}");
+    let a = fs::read_to_string(world.notes.join("a.md")).unwrap();
+    assert!(a.contains("a, changed there"), "{a} {logs:?}");
+    let b = fs::read_to_string(world.notes.join("b.md")).unwrap();
+    assert!(b.contains("b, changed here"), "{b} {logs:?}");
+    world.sync(None);
+    assert_eq!(world.remote_notes(), world.notes());
+    assert!(!marker.exists());
 }

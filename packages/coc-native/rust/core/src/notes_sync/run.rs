@@ -24,11 +24,12 @@ use super::git::{RemoteChange, SyncGit, SyncGitRunner, EMPTY_TREE};
 use super::lock::SyncLock;
 use super::mirror::is_ignored;
 use super::reconcile::{
-    build_conflict_blob, is_notes_tree_non_empty, is_unrelated_histories_error,
-    read_reconcile_marker, reconcile_commit_message, resolution_commit_message, scan_tree,
-    should_reconcile, summarize_merge_plan, write_merge_plan, write_reconcile_marker,
-    write_resolution_marker, MergeWrite, ReconcileMarker, ResolutionReport, ResolutionStrategy,
-    ResolvedFile, RECONCILE_MARKER_VERSION,
+    build_conflict_blob, clear_pending_copy_back, is_notes_tree_non_empty,
+    is_unrelated_histories_error, read_pending_copy_back, read_reconcile_marker,
+    reconcile_commit_message, resolution_commit_message, scan_tree, should_reconcile,
+    summarize_merge_plan, write_merge_plan, write_pending_copy_back, write_reconcile_marker,
+    write_resolution_marker, MergeWrite, PendingCopyBack, ReconcileMarker, ResolutionReport,
+    ResolutionStrategy, ResolvedFile, RECONCILE_MARKER_VERSION,
 };
 use super::union_merge::{is_decodable_text, plan_union_merge, MergeOutcome};
 use crate::dreams::iso_from_millis;
@@ -143,6 +144,7 @@ impl<R: SyncGitRunner, H: SyncHost> Sync<'_, R, H> {
         let started_ms = self.host.now_ms() as f64;
 
         self.ensure_repo()?;
+        let unfinished = self.finish_stopped_sync()?;
 
         // Read once: two reads could disagree on whether deleting the
         // remote's notes is allowed.
@@ -153,6 +155,9 @@ impl<R: SyncGitRunner, H: SyncHost> Sync<'_, R, H> {
             self.git.has_remote_commits(),
         ) {
             return self.run_reconcile("first sync with a remote that already has notes");
+        }
+        if unfinished {
+            return self.run_reconcile("the last merge with the remote did not finish");
         }
 
         // What the copy out takes is what the copy back settles each note
@@ -178,8 +183,13 @@ impl<R: SyncGitRunner, H: SyncHost> Sync<'_, R, H> {
         }
 
         // What was copied out is this commit. Taken before the pull, it
-        // is the base of every note the pull changes.
+        // is the base of every note the pull changes. Until the copy back
+        // has finished, the marker names it (`finish_stopped_sync`).
         let pre_pull = self.git.head_sha().ok();
+        if let Some(commit) = &pre_pull {
+            let pending = PendingCopyBack::Commit(commit.clone());
+            write_pending_copy_back(&self.job.sync_repo_dir, &pending)?;
+        }
         let pulled = self.git.pull();
 
         match pulled {
@@ -213,16 +223,47 @@ impl<R: SyncGitRunner, H: SyncHost> Sync<'_, R, H> {
         }
 
         let pushed = self.push();
-        self.copy_back(has_baseline, started_ms, &copied)?;
         if pushed {
             // The mirror and the remote now share history, which is what the
             // baseline means. Without it the next sync would try to merge
-            // these notes with the copies it just pushed.
+            // these notes with the copies it just pushed. Recorded before the
+            // copy back, so a sync stopped in it picks up as a plain sync.
             self.record_baseline()?;
         }
+        self.copy_back(has_baseline, started_ms, &copied)?;
+        clear_pending_copy_back(&self.job.sync_repo_dir)?;
         let at = self.finished();
         self.info(format!("Sync completed successfully at {at}"));
         Ok(())
+    }
+
+    /// Pick up after a sync that stopped (CoC stopped, or an error) between
+    /// taking the remote's notes into the mirror and copying them back: the
+    /// mirror may then hold pulled notes the notes folder never got, and a
+    /// copy out would put this device's old notes over them.
+    ///
+    /// After a pull the mirror goes back to that sync's commit from before
+    /// it (a merge left open ends too). The copy out then lands on the state
+    /// it belongs to, and the pull takes the remote's notes again; notes the
+    /// stopped copy back had already taken are equal on both sides. A
+    /// marker naming a commit the mirror no longer has, or a stopped merge
+    /// with the remote, answers `true`: the merge runs (again), which keeps
+    /// both sides.
+    fn finish_stopped_sync(&mut self) -> Result<bool, String> {
+        let job = self.job;
+        let dir = &job.sync_repo_dir;
+        match read_pending_copy_back(dir) {
+            None => Ok(false),
+            Some(PendingCopyBack::Commit(commit)) if self.git.has_commit(&commit) => {
+                self.git.reset_hard(&commit)?;
+                clear_pending_copy_back(dir)?;
+                self.warn(
+                    "The last sync stopped before it finished; taking the remote's notes again",
+                );
+                Ok(false)
+            }
+            Some(_) => Ok(true),
+        }
     }
 
     /// Verify the mirror, or rebuild it from the remote. A failed clone fails
@@ -545,6 +586,9 @@ impl<R: SyncGitRunner, H: SyncHost> Sync<'_, R, H> {
     /// history, so every later sync has a common ancestor to merge from.
     /// Returns the report the status and the marker carry.
     fn reconcile(&mut self) -> Result<Json, String> {
+        // Until its copy back has finished, a stopped merge starts over: its
+        // union keeps both sides, so running it again loses nothing.
+        write_pending_copy_back(&self.job.sync_repo_dir, &PendingCopyBack::Reconcile)?;
         // From git objects, not the working tree: after a refused pull the
         // tree on disk is this device's own notes.
         let remote_head = self.git.fetch_head_sha()?;
@@ -609,6 +653,7 @@ impl<R: SyncGitRunner, H: SyncHost> Sync<'_, R, H> {
         // Notes saved since they were read for the merge stay, or are
         // combined with the merged text.
         self.copy_back(false, 0.0, &CopiedOut::read(local))?;
+        clear_pending_copy_back(&self.job.sync_repo_dir)?;
 
         let marker = ReconcileMarker {
             version: RECONCILE_MARKER_VERSION,

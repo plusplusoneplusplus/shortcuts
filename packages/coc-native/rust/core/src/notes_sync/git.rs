@@ -327,7 +327,13 @@ impl<'a, R: SyncGitRunner> SyncGit<'a, R> {
         self.run(&["hash-object", &format!("--path={path}"), "--", file])
     }
 
-    /// Put the mirror back at `rev`, working tree and all.
+    /// Whether the mirror holds the commit `rev`.
+    pub fn has_commit(&mut self, rev: &str) -> bool {
+        self.run(&["cat-file", "-e", &format!("{rev}^{{commit}}")]).is_ok()
+    }
+
+    /// Put the mirror back at `rev`, working tree and all; a merge left open
+    /// ends with it.
     pub fn reset_hard(&mut self, rev: &str) -> Result<(), String> {
         self.run(&["reset", "--hard", "-q", rev]).map(|_| ())
     }
