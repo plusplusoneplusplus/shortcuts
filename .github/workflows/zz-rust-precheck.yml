@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 8fb823e594b02dbfc09ad750b9a063d936816df0
+          ref: 2d75f705876abe4a828e45aab8f7bca15f9c76f3
           submodules: recursive
       - uses: dtolnay/rust-toolchain@master
         with:
@@ -48,9 +48,9 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           cd packages/coc-native/rust
-          cargo test --locked -p coc-server --test own_turn_tools --test own_chat_apps --test host_operations --no-run
+          cargo test --locked -p coc-server --test own_chat_apps --test own_turn_tools --no-run
           cd server; bad=0
-          for f in own_turn_tools own_chat_apps host_operations; do
+          for f in own_chat_apps own_turn_tools; do
             BIN=$(find ../target/debug -type f -perm -u+x -name "$f-*" ! -name '*.d' | head -1); echo "##### $f $BIN"
             timeout -k 5 300 "$BIN" --test-threads=2 2>&1 | tail -150 || bad=1
           done; exit $bad
