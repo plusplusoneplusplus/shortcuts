@@ -1,40 +1,19 @@
 import * as fs from 'fs';
-import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
-import type { AddressInfo } from 'net';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Code, ConnectError } from '@connectrpc/connect';
 import type { DescService } from '@bufbuild/protobuf';
-import { ProjectService, createCocClient, createCocTransport, type Project } from '@plusplusoneplusplus/coc-api';
-import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
-import { registerProjectService, type ProjectServiceDeps } from '../../src/server/rpc/project-service';
-import { readRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
+import { ProjectService, RemoteServerKind, ServerService, createCocClient, createCocTransport, type Project } from '@plusplusoneplusplus/coc-api';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { readRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
+import { rustFrontUnavailable } from '../targets';
+import { startFilesServer } from '../without-node';
 
-/** The workspace registry slice repo groups use, in memory. */
-function memoryStore(): ProcessStore {
-    const workspaces = new Map<string, WorkspaceInfo>();
-    return {
-        getWorkspaces: async () => [...workspaces.values()],
-        registerWorkspace: async (ws: WorkspaceInfo) => { workspaces.set(ws.id, ws); },
-        updateWorkspace: async (id: string, patch: Partial<WorkspaceInfo>) => {
-            const ws = workspaces.get(id);
-            if (ws) {
-                workspaces.set(id, { ...ws, ...patch });
-            }
-            return ws ? workspaces.get(id) : undefined;
-        },
-        removeWorkspace: async (id: string) => workspaces.delete(id),
-    } as unknown as ProcessStore;
-}
-
-describe('Connect RPC: ProjectService', () => {
+describe.skipIf(rustFrontUnavailable())('Connect RPC: ProjectService', { timeout: 30_000 }, () => {
     let tmpDir: string;
-    let store: ProcessStore;
-    let server: http.Server;
-    let baseUrl: string;
-    let deps: ProjectServiceDeps;
+    let store: SqliteProcessStore;
+    let server: Awaited<ReturnType<typeof startFilesServer>>;
 
     async function addRepo(id: string, name: string, remoteUrl?: string) {
         const rootPath = path.join(tmpDir, 'src', name);
@@ -42,7 +21,7 @@ describe('Connect RPC: ProjectService', () => {
         await store.registerWorkspace({ id, name, rootPath, ...(remoteUrl ? { remoteUrl } : {}) });
     }
 
-    const client = <T extends DescService>(service: T) => createCocClient(service, createCocTransport({ baseUrl }));
+    const client = <T extends DescService>(service: T) => createCocClient(service, createCocTransport({ baseUrl: server.url }));
     /** The projects in the user's order. */
     async function listed(includeArchived = false): Promise<Project[]> {
         const reposDir = path.join(tmpDir, 'repos');
@@ -53,29 +32,15 @@ describe('Connect RPC: ProjectService', () => {
 
     beforeEach(async () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-rpc-projects-'));
-        store = memoryStore();
+        server = await startFilesServer(tmpDir);
+        store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') });
         await addRepo('ws-app', 'app', 'https://github.com/o/app');
         await addRepo('ws-docs', 'docs');
-        deps = {
-            dataDir: tmpDir, store,
-            onProjectCreated: vi.fn(), onProjectChanged: vi.fn(),
-            remoteServers: { list: () => [
-                { id: 'srv-box', label: 'Build box', status: 'online' },
-                { id: 'srv-down', label: '', status: 'failed' },
-            ] as unknown as ReturnType<NonNullable<ProjectServiceDeps['remoteServers']>['list']> },
-        };
-        const handleRpc = createRpcHandler(router => {
-            registerProjectService(router, deps);
-        });
-        server = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
-        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-        baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     });
 
     afterEach(async () => {
-        server.closeAllConnections();
-        await new Promise<void>(resolve => server.close(() => resolve()));
-        fs.rmSync(tmpDir, { recursive: true, force: true });
+        store?.close();
+        await server?.close();
     });
 
     it('creates a project from known repos, with icon and color', async () => {
@@ -86,8 +51,6 @@ describe('Connect RPC: ProjectService', () => {
             ['ws-app', 'app', 'https://github.com/o/app', false],
             ['ws-docs', 'docs', '', false],
         ]);
-        expect(deps.onProjectCreated).toHaveBeenCalledTimes(1);
-        expect(deps.onProjectChanged).toHaveBeenCalledWith(project!.id, 'added');
     });
 
     it('rejects an unknown repo, a bad icon and an empty or overlong name without creating anything', async () => {
@@ -124,7 +87,6 @@ describe('Connect RPC: ProjectService', () => {
 
     it('saves the user order with UpdateProject sort_order; pins land on top of Pinned; new projects come first', async () => {
         const projects = client(ProjectService);
-        deps.onProjectsReordered = vi.fn();
         const make = async (name: string) => (await projects.createProject({ name })).project!.id;
         const a = await make('Alpha');
         const b = await make('Beta');
@@ -137,7 +99,6 @@ describe('Connect RPC: ProjectService', () => {
         const res = await move(c, 0);
         expect(res.project!.sortOrder).toBe(0);
         expect((await listed()).map(p => [p.id, p.sortOrder])).toEqual([[c, 0], [a, 1], [b, 2]]);
-        expect(deps.onProjectsReordered).toHaveBeenCalledTimes(1);
         expect(JSON.parse(fs.readFileSync(path.join(tmpDir, 'project-order.json'), 'utf-8')).order).toEqual([c, a, b]);
 
         // Moving down shifts the ones between up; a place past the end moves it last.
@@ -164,7 +125,7 @@ describe('Connect RPC: ProjectService', () => {
     it('serves the settings sheet: repos to add, auto-continue and where chats run', async () => {
         const projects = client(ProjectService);
         await store.registerWorkspace({ id: 'global-workspace-00', name: 'Global', rootPath: tmpDir });
-        await store.registerWorkspace({ id: 'my_work', name: 'my_work', rootPath: tmpDir, virtual: true } as Parameters<ProcessStore['registerWorkspace']>[0]);
+        await store.registerWorkspace({ id: 'my_work', name: 'my_work', rootPath: tmpDir, virtual: true } as Parameters<SqliteProcessStore['registerWorkspace']>[0]);
         const a = (await projects.createProject({ name: 'Alpha', repoIds: ['ws-app'] })).project!;
         expect((await projects.listRepos({})).repos.map(r => [r.id, r.name, r.remoteUrl])).toEqual([
             ['ws-app', 'app', 'https://github.com/o/app'],
@@ -173,17 +134,18 @@ describe('Connect RPC: ProjectService', () => {
         expect(a.usageLimitAutoRetry).toBeUndefined();
         expect(a.runServerId).toBe('');
 
+        // Registered, though nothing answers there.
+        const box = (await client(ServerService).createRemoteServer({ kind: RemoteServerKind.URL, label: 'Build box', address: 'http://127.0.0.1:9' })).server!.id;
         const { project } = await projects.updateProject({
-            project: { id: a.id, usageLimitAutoRetry: false, runServerId: 'srv-box' },
+            project: { id: a.id, usageLimitAutoRetry: false, runServerId: box },
             updateMask: { paths: ['usage_limit_auto_retry', 'run_server_id'] },
         });
-        expect(project).toMatchObject({ usageLimitAutoRetry: false, runServerId: 'srv-box' });
+        expect(project).toMatchObject({ usageLimitAutoRetry: false, runServerId: box });
         // Every run location is accepted: a sandbox here, or a registered server even while it is down.
-        for (const runServerId of ['local', 'srv-down']) {
-            await projects.updateProject({ project: { id: a.id, runServerId }, updateMask: { paths: ['run_server_id'] } });
-        }
-        await projects.updateProject({ project: { id: a.id, runServerId: 'srv-box' }, updateMask: { paths: ['run_server_id'] } });
-        expect(readRepoGroup(tmpDir, a.id)).toMatchObject({ usageLimitAutoRetry: false, runOn: { serverId: 'srv-box' } });
+        await projects.updateProject({ project: { id: a.id, runServerId: 'local' }, updateMask: { paths: ['run_server_id'] } });
+        expect(readRepoGroup(tmpDir, a.id)?.runOn).toEqual({ serverId: 'local' });
+        await projects.updateProject({ project: { id: a.id, runServerId: box }, updateMask: { paths: ['run_server_id'] } });
+        expect(readRepoGroup(tmpDir, a.id)).toMatchObject({ usageLimitAutoRetry: false, runOn: { serverId: box } });
 
         const cleared = await projects.updateProject({ project: { id: a.id }, updateMask: { paths: ['usage_limit_auto_retry', 'run_server_id'] } });
         expect(cleared.project?.usageLimitAutoRetry).toBeUndefined();
@@ -205,47 +167,10 @@ describe('Connect RPC: ProjectService', () => {
             .rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
-    it('pauses and resumes through UpdateProject "paused_at" and restarts the project chat', async () => {
-        const projects = client(ProjectService);
-        const a = (await projects.createProject({ name: 'Busy', repoIds: ['ws-app'] })).project!;
-        await expect(projects.updateProject({ project: { id: a.id, pausedAt: { seconds: 1n } }, updateMask: { paths: ['paused_at'] } }))
-            .rejects.toMatchObject({ code: Code.Unimplemented });
-        const pause = {
-            pause: vi.fn(async (id: string) => {
-                const { setRepoGroupPaused } = await import('../../src/server/workspaces/repo-group-workspace');
-                await setRepoGroupPaused(tmpDir, id, { pausedAt: '2026-12-15T07:00:00.000Z', pausedChats: ['c1'] });
-            }),
-            resume: vi.fn(async (id: string) => {
-                const { setRepoGroupPaused } = await import('../../src/server/workspaces/repo-group-workspace');
-                await setRepoGroupPaused(tmpDir, id, null);
-            }),
-            restartProjectChat: vi.fn(async () => undefined),
-            resetProjectChat: vi.fn(async () => undefined),
-            reapply: vi.fn(async () => undefined),
-        };
-        deps.pause = pause;
-        const paused = (await projects.updateProject({ project: { id: a.id, pausedAt: { seconds: 1n } }, updateMask: { paths: ['paused_at'] } })).project!;
-        expect(pause.pause).toHaveBeenCalledWith(a.id);
-        expect(paused.pausedAt).toBeDefined();
-        expect(paused.pausedChatIds).toEqual(['c1']);
-        const resumed = (await projects.updateProject({ project: { id: a.id }, updateMask: { paths: ['paused_at'] } })).project!;
-        expect(pause.resume).toHaveBeenCalledWith(a.id);
-        expect(resumed.pausedAt).toBeUndefined();
-        await projects.restartProjectChat({ projectId: a.id });
-        expect(pause.restartProjectChat).toHaveBeenCalledWith(a.id);
-        await expect(projects.restartProjectChat({ projectId: 'group-none' })).rejects.toMatchObject({ code: Code.NotFound });
-        await projects.resetProjectChat({ projectId: a.id });
-        expect(pause.resetProjectChat).toHaveBeenCalledWith(a.id);
-        await expect(projects.resetProjectChat({ projectId: 'group-none' })).rejects.toMatchObject({ code: Code.NotFound });
-        pause.resetProjectChat.mockRejectedValueOnce(new Error('must be idle'));
-        await expect(projects.resetProjectChat({ projectId: a.id })).rejects.toMatchObject({ code: Code.FailedPrecondition });
-    });
-
     it('answers NotFound for unknown and deleted projects', async () => {
         const projects = client(ProjectService);
         const a = (await projects.createProject({ name: 'Gone', repoIds: ['ws-app'] })).project!;
         await projects.deleteProject({ id: a.id });
-        expect(deps.onProjectChanged).toHaveBeenCalledWith(a.id, 'removed');
         await expect(projects.getProject({ id: a.id })).rejects.toMatchObject({ code: Code.NotFound });
         await expect(projects.getProject({ id: 'ws-app' })).rejects.toMatchObject({ code: Code.NotFound });
         await expect(projects.deleteProject({ id: a.id })).rejects.toMatchObject({ code: Code.NotFound });

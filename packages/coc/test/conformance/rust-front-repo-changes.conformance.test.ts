@@ -1,15 +1,15 @@
 /**
  * Registering, changing and forgetting repos must give the same answers and
- * keep the same rows whoever does it: coc-server
- * (COC_SERVICE_OWNER_PROJECT_SERVICE=server) and a Node server get the same
- * requests about the same folders. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * keep the same rows asked directly and through the Node server, which passes
+ * the calls on, and the ones in the snapshots. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { expectLogged } from './answer-log';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();
@@ -19,20 +19,24 @@ interface Side { front: RustFront; store: SqliteProcessStore }
 interface RepoJson extends Body { id: string; name: string; rootPath: string }
 
 describe.skipIf(why !== undefined)(`Rust front repo changes${why ? ` [skipped: ${why}]` : ''}`, () => {
+    /** Asked through its Node server, and directly. */
     let node: Side;
     let rust: Side;
     let dir: string;
+    let log: unknown[];
 
-    const start = async (owner: string): Promise<Side> => {
-        const front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_PROJECT_SERVICE: owner });
+    const start = async (): Promise<Side> => {
+        const front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server' });
         return { front, store: new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') }) };
     };
-    const call = async ({ front }: Side, method: string, body: Body) => {
-        const res = await fetch(`${front.url}/rpc/coc.v1.ProjectService/${method}`, {
+    const call = async (side: Side, method: string, body: Body) => {
+        const res = await fetch(`${side.front.url}/rpc/coc.v1.ProjectService/${method}${side === node ? '?node' : ''}`, {
             method: 'POST', headers: { 'content-type': 'application/json', 'accept-encoding': 'identity' }, body: JSON.stringify(body),
         });
         return { status: res.status, type: res.headers.get('content-type'), json: await res.json() as Body };
     };
+    /** Without this machine's folder, and the ids made from it. */
+    const plain = (value: unknown) => JSON.parse(JSON.stringify(value).replaceAll(JSON.stringify(dir).slice(1, -1), '<dir>').replace(/ws-v2-[0-9a-z]+/g, '<id>'));
     /** The registered repos, without each server's own workspaces inside its data directory. */
     const kept = async ({ front, store }: Side) =>
         (await store.getWorkspaces()).filter(w => !w.rootPath?.startsWith(front.dataDir)).sort((a, b) => a.id < b.id ? -1 : 1);
@@ -43,6 +47,7 @@ describe.skipIf(why !== undefined)(`Rust front repo changes${why ? ` [skipped: $
         expect(fromRust, asked).toEqual(fromNode);
         expect(fromNode.status, asked).toBe(status);
         expect(await kept(rust), asked).toEqual(await kept(node));
+        log.push(plain([asked, fromRust]));
         return fromNode.json;
     };
     const create = async (body: Body) => (await same('CreateRepo', body)).repo as RepoJson;
@@ -58,12 +63,15 @@ describe.skipIf(why !== undefined)(`Rust front repo changes${why ? ` [skipped: $
 
     beforeAll(async () => {
         dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-repo-changes-')));
-        [node, rust] = await Promise.all([start('node'), start('server')]);
+        [node, rust] = await Promise.all([start(), start()]);
     }, 180_000);
     afterAll(async () => {
         await Promise.all([node, rust].map(async side => { side?.store.close(); await side?.front.close(); }));
         fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     });
+
+    beforeEach(() => { log = []; });
+    afterEach(async () => expectLogged([...log, plain((await kept(rust)).map(repo => [repo.name, repo]).sort())]));
 
     it('registers folders', async () => {
         const root = folder('With é', { upstream: 'https://github.com/acme/up.git', origin: 'https://github.com/acme/app.git' });

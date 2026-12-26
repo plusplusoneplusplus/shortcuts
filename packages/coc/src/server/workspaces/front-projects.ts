@@ -5,21 +5,48 @@
  */
 
 import { projectUsageWithTimes } from '@plusplusoneplusplus/coc-native';
+import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import type { ActiveWorkspaceTracker } from '../dashboard/active-workspace-tracker';
 import type { FrontRegistration } from '../front-events';
 import { invalidateGitStatus } from '../git/repo-git-status';
 import { disposeLanguageServersForWorkspace } from '../language-servers/active';
-import type { ProjectServiceDeps } from '../rpc/project-service';
-
-export type ProjectFrontDeps = Pick<ProjectServiceDeps,
-    'changes' | 'store' | 'exclusiveWriter' | 'remoteServers' | 'usage' | 'pause' | 'notifier' | 'onProjectCreated' | 'onProjectChanged' | 'onThreadPinsChanged' | 'onProjectsReordered' | 'onRepoChanged'> & {
-    /** Hears which repos the open pages show. */
-    activeRepos?: ActiveWorkspaceTracker;
-};
-
-const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === 'string');
+import type { ChangeFeed } from '../rpc/change-feed';
+import type { RemoteServerSource } from '../servers/workspace-directory';
+import type { ProjectNotifier } from './project-notifications';
+import type { ProjectPauseOps } from './project-pause';
+import type { ProjectUsageOps } from './project-usage';
 
 type ChangeAction = 'added' | 'updated' | 'removed';
+
+export interface ProjectFrontDeps {
+    store: ProcessStore;
+    /** Told of what coc-server changed. */
+    changes?: ChangeFeed;
+    /** Runs for a new project, so it can host chats right away. */
+    onProjectCreated?: (ws: WorkspaceInfo) => void | Promise<void>;
+    /** Tell open dashboards the project list changed. */
+    onProjectChanged?: (projectId: string, action: ChangeAction) => void;
+    /** Tell open dashboards the project order changed (sort_order, pin or unpin). */
+    onProjectsReordered?: () => void;
+    /** Tell open dashboards a project's pinned sandbox threads changed, so its sandbox thread listings read again. */
+    onThreadPinsChanged?: (projectId: string) => void;
+    /** Tell open dashboards a repo was registered, edited or forgotten. */
+    onRepoChanged?: (repoId: string, action: ChangeAction) => void;
+    /** Whether one project at most may write a repo. */
+    exclusiveWriter?: () => boolean;
+    /** Registered remote CoC servers: where a project's chats may run (run_server_id). */
+    remoteServers?: RemoteServerSource;
+    /** Pauses and resumes projects, and restarts their chats. */
+    pause?: ProjectPauseOps;
+    /** The threads a project's usage counts. */
+    usage?: ProjectUsageOps;
+    /** Passes the chats' changes on to coc-server, which makes the notifications. */
+    notifier?: ProjectNotifier;
+    /** Hears which repos the open pages show. */
+    activeRepos?: ActiveWorkspaceTracker;
+}
+
+const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === 'string');
 
 export function projectFrontRegistration(deps: ProjectFrontDeps): FrontRegistration {
     return {
@@ -78,8 +105,8 @@ export function projectFrontRegistration(deps: ProjectFrontDeps): FrontRegistrat
                 exclusiveWriter: deps.exclusiveWriter?.() === true,
                 serverIds: (deps.remoteServers?.list() ?? []).map(server => server.id),
             }),
-            ...deps.pause?.front?.queries,
+            ...deps.pause?.front.queries,
         },
-        streams: { ...deps.pause?.front?.streams, ...deps.notifier?.front.streams },
+        streams: { ...deps.pause?.front.streams, ...deps.notifier?.front.streams },
     };
 }

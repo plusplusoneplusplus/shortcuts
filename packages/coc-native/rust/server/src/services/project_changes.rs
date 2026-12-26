@@ -1,6 +1,5 @@
-//! `CreateProject`, `UpdateProject` and `DeleteProject`: the changes of coc's
-//! `server/rpc/project-service.ts`. Each reads, checks and writes under the
-//! lock Node's changes take too (`repo_groups::lock`).
+//! `CreateProject`, `UpdateProject` and `DeleteProject`. Each reads, checks and
+//! writes under the lock that Node's agent tools take too (`repo_groups::lock`).
 //!
 //! Node answers `project-rules` before a change (is one writer per repo on, and
 //! the registered servers) and hears of it afterwards
@@ -411,8 +410,7 @@ pub(super) fn run_op(
     ops::run(&known.data_dir(), &Js::obj(input), &iso_from_millis(now_millis())).map_err(refused)
 }
 
-/// `rethrow` in `project-service.ts`: a refused writer names, per repo, the
-/// projects that already write it.
+/// A refused writer names, per repo, the projects that already write it.
 pub(super) fn refused(error: GroupError) -> Answer {
     let (message, details) = match error {
         GroupError::Validation(message) => return invalid(message),

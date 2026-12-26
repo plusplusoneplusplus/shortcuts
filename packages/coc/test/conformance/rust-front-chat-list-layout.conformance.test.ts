@@ -1,13 +1,13 @@
 /**
  * Chat folders, pinned and filed chat groups, the pin order and what was read
- * must be the same whoever keeps them: coc-server
- * (COC_SERVICE_OWNER_PROJECT_SERVICE=server) and a Node server get the same
- * requests about the same chats. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * must be the same asked directly and through the Node server, which passes
+ * the calls on, and as in the snapshots. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as path from 'path';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { addChat, ended, iso } from './front-chats';
+import { expectLogged } from './answer-log';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();
@@ -17,18 +17,21 @@ type Body = Record<string, unknown>;
 interface Side { front: RustFront; store: SqliteProcessStore; ids: string[] }
 
 describe.skipIf(why !== undefined)(`Rust front chat list layout${why ? ` [skipped: ${why}]` : ''}`, () => {
+    /** Asked through its Node server, and directly. */
     let node: Side;
     let rust: Side;
+    let log: unknown[];
     let scopes = 0;
     let scopeId: string;
 
-    const start = async (owner: string): Promise<Side> => {
-        const front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_PROJECT_SERVICE: owner });
+    const start = async (): Promise<Side> => {
+        const front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server' });
         return { front, store: new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') }), ids: [] };
     };
     /** One request; `<1>` in it is the first folder made, and in the answer too. Times of the change itself read `<now>`. */
-    const call = async ({ front, ids }: Side, method: string, body: Body) => {
-        const res = await fetch(`${front.url}/rpc/coc.v1.ProjectService/${method}`, {
+    const call = async (side: Side, method: string, body: Body) => {
+        const { front, ids } = side;
+        const res = await fetch(`${front.url}/rpc/coc.v1.ProjectService/${method}${side === node ? '?node' : ''}`, {
             method: 'POST', headers: { 'content-type': 'application/json', 'accept-encoding': 'identity' },
             body: JSON.stringify(body).replace(/<(\d+)>/g, (_, n: string) => ids[Number(n) - 1]),
         });
@@ -43,6 +46,7 @@ describe.skipIf(why !== undefined)(`Rust front chat list layout${why ? ` [skippe
         const asked = `${method} ${JSON.stringify(body)}`;
         expect(fromRust, asked).toEqual(fromNode);
         expect(fromNode.status, asked).toBe(status);
+        log.push([asked.slice(0, 200), fromRust]);
         return fromNode.json;
     };
     /** A change, after which both lists must be the same too. */
@@ -52,9 +56,10 @@ describe.skipIf(why !== undefined)(`Rust front chat list layout${why ? ` [skippe
         return answer;
     };
 
-    beforeAll(async () => { [node, rust] = await Promise.all([start('node'), start('server')]); }, 180_000);
+    beforeAll(async () => { [node, rust] = await Promise.all([start(), start()]); }, 180_000);
     afterAll(async () => { await Promise.all([node, rust].map(async side => { side?.store.close(); await side?.front.close(); })); });
     beforeEach(async () => {
+        log = [];
         scopeId = `ws-${++scopes}`;
         for (const side of [node, rust]) {
             side.ids.length = 0;
@@ -64,6 +69,8 @@ describe.skipIf(why !== undefined)(`Rust front chat list layout${why ? ` [skippe
             }
         }
     });
+
+    afterEach(() => expectLogged(log));
 
     it('makes, changes and deletes folders', async () => {
         await change('CreateChatFolder', { folder: { name: ' Work ' } });

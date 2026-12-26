@@ -4,7 +4,7 @@
  * answered by coc-server; Pull all and the aggregated chat feed
  * are GitService.Run `pull_all` and ChatService.ListChats `project_feed`
  * (`workspaces/project-activity-ops.ts`). Create, read, edit, delete, thread marks and the access snapshot
- * are ProjectService (`rpc/project-service.ts`); the {@link RepoGroupMembership}
+ * are ProjectService, answered by coc-server; the {@link RepoGroupMembership}
  * calls stay here for the add-project-repo tool.
  */
 

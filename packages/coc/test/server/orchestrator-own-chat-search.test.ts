@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { ChatService, CompactState, createCocClient, createCocTransport, ProjectService, Role } from '@plusplusoneplusplus/coc-api';
+import { ChatService, CompactState, createCocClient, createCocTransport, Role } from '@plusplusoneplusplus/coc-api';
 import type { SendMessageOptions, Tool } from '../../src/agents';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { safeRmSync } from '../helpers/safe-rm';
@@ -20,6 +20,7 @@ vi.mock('../../src/agents', async importOriginal => ({
 }));
 
 const { createExecutionServer } = await import('../../src/server/index');
+const { createRepoGroup } = await import('../../src/server/workspaces/repo-group-workspace');
 
 const QUESTION = 'Which region should we deploy the billing service to?';
 const ANSWER = 'Deploy billing to Oslo, because the ledger database lives there.';
@@ -61,12 +62,11 @@ afterAll(async () => {
 });
 
 it('finds an earlier answer of the project chat after it was compacted away', async () => {
-    const transport = createCocTransport({ baseUrl: server.url });
-    const [chats, projects] = [createCocClient(ChatService, transport), createCocClient(ProjectService, transport)];
+    const chats = createCocClient(ChatService, createCocTransport({ baseUrl: server.url }));
     const repo = path.join(dir, 'repo');
     fs.mkdirSync(repo);
-    await projects.createRepo({ id: 'ws-app', rootPath: repo, name: 'app' });
-    const workspaceId = (await projects.createProject({ name: 'App', repoIds: ['ws-app'] })).project!.id;
+    await server.store.registerWorkspace({ id: 'ws-app', rootPath: repo, name: 'app' });
+    const workspaceId = (await createRepoGroup(dir, server.store, { name: 'App', members: ['ws-app'] })).id;
     const chatId = (await chats.createChat({ repoId: workspaceId, text: QUESTION })).chat!.id;
     const replies = async () => (await chats.listMessages({ chatId, workspaceId, pageSize: 200 })).messages
         .filter(message => message.role === Role.ASSISTANT)

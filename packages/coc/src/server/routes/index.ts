@@ -69,7 +69,6 @@ import { registerRalphSessionChangeListener } from '@plusplusoneplusplus/coc-nat
 import { createChatUpdates, type ChatUpdates, type ChatUpdateStore } from '../processes/chat-updates';
 import { createChatActions, type ChatActions } from '../processes/chat-actions';
 import { createChatSettingsOps, type ChatSettingsOps } from '../processes/chat-settings-ops';
-import { createChatListOps, type ChatListStore } from '../processes/chat-list-ops';
 import { createTurnActions, type TurnActions } from '../processes/turn-actions-ops';
 import { createAutoPulls, type AutoPulls } from '../git/auto-pull-service';
 import { createSafePullDepsFactory } from '../git/safe-pull';
@@ -124,7 +123,7 @@ import type { WakeupStore } from '../cron/wakeup-types';
 import type { FrontPrWatches } from '../triggers/front-pr-watches';
 import { createClaudeMcpOAuthStore, createCodexMcpOAuthStore, type McpOauthOpsContext } from '../mcp-oauth';
 import type { PendingSignIns } from '../mcp-oauth';
-import { fromProjectUsageResponse, type ProjectServiceDeps } from '../rpc/project-service';
+import { fromProjectUsageResponse } from '../workspaces/project-usage-message';
 import type { ProjectFrontDeps } from '../workspaces/front-projects';
 import type { SandboxServiceDeps } from '../rpc/sandbox-service';
 import type { AgentProvidersFrontDeps } from '../agent-providers/front-agent-providers';
@@ -283,7 +282,7 @@ export interface RpcRouteDeps {
     notesMirror: NotesMirrorOps;
     preferences: Omit<SettingServiceDeps, 'runtimeConfig'>;
     projectActivity: ProjectActivityOps;
-    projects: ProjectServiceDeps & ProjectFrontDeps;
+    projects: ProjectFrontDeps;
     promptSuggestions: PromptSuggestionOps;
     providers?: AgentProvidersFrontDeps;
     pullRequestActions: PullRequestActions;
@@ -726,7 +725,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         previousNotifyProcessChange?.(event);
         if (event.type === 'process-updated' && event.process) projectNotifier.onProcessChanged(event.process);
     };
-    const chatListOps = createChatListOps({ store: store as unknown as ChatListStore, layout: chatLayout });
     const chatUpdates = createChatUpdates({ store: store as unknown as ChatUpdateStore, layout: chatLayout, getWsServer });
     let usageLimitRetryForActions: { retryNow(processId: string): Promise<boolean>; cancel(processId: string): Promise<boolean> } | undefined;
     let restartResumeForActions: { resumeNow(processId: string): Promise<boolean>; cancel(processId: string): Promise<boolean> } | undefined;
@@ -1346,7 +1344,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const sendProjectMessage = createSendMessageCapability(store, bridge);
     const projectPause = createProjectPauseOps({
         dataDir,
-        store,
         pauseQueue: workspaceId => queueOps.pause({ repoId: workspaceId }),
         resumeQueue: workspaceId => queueOps.resume({ repoId: workspaceId }),
         cancelChat: processId => chatSettings.cancel(processId),
@@ -1368,10 +1365,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         run: async () => { await resolveRequestedThreads({ store, pullRequests: chatId => chatPullRequests.current(chatId) }); },
     });
     const projectUsage = createProjectUsageOps({
-        dataDir,
-        store,
         pullRequests: chatPullRequests,
-        projectChatId: projectId => readRepoGroup(dataDir, projectId)?.orchestratorProcessId,
         localThreads: async projectId => (await sendToConversationRuntime.projectThreads?.list(projectId) ?? [])
             .filter(link => link.serverId === LOCAL_SANDBOX_SERVER_ID && !!link.workspaceId)
             .map(link => ({ workspaceId: link.workspaceId, linkId: link.id })),
@@ -1502,7 +1496,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             chatSkills: createSkillOps({ store, dataDir }),
             mcpSignIns,
             projects: {
-                dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime, chatList: chatListOps,
+                store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime,
                 pause: projectPause,
                 usage: projectUsage,
                 notifier: projectNotifier,

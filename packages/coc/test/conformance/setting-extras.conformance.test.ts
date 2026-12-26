@@ -21,7 +21,8 @@ describe.each(conformanceTargets())('Repo instructions, credentials and browser 
     beforeAll(async () => {
         t = await factory.start();
         dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-instructions-')));
-        repoId = (await t.client(ProjectService).createRepo({ rootPath: dir, name: uniqueLabel('instructions') })).repo!.id;
+        const name = uniqueLabel('instructions');
+        repoId = t.addRepo ? (await t.addRepo(dir, name)).id : (await t.client(ProjectService).createRepo({ rootPath: dir, name })).repo!.id;
     });
     afterAll(async () => {
         await t?.client(ProjectService).deleteRepo({ id: repoId }).catch(() => undefined);

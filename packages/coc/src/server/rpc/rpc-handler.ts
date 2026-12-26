@@ -12,10 +12,20 @@ import type { ConnectRouter } from '@connectrpc/connect';
 import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
 import { connectNodeAdapter } from '@connectrpc/connect-node';
 import { RPC_PATH_PREFIX } from '@plusplusoneplusplus/coc-api';
+import { isArtifactsFolderMissing } from '@plusplusoneplusplus/coc-native';
 import { applyCorsHeaders, getDefaultCorsPolicy, type CorsPolicy } from '../shared/cors';
 import { getServerLogger } from '../logging/server-logger';
-import { artifactsFolderErrors } from './artifacts-folder';
 import { endPhases, phaseSummary, runWithPhases, type RequestPhases } from '../logging/request-phases';
+
+/** A call that needs artifacts whose folder is gone says so, instead of failing as an internal error. */
+const artifactsFolderErrors: Interceptor = next => async req => {
+    try {
+        return await next(req);
+    } catch (error) {
+        if (isArtifactsFolderMissing(error)) {throw new ConnectError(error.message, Code.FailedPrecondition);}
+        throw error;
+    }
+};
 
 /** A unary call answers only once what it changed is stored. */
 function afterStored(stored: () => Promise<void>): Interceptor {

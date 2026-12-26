@@ -33,11 +33,10 @@ vi.mock('../../src/agents', async (importOriginal) => {
 
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';
-import { createExecutionServer } from '../../src/server/index';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
-import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
+import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest } from '../helpers/bare-server';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { ChatService, createCocClient, createCocTransport, taskGenerationTask } from '@plusplusoneplusplus/coc-api';
 import { toTaskId } from '@plusplusoneplusplus/forge';

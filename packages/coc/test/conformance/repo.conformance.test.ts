@@ -7,14 +7,15 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect } from 'vitest';
 import { Code } from '@connectrpc/connect';
 import { ProjectService } from '@plusplusoneplusplus/coc-api';
 import { safeRm } from '../helpers/safe-rm';
 import { conformanceTargets, type ConformanceTarget } from './targets';
-import { expectCode, uniqueLabel } from './helpers';
+import { expectCode, itUnlessGap, uniqueLabel } from './helpers';
 
 describe.each(conformanceTargets())('ProjectService repos ($name)', (factory) => {
+    const test = itUnlessGap(factory, 'projects');
     let t: ConformanceTarget;
     let dir: string;
     beforeAll(async () => {
@@ -28,7 +29,7 @@ describe.each(conformanceTargets())('ProjectService repos ($name)', (factory) =>
 
     const client = () => t.client(ProjectService);
 
-    it('creates a repo for a folder, lists it, answers it again for the same folder, and deletes it', async () => {
+    test('creates a repo for a folder, lists it, answers it again for the same folder, and deletes it', async () => {
         const name = uniqueLabel('conformance-repo');
         const { repo } = await client().createRepo({ rootPath: dir, name });
         expect(repo?.id).toBeTruthy();
@@ -44,7 +45,7 @@ describe.each(conformanceTargets())('ProjectService repos ($name)', (factory) =>
         await expectCode(client().deleteRepo({ id: repo!.id }), Code.NotFound);
     });
 
-    it('names the repo after its folder when no name is given', async () => {
+    test('names the repo after its folder when no name is given', async () => {
         const { repo } = await client().createRepo({ rootPath: dir });
         try {
             expect(repo?.name).toBe(path.basename(dir));
@@ -53,16 +54,16 @@ describe.each(conformanceTargets())('ProjectService repos ($name)', (factory) =>
         }
     });
 
-    it('answers invalid_argument for a blank or relative root_path', async () => {
+    test('answers invalid_argument for a blank or relative root_path', async () => {
         await expectCode(client().createRepo({ rootPath: '  ' }), Code.InvalidArgument);
         await expectCode(client().createRepo({ rootPath: 'relative/folder' }), Code.InvalidArgument);
     });
 
-    it('answers invalid_argument for an empty id and not_found for an unknown one', async () => {
+    test('answers invalid_argument for an empty id and not_found for an unknown one', async () => {
         await expectCode(client().deleteRepo({ id: '' }), Code.InvalidArgument);
         await expectCode(client().deleteRepo({ id: 'no-such-repo' }), Code.NotFound);
     });
-    it('keeps an explicit id and answers full rows from ListRepos all', async () => {
+    test('keeps an explicit id and answers full rows from ListRepos all', async () => {
         const gitDir = path.join(dir, 'explicit-git');
         fs.mkdirSync(path.join(gitDir, '.git'), { recursive: true });
         const id = uniqueLabel('conformance-repo-id');
@@ -80,7 +81,7 @@ describe.each(conformanceTargets())('ProjectService repos ($name)', (factory) =>
         }
     });
 
-    it('updates the masked fields of a repo and leaves the rest', async () => {
+    test('updates the masked fields of a repo and leaves the rest', async () => {
         const { repo } = await client().createRepo({ rootPath: dir, name: uniqueLabel('conformance-update') });
         try {
             const renamed = uniqueLabel('conformance-renamed');
@@ -98,17 +99,17 @@ describe.each(conformanceTargets())('ProjectService repos ($name)', (factory) =>
         }
     });
 
-    it('answers invalid_argument for UpdateRepo without an id and not_found for an unknown one', async () => {
+    test('answers invalid_argument for UpdateRepo without an id and not_found for an unknown one', async () => {
         await expectCode(client().updateRepo({ repo: { name: 'x' }, updateMask: { paths: ['name'] } }), Code.InvalidArgument);
         await expectCode(client().updateRepo({ repo: { id: 'no-such-repo', name: 'x' }, updateMask: { paths: ['name'] } }), Code.NotFound);
     });
 
-    it('answers invalid_argument for ListRepos discover_path with a blank or missing path', async () => {
+    test('answers invalid_argument for ListRepos discover_path with a blank or missing path', async () => {
         await expectCode(client().listRepos({ discoverPath: ' ' }), Code.InvalidArgument);
         await expectCode(client().listRepos({ discoverPath: 'relative/no-such-folder' }), Code.InvalidArgument);
     });
 
-    it('lists only unregistered repos from ListRepos discover_path', async () => {
+    test('lists only unregistered repos from ListRepos discover_path', async () => {
         const { repos } = await client().listRepos({ discoverPath: dir });
         const known = new Set((await client().listRepos({})).repos.map(r => r.rootPath));
         for (const found of repos) {
@@ -119,7 +120,7 @@ describe.each(conformanceTargets())('ProjectService repos ($name)', (factory) =>
         }
     });
 
-    it('fills list badges with ListRepos badges', async () => {
+    test('fills list badges with ListRepos badges', async () => {
         const { repo } = await client().createRepo({ rootPath: dir, name: uniqueLabel('conformance-badges') });
         try {
             const { repos } = await client().listRepos({ ids: [repo!.id, 'no-such-repo'], badges: true });
@@ -130,8 +131,7 @@ describe.each(conformanceTargets())('ProjectService repos ($name)', (factory) =>
         }
     });
 
-    // Only coc-server follows the open repos.
-    it.skipIf(factory.name === 'node server')('tracks the active repo per client', async () => {
+    test('tracks the active repo per client', async () => {
         const { repo } = await client().createRepo({ rootPath: dir, name: uniqueLabel('conformance-active') });
         const clientId = uniqueLabel('conformance-client');
         try {
@@ -142,7 +142,7 @@ describe.each(conformanceTargets())('ProjectService repos ($name)', (factory) =>
         }
     });
 
-    it('answers invalid_argument for ReportActiveRepo without a client and not_found for an unknown repo', async () => {
+    test('answers invalid_argument for ReportActiveRepo without a client and not_found for an unknown repo', async () => {
         await expectCode(client().reportActiveRepo({ clientId: ' ', repoId: '' }), Code.InvalidArgument);
         await expectCode(client().reportActiveRepo({ clientId: uniqueLabel('conformance-client'), repoId: 'no-such-repo' }), Code.NotFound);
     });

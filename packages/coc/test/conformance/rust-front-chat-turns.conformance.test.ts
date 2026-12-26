@@ -468,7 +468,7 @@ require(${JSON.stringify(COC_ENTRY)});
 }
 
 describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`warm project chats with turns in %s`, owner => {
-    const host = new Host(owner, { COC_SERVICE_OWNER_CHAT_SERVICE: 'server', COC_SERVICE_OWNER_PROJECT_SERVICE: 'server' });
+    const host = new Host(owner, { COC_SERVICE_OWNER_CHAT_SERVICE: 'server' });
     beforeAll(() => host.start(), 180_000);
     afterAll(() => host.close());
 

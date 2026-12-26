@@ -11,7 +11,7 @@
 
 import type { ChangeFeed } from './change-feed';
 import type { ConnectRouter } from '@connectrpc/connect';
-import { AutomationService, CommentService, createEventService, EventService, ExtensionService, FileService, SandboxService, WorkItemService } from '@plusplusoneplusplus/coc-api';
+import { AutomationService, CommentService, createEventService, EventService, ExtensionService, FileService, ProjectService, SandboxService, WorkItemService } from '@plusplusoneplusplus/coc-api';
 import type { RpcRouteDeps } from '../routes';
 import { createAdminMethods } from './admin-service';
 import { createChatPullRequests } from './chat-pull-requests';
@@ -28,7 +28,6 @@ import { openExtensionCanvas } from './open-extension-canvas';
 import { registerPeerService } from './peer-service';
 import { FrontPeerChannel, registerFrontPeerService } from '../peers/front-peer-channel';
 import type { PeerChannel } from '../peers/peer-channel';
-import { registerProjectService } from './project-service';
 import { registerPullRequestService } from './pull-request-service';
 import { createRemoteServerMethods } from './remote-server-service';
 import { registerServerService, type ServerServiceDeps } from './server-service';
@@ -119,7 +118,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
     if (ctx.peers instanceof FrontPeerChannel) registerFrontPeerService(router);
     else if (ctx.peers) registerPeerService(router, ctx.peers);
 
-    registerProjectService(router, { ...deps.projects, changes: ctx.changes, tasks: deps.tasks });
+    registerInCocServer(router, ProjectService, 'Projects need');
 
     registerPullRequestService(router, {
         actions: deps.pullRequestActions,

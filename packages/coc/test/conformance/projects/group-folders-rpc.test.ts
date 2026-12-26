@@ -9,10 +9,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { createExecutionServer } from '../../src/server/index';
-import type { ExecutionServer } from '../../src/server/types';
+import { rustFrontUnavailable } from '../targets';
+import { startFilesServer } from '../without-node';
 import type { ChatFolder } from '@plusplusoneplusplus/coc-native';
-import { chatListRequest, isChatListUrl } from '../helpers/chat-list-rpc-request';
+import { chatListRequest, isChatListUrl } from '../../helpers/chat-list-rpc-request';
 
 const GROUP_FOLDER_TYPES = ['ralph-session', 'spawned-tree'];
 function request(
@@ -61,8 +61,8 @@ const deleteJSON = withJSON('DELETE');
 // Routes
 // ============================================================================
 
-describe('Group Folder REST API', () => {
-    let server: ExecutionServer;
+describe.skipIf(rustFrontUnavailable())('Group Folder REST API', { timeout: 30_000 }, () => {
+    let server: Awaited<ReturnType<typeof startFilesServer>>;
     let baseUrl: string;
     let tmpDir: string;
     let store: SqliteProcessStore;
@@ -70,10 +70,10 @@ describe('Group Folder REST API', () => {
 
     beforeEach(async () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-group-folder-'));
-        store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'test.db') });
+        store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') });
         await store.registerWorkspace({ id: 'ws-group-folder', name: 'Group Folder WS', rootPath: '/tmp/test-repo' });
 
-        server = await createExecutionServer({ port: 0, dataDir: tmpDir, store });
+        server = await startFilesServer(tmpDir);
         baseUrl = server.url;
 
         const workspaces = await store.getWorkspaces();
@@ -81,8 +81,8 @@ describe('Group Folder REST API', () => {
     });
 
     afterEach(async () => {
-        await server.close();
         store.close();
+        await server.close();
         fs.rmSync(tmpDir, { recursive: true, force: true });
     });
 

@@ -9,13 +9,14 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect } from 'vitest';
 import { Code } from '@connectrpc/connect';
 import { ChatService, FileService, GitService, ProjectService, RootKind } from '@plusplusoneplusplus/coc-api';
 import { conformanceTargets, type ConformanceTarget } from './targets';
 import { expectCode, itUnlessGap, uniqueLabel } from './helpers';
 
 describe.each(conformanceTargets())('ProjectService projects ($name)', (factory) => {
+    const test = itUnlessGap(factory, 'projects');
     let t: ConformanceTarget;
     let dir: string;
     beforeAll(async () => {
@@ -50,21 +51,21 @@ describe.each(conformanceTargets())('ProjectService projects ($name)', (factory)
         }
     }
 
-    it('creates a project with per-repo notes and read-only flags', async () => {
+    test('creates a project with per-repo notes and read-only flags', async () => {
         await withProject(async (id, [a, b]) => {
             const { project } = await client().getProject({ id });
             expect(project!.repos.map(r => [r.id, r.description ?? '', r.readOnly ?? false])).toEqual([[a, '', false], [b, 'Docs', true]]);
         });
     });
 
-    it('keeps notes and flags a repos update leaves unset, and clears an empty note', async () => {
+    test('keeps notes and flags a repos update leaves unset, and clears an empty note', async () => {
         await withProject(async (id, [a, b]) => {
             const { project } = await client().updateProject({ project: { id, repos: [{ id: a, description: 'App' }, { id: b, description: '' }] }, updateMask: { paths: ['repos'] } });
             expect(project!.repos.map(r => [r.id, r.description ?? '', r.readOnly ?? false])).toEqual([[a, 'App', false], [b, '', true]]);
         });
     });
 
-    it('merges sandbox setup and removes an empty entry', async () => {
+    test('merges sandbox setup and removes an empty entry', async () => {
         await withProject(async (id, [a, b]) => {
             await client().updateProject({ project: { id, sandboxSetup: { [a]: { command: 'npm ci' }, [b]: { copy: ['.env*'] } } }, updateMask: { paths: ['sandbox_setup'] } });
             const { project } = await client().updateProject({ project: { id, sandboxSetup: { [b]: {} } }, updateMask: { paths: ['sandbox_setup'] } });
@@ -73,7 +74,7 @@ describe.each(conformanceTargets())('ProjectService projects ($name)', (factory)
         });
     });
 
-    it('stamps adopted_at once and marks threads with the server time', async () => {
+    test('stamps adopted_at once and marks threads with the server time', async () => {
         await withProject(async (id) => {
             const adopted = (await client().updateProject({ project: { id }, updateMask: { paths: ['adopted_at'] } })).project!;
             expect(adopted.adoptedAt).toBeDefined();
@@ -84,7 +85,7 @@ describe.each(conformanceTargets())('ProjectService projects ($name)', (factory)
         });
     });
 
-    it('pins and unpins sandbox threads with pinned_threads, keeping a first pin time', async () => {
+    test('pins and unpins sandbox threads with pinned_threads, keeping a first pin time', async () => {
         await withProject(async (id) => {
             const pin = { pinnedAt: { seconds: 1n, nanos: 0 } };
             const pinned = (await client().updateProject({ project: { id, pinnedThreads: { 'sandbox:l1': pin, 'sandbox:l1:c2': pin } }, updateMask: { paths: ['pinned_threads'] } })).project!;
@@ -100,24 +101,24 @@ describe.each(conformanceTargets())('ProjectService projects ($name)', (factory)
         });
     });
 
-    it('saves member_chats_in_repos', async () => {
+    test('saves member_chats_in_repos', async () => {
         await withProject(async (id) => {
             const { project } = await client().updateProject({ project: { id, memberChatsInRepos: true }, updateMask: { paths: ['member_chats_in_repos'] } });
             expect(project!.memberChatsInRepos).toBe(true);
         });
     });
 
-    it('rejects create-time repo notes for repos outside repo_ids', async () => {
+    test('rejects create-time repo notes for repos outside repo_ids', async () => {
         await expectCode(client().createProject({ name: uniqueLabel('x'), repoIds: [], repos: [{ id: 'not-listed' }] }), Code.InvalidArgument);
     });
 
-    it('answers the access snapshot and not_found for an unknown project', async () => {
+    test('answers the access snapshot and not_found for an unknown project', async () => {
         const access = await client().listRepos({ access: true });
         expect(typeof access.exclusiveWriter).toBe('boolean');
         if (!access.exclusiveWriter) {expect(access.repos.every(r => !r.access)).toBe(true);}
         await expectCode(client().listRepos({ access: true, accessProjectId: uniqueLabel('group-missing') }), Code.NotFound);
     });
-    itUnlessGap(factory, 'files')('searches a project root across its member repos', async () => {
+    itUnlessGap(factory, 'projects', 'files')('searches a project root across its member repos', async () => {
         const files = t.client(FileService);
         const root = (id: string) => ({ kind: RootKind.PROJECT, id, name: '' });
         await expectCode(files.searchFiles({ root: root(uniqueLabel('no-such-project')), query: 'a' }), Code.NotFound);
@@ -131,7 +132,7 @@ describe.each(conformanceTargets())('ProjectService projects ($name)', (factory)
             expect(text.project?.limit).toBe(10);
         });
     });
-    it('lists a project feed of its own and its repos\' chats, checking filters and cursors', async () => {
+    test('lists a project feed of its own and its repos\' chats, checking filters and cursors', async () => {
         const chats = t.client(ChatService);
         const feed = (projectId: string, extra: Record<string, unknown> = {}) => chats.listChats({ projectId, projectFeed: {}, ...extra });
         await expectCode(feed(''), Code.InvalidArgument);
@@ -145,7 +146,7 @@ describe.each(conformanceTargets())('ProjectService projects ($name)', (factory)
         });
     });
 
-    it('pulls every member of a project and answers not_found for an unknown one', async () => {
+    test('pulls every member of a project and answers not_found for an unknown one', async () => {
         const git = t.client(GitService);
         await expectCode(git.run({ repoId: '', op: { case: 'pullAll', value: {} } }), Code.InvalidArgument);
         await expectCode(git.run({ repoId: uniqueLabel('no-such-project'), op: { case: 'pullAll', value: {} } }), Code.NotFound);

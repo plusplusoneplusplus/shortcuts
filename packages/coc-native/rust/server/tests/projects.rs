@@ -32,8 +32,8 @@ const CONTEXT: &str = "ProjectService/ListContextItems";
 async fn reads_projects_and_repos_once_the_chat_database_is_open() {
     let front = Front::start("PROJECT_SERVICE").await;
     let project = json!({ "id": "group-a" });
-    assert_eq!(front.rpc(GET, project.clone()).await, "node");
-    assert_eq!(front.rpc(LIST, json!({})).await, "node");
+    assert_eq!(front.rpc(GET, project.clone()).await["code"], "unavailable");
+    assert_eq!(front.rpc(LIST, json!({})).await["code"], "unavailable");
 
     let data = tempfile::tempdir().unwrap();
     front.store("sqlite/open", json!({ "dataDir": data.path() })).await;

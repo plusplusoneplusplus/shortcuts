@@ -343,17 +343,16 @@ describe('mixed versions', () => {
         expect(await queuedTasks(remote)).toHaveLength(0);
     });
 
-    it('starts a chat and lists repos and chats over the event channel, with no HTTP call', async () => {
+    it('starts a chat and lists chats over the event channel, with no HTTP call', async () => {
         await addChat(remote, 'chat-listed');
         const { directory, calls } = directoryFor(remote);
         const task = { type: 'chat', payload: { kind: 'chat', prompt: 'Start', workspaceId: WORKSPACE, mode: 'ask' } };
         const started = await directory.startRemoteChat({ serverId: CONNECTION, kind: 'queue', body: task });
         expect(started).toMatchObject({ serverIdentity: remote.identity, processId: expect.stringMatching(/^queue_/) });
         expect((await directory.listRemoteChats!(CONNECTION, WORKSPACE, 10)).map(chat => chat.id)).toContain('chat-listed');
-        expect((await directory.list()).servers.find(server => server.serverId === CONNECTION)).toMatchObject({ online: true });
         expect(calls.every(call => call.url.startsWith('peer:'))).toBe(true);
         expect(calls.map(call => call.url)).toEqual(expect.arrayContaining([
-            'peer:/coc.v1.ChatService/CreateChat', 'peer:/coc.v1.ChatService/ListChats', 'peer:/coc.v1.ProjectService/ListRepos',
+            'peer:/coc.v1.ChatService/CreateChat', 'peer:/coc.v1.ChatService/ListChats',
         ]));
     });
 

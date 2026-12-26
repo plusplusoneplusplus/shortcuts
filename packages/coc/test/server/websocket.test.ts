@@ -484,11 +484,7 @@ describe('WebSocket Server', () => {
             fs.mkdirSync(tasksDir, { recursive: true });
 
             // Register workspace — this triggers taskWatcher.watchWorkspace
-            const { workspaceRequest } = await import('../helpers/workspace-rpc-request');
-            await workspaceRequest(`http://localhost:${srv.port}/api/workspaces`, {
-                method: 'POST',
-                body: { id: 'ws-a', name: 'Workspace A', rootPath: tmpRoot },
-            });
+            await srv.store.registerWorkspace({ id: 'ws-a', name: 'Workspace A', rootPath: tmpRoot });
 
             // Give TaskWatcher time to attach
             await delay(100);

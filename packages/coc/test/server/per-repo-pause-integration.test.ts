@@ -14,11 +14,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { createExecutionServer as _createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { safeRmSync } from '../helpers/safe-rm';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
-import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
+import { createExecutionServer as _createExecutionServer, isWorkspaceWireRequest, workspaceRequest } from '../helpers/bare-server';
 
 // Tracked wrapper: pushes every server into activeServers for afterEach cleanup
 let _activeServers: ExecutionServer[] = [];

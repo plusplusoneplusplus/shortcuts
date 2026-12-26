@@ -2,51 +2,21 @@
  * Tests for GET /api/workspaces/discover?path=<dir>
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import * as http from 'http';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { createMockProcessStore } from './helpers/mock-process-store';
-import type { MockProcessStore } from './helpers/mock-process-store';
-import { workspaceRequest } from '../helpers/workspace-rpc-request';
-import { projectRpcListener } from './helpers/project-rpc-server';
-
-// ── Silence git-related calls ─────────────────────────────────────────────
-
-vi.mock('child_process', function () { return ({
-    execSync: vi.fn(() => ''),
-    execFileSync: vi.fn(() => ''),
-}); });
-
-vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
-    const actual = await importOriginal<Record<string, unknown>>();
-    return {
-        ...actual,
-        GitRangeService: vi.fn().mockImplementation(function () { return ({
-            getCurrentBranch: vi.fn(),
-            getCurrentBranch: vi.fn(),
-            detectCommitRange: vi.fn(),
-        }); }),
-        detectRemoteUrl: vi.fn(async () => undefined),
-        GitOpsStore: vi.fn().mockImplementation(function () { return ({
-            markStaleRunningJobs: vi.fn().mockResolvedValue(undefined),
-        }); }),
-        BranchService: vi.fn().mockImplementation(function () { return ({
-            getBranchStatus: vi.fn(),
-            getBranchStatus: vi.fn(),
-            hasUncommittedChanges: vi.fn(),
-            hasUncommittedChanges: vi.fn(),
-        }); }),
-    };
-});
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { rustFrontUnavailable } from '../targets';
+import { startFilesServer } from '../without-node';
+import { workspaceRequest } from '../../helpers/workspace-rpc-request';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 let tmpDir: string;
-let store: MockProcessStore;
-let server: http.Server;
-let port: number;
+let dataDir: string;
+let store: SqliteProcessStore;
+let server: Awaited<ReturnType<typeof startFilesServer>>;
 
 function makeGitDir(parentDir: string, name: string): string {
     const dir = path.join(parentDir, name);
@@ -61,22 +31,8 @@ function makePlainDir(parentDir: string, name: string): string {
     return dir;
 }
 
-async function startServer(): Promise<void> {
-    return new Promise((resolve, reject) => {
-        server.on('error', reject);
-        server.listen(0, '127.0.0.1', () => {
-            port = (server.address() as any).port;
-            resolve();
-        });
-    });
-}
-
-async function stopServer(): Promise<void> {
-    return new Promise(resolve => server.close(() => resolve()));
-}
-
 async function get(urlPath: string): Promise<{ status: number; body: any }> {
-    const r = await workspaceRequest(`http://127.0.0.1:${port}${urlPath}`);
+    const r = await workspaceRequest(`${server.url}${urlPath}`);
     return { status: r.status, body: JSON.parse(r.body) };
 }
 
@@ -84,21 +40,20 @@ async function get(urlPath: string): Promise<{ status: number; body: any }> {
 
 beforeEach(async () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-discover-'));
-    store = createMockProcessStore();
-    (store.getWorkspaces as any).mockResolvedValue([]);
-
-    server = http.createServer(projectRpcListener({ dataDir: tmpDir, store }));
-    await startServer();
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-discover-data-'));
+    server = await startFilesServer(dataDir);
+    store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
 });
 
 afterEach(async () => {
-    await stopServer();
+    store?.close();
+    await server?.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
-describe('GET /api/workspaces/discover', () => {
+describe.skipIf(rustFrontUnavailable())('GET /api/workspaces/discover', { timeout: 30_000 }, () => {
     it('returns git repos found in child directories', async () => {
         makeGitDir(tmpDir, 'repo-a');
         makeGitDir(tmpDir, 'repo-b');
@@ -130,9 +85,7 @@ describe('GET /api/workspaces/discover', () => {
         const repoA = makeGitDir(tmpDir, 'repo-a');
         makeGitDir(tmpDir, 'repo-b');
 
-        (store.getWorkspaces as any).mockResolvedValue([
-            { id: 'ws-1', name: 'repo-a', rootPath: repoA },
-        ]);
+        await store.registerWorkspace({ id: 'ws-1', name: 'repo-a', rootPath: repoA });
 
         const { status, body } = await get(
             `/api/workspaces/discover?path=${encodeURIComponent(tmpDir)}`,
@@ -200,9 +153,7 @@ describe('GET /api/workspaces/discover', () => {
     it('excludes self from results when already registered', async () => {
         fs.mkdirSync(path.join(tmpDir, '.git'), { recursive: true });
 
-        (store.getWorkspaces as any).mockResolvedValue([
-            { id: 'ws-self', name: path.basename(tmpDir), rootPath: tmpDir },
-        ]);
+        await store.registerWorkspace({ id: 'ws-self', name: path.basename(tmpDir), rootPath: tmpDir });
 
         const { status, body } = await get(
             `/api/workspaces/discover?path=${encodeURIComponent(tmpDir)}`,
@@ -216,9 +167,7 @@ describe('GET /api/workspaces/discover', () => {
         fs.mkdirSync(path.join(tmpDir, '.git'), { recursive: true });
         const childRepo = makeGitDir(tmpDir, 'child-repo');
 
-        (store.getWorkspaces as any).mockResolvedValue([
-            { id: 'ws-child', name: 'child-repo', rootPath: childRepo },
-        ]);
+        await store.registerWorkspace({ id: 'ws-child', name: 'child-repo', rootPath: childRepo });
 
         const { status, body } = await get(
             `/api/workspaces/discover?path=${encodeURIComponent(tmpDir)}`,

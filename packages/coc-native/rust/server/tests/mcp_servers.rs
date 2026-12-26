@@ -20,8 +20,8 @@ async fn keeps_the_definitions_here_and_asks_node_for_their_state() {
     let answers = [("extension-context", context.into()), ("mcp-server-state", state.into())];
     let front = Front::start_answering("EXTENSION_SERVICE", answers).await;
     let list = json!({ "kinds": [KIND], "repoId": "r" });
-    // Node has the repos until it opened the chat database here.
-    assert_eq!(front.rpc(LIST, list.clone()).await, "node");
+    // The repos are in the chat database, which is not open yet.
+    assert_eq!(front.rpc(LIST, list.clone()).await["code"], "unavailable");
     front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
     assert_eq!(front.rpc(LIST, list.clone()).await["code"], "not_found");
 

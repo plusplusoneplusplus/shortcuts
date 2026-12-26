@@ -18,12 +18,11 @@ import * as http from 'http';
 import { AddressInfo } from 'net';
 import { WebSocket } from 'ws';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { createExecutionServer } from '../../../src/server/index';
 import { LanguageServerWebSocketServer, HEARTBEAT_INTERVAL_MS } from '../../../src/server/language-servers/ws-bridge';
 import { attachWebSocketUpgradeHandler, ProcessWebSocketServer } from '../../../src/server/streaming/websocket';
 import { echoDefinition as fixtureDefinition, FIXTURE_SERVER, HostHarness, waitFor, type HostClient, type Message } from './host-harness';
 import { safeRm } from '../../helpers/safe-rm';
-import { isWorkspaceWireRequest, workspaceRequest } from '../../helpers/workspace-rpc-request';
+import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest } from '../../helpers/bare-server';
 
 const cleanups: (() => Promise<void> | void)[] = [];
 const tempDirs: string[] = [];

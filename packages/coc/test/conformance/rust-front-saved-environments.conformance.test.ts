@@ -1,13 +1,14 @@
 /**
- * Saved environments must give the same answers and the same files whoever
- * keeps them: coc-server (COC_SERVICE_OWNER_PROJECT_SERVICE=server) and a Node
- * server get the same requests, and no answer has a secret value. Runs with
+ * Saved environments must give the same answers and the same files asked
+ * directly and through the Node server, which passes the calls on, and the ones
+ * in the snapshots. No answer has a secret value. Runs with
  * COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { waitForChange } from '../helpers/watch-changes';
+import { expectLogged } from './answer-log';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();
@@ -18,13 +19,15 @@ interface Side { front: RustFront; ids: string[] }
 const SECRET = 'n0t-to-be-shown';
 
 describe.skipIf(why !== undefined)(`Rust front saved environments${why ? ` [skipped: ${why}]` : ''}`, () => {
+    /** Asked through its Node server, and directly. */
     let sides: [node: Side, rust: Side];
+    let log: unknown[];
 
     beforeAll(async () => {
-        const start = async (owner: string): Promise<Side> => ({
-            front: await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_PROJECT_SERVICE: owner }), ids: [],
+        const start = async (): Promise<Side> => ({
+            front: await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server' }), ids: [],
         });
-        sides = await Promise.all([start('node'), start('server')]);
+        sides = await Promise.all([start(), start()]);
     }, 180_000);
     afterAll(async () => { await Promise.all((sides ?? []).map(side => side.front.close())); });
 
@@ -39,7 +42,7 @@ describe.skipIf(why !== undefined)(`Rust front saved environments${why ? ` [skip
     const same = async (method: string, body: Body, status = 200): Promise<Body> => {
         const answers = [];
         for (const side of sides) {
-            const res = await fetch(`${side.front.url}/rpc/coc.v1.ProjectService/${method}`, {
+            const res = await fetch(`${side.front.url}/rpc/coc.v1.ProjectService/${method}${side === sides[0] ? '?node' : ''}`, {
                 method: 'POST', headers: { 'content-type': 'application/json' },
                 body: JSON.stringify(body).replace(/<(\d+)>/g, (_, n: string) => side.ids[Number(n)]),
             });
@@ -55,8 +58,12 @@ describe.skipIf(why !== undefined)(`Rust front saved environments${why ? ` [skip
         const asked = `${method} ${JSON.stringify(body)}`;
         expect(answers[1], asked).toEqual(answers[0]);
         expect(answers[0].status, asked).toBe(status);
+        log.push([asked.slice(0, 200), status, answers[1].json]);
         return answers[0].json;
     };
+
+    beforeEach(() => { log = []; });
+    afterEach(() => expectLogged([...log, files(sides[1])]));
 
     it('creates, lists, changes and deletes them', async () => {
         await same('ListSavedEnvironments', {});

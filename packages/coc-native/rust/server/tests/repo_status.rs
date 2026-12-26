@@ -1,7 +1,6 @@
 //! The kept git status with `COC_STORE_OWNER_GIT_STATUS=server`: real
 //! checkouts and a fake Node server. When it is read again is tested in
-//! `services/repo_status.rs`; that it equals Node's by coc's
-//! `test/conformance/rust-front-repo-status`.
+//! `services/repo_status.rs`.
 
 mod common;
 
@@ -65,11 +64,10 @@ async fn keeps_the_status_of_repos_and_tells_node_of_news() {
     front.node_got();
     let first = shown(front.rpc(LIST, ask.clone()).await);
     assert_eq!(first, [main.clone(), plain("folder"), plain("broken")]);
-    // Node, while it answers ListRepos, gets the same; a refresh says what failed.
-    let read = front.store("git_status/read", json!({ "ids": ids, "refresh": true })).await;
-    let error = json!({ "error": true });
-    let all = json!({ "repo": main, "folder": plain("folder"), "broken": error });
-    assert_eq!(read["result"], all);
+    // A refresh says what failed.
+    let refresh = json!({ "ids": ids, "git": true, "refresh": true });
+    let read = shown(front.rpc(LIST, refresh).await);
+    assert_eq!(read, [main.clone(), plain("folder"), json!({ "error": true })]);
 
     std::fs::write(repo.join("new.txt"), "new\n").unwrap();
     assert_eq!(shown(front.rpc(LIST, ask.clone()).await)[0], main, "read once");
@@ -115,12 +113,9 @@ async fn keeps_which_repos_are_open_and_tells_node_of_changes() {
     front.rpc(REPORT, report("tab", "two")).await;
     front.rpc(REPORT, report("other", "two")).await;
     assert_eq!(front.node_got(), [], "no change");
-    // One that Node got.
-    let handed = front.store("git_status/open", report("phone", "one")).await;
-    assert_eq!(handed["result"], json!(["one", "two"]));
+    let two = front.rpc(REPORT, report("phone", "one")).await;
+    assert_eq!(two, json!({ "activeRepoIds": ["one", "two"] }));
     assert_eq!(front.node_got(), [told(r#"["one","two"]"#)]);
-    front.store("git_status/open", report("phone", "")).await;
+    front.rpc(REPORT, report("phone", "")).await;
     assert_eq!(front.node_got(), [told(r#"["two"]"#)]);
-    let bad = front.store("git_status/open", json!({ "clientId": "phone" })).await;
-    assert_eq!(bad["error"]["code"], "invalid_argument");
 }

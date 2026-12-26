@@ -263,7 +263,7 @@ async fn what_cannot_be_followed_yet_ends_alone_and_never_goes_to_node() {
     let opening = "The chats are still being opened";
     for (id, target, code, message) in [
         ("a", json!({ "chats": {} }), "unavailable", opening),
-        ("b", json!({ "projects": {} }), "unavailable", opening),
+        ("b", json!({ "projects": {} }), "unavailable", "the chat database is not open yet"),
         ("c", json!({ "chat": { "chatId": "x" } }), "unavailable", opening),
         ("d", json!({ "chat": { "chatId": "x", "activity": true } }), "unavailable", opening),
         ("e", json!({}), "invalid_argument", "subscription has no target"),

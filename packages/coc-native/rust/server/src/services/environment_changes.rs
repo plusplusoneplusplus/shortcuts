@@ -1,6 +1,5 @@
 //! `ListSavedEnvironments`, `CreateSavedEnvironment`, `UpdateSavedEnvironment`
-//! and `DeleteSavedEnvironment`, as coc's `server/rpc/saved-environments.ts`
-//! answers them, over `coc_native_core::saved_environments`.
+//! and `DeleteSavedEnvironment`, over `coc_native_core::saved_environments`.
 //!
 //! Secret values only come in: no answer, error or log line has one.
 

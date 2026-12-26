@@ -9,9 +9,9 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { createExecutionServer } from '../../src/server/index';
-import type { ExecutionServer } from '../../src/server/types';
-import { chatListRequest, isChatListUrl } from '../helpers/chat-list-rpc-request';
+import { rustFrontUnavailable } from '../targets';
+import { startFilesServer } from '../without-node';
+import { chatListRequest, isChatListUrl } from '../../helpers/chat-list-rpc-request';
 
 // ============================================================================
 // HTTP helpers
@@ -70,8 +70,8 @@ function deleteJSON(url: string) {
 // Tests
 // ============================================================================
 
-describe('Seen State REST API', () => {
-    let server: ExecutionServer;
+describe.skipIf(rustFrontUnavailable())('Seen State REST API', { timeout: 30_000 }, () => {
+    let server: Awaited<ReturnType<typeof startFilesServer>>;
     let baseUrl: string;
     let tmpDir: string;
     let store: SqliteProcessStore;
@@ -84,7 +84,7 @@ describe('Seen State REST API', () => {
 
     beforeEach(async () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-seen-api-'));
-        store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'test.db') });
+        store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') });
 
         // Register a workspace so processes can reference it
         await store.registerWorkspace({
@@ -93,13 +93,13 @@ describe('Seen State REST API', () => {
             rootPath: '/tmp/test-repo',
         });
 
-        server = await createExecutionServer({ port: 0, dataDir: tmpDir, store });
+        server = await startFilesServer(tmpDir);
         baseUrl = server.url;
     });
 
     afterEach(async () => {
-        await server.close();
         store.close();
+        await server.close();
         fs.rmSync(tmpDir, { recursive: true, force: true });
     });
 

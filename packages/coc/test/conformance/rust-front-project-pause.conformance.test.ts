@@ -1,7 +1,6 @@
 /**
- * Pausing, resuming, restarting and resetting a project give the same answers
- * and leave the same chats and queues whoever does it: coc-server
- * (COC_SERVICE_OWNER_PROJECT_SERVICE=server) or Node.
+ * What pausing, resuming, restarting and resetting a project answers, and which
+ * chats and queues it leaves.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
@@ -16,7 +15,7 @@ import { rustFrontUnavailable, startRustFront, type RustFront } from './targets'
 
 const why = rustFrontUnavailable();
 
-describe.skipIf(why !== undefined).each(['node', 'server'])(`project pause by %s${why ? ` [skipped: ${why}]` : ''}`, owner => {
+describe.skipIf(why !== undefined)(`Rust front project pause${why ? ` [skipped: ${why}]` : ''}`, () => {
     let front: RustFront;
     let store: SqliteProcessStore;
     const transport = () => createConnectTransport({ baseUrl: `${front.url}/rpc` });
@@ -43,7 +42,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`project pause by %s
     };
 
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_PROJECT_SERVICE: owner });
+        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server' });
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
     }, 180_000);
     afterAll(async () => {
@@ -68,7 +67,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`project pause by %s
         expect(await queuePaused(id)).toBe(false);
         await vi.waitFor(async () => expect(JSON.stringify(await store.getProcess('main-1'))).toContain('has now resumed. Continue where you left off.'), { timeout: 15_000 });
         expect(JSON.stringify(await store.getProcess('idle-1'))).not.toContain('has now resumed');
-        expect(front.log().includes(`[coc-server] paused ${id}`)).toBe(owner === 'server');
+        expect(front.log().includes(`[coc-server] paused ${id}`)).toBe(true);
     });
 
     it('restarts a running project chat', async () => {
@@ -81,10 +80,17 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`project pause by %s
 
     it('resets an idle project chat, on the model the project picks', async () => {
         const id = await project('main-3', { orchestrator: { provider: 'codex', model: 'm-2' } });
-        await addChat('main-3', id, 'completed');
+        await addChat('main-3', id, 'completed', { metadata: { orchestrator: true, autoCompact: { enabled: true, thresholdTokens: 2000, lastEvaluatedTurnIndex: 1 } } } as unknown as Partial<AIProcess>);
+        await addChat('worker-3', id, 'completed', { parentProcessId: 'main-3' });
+        expect((await store.searchConversations('old prompt')).total).toBeGreaterThan(0);
         await projects().resetProjectChat({ projectId: id });
         const chat = (await store.getProcess('main-3'))!;
         expect([chat.conversationTurns ?? [], chat.sdkSessionId, chat.metadata?.provider, chat.metadata?.model]).toEqual([[], undefined, 'codex', 'm-2']);
+        expect([chat.fullPrompt, chat.metadata?.orchestrator, chat.metadata?.autoCompact]).toEqual(['', true, { enabled: true, thresholdTokens: 2000 }]);
+        expect(await store.getProcess('worker-3')).toMatchObject({ parentProcessId: 'main-3', sdkSessionId: 'old', conversationTurns: [{ content: 'old prompt' }] });
+        // Again: it stays ready for the next message.
+        await projects().resetProjectChat({ projectId: id });
+        expect((await store.getProcess('main-3'))?.conversationTurns ?? []).toEqual([]);
     });
 
     it('refuses what cannot be done', async () => {

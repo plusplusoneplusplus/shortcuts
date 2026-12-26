@@ -1,11 +1,11 @@
 //! Pausing and resuming a project (`UpdateProject` with `paused_at`),
-//! `RestartProjectChat` and `ResetProjectChat`. The rules are those of coc's
-//! `server/workspaces/project-pause.ts`.
+//! `RestartProjectChat` and `ResetProjectChat`.
 //!
 //! Which chats run, and whether the project chat may be reset, is read here,
 //! and the pause and the reset are written here. Turns and their queues are
-//! still Node's, so it is asked to hold or release a queue (`project-queue`)
-//! and to stop, continue or close a chat (`project-chat`), one at a time. While
+//! still Node's (`server/workspaces/project-pause.ts`), so it is asked to hold
+//! or release a queue (`project-queue`) and to stop, continue or close a chat
+//! (`project-chat`), one at a time. While
 //! a chat is reset, Node keeps every message and turn of it waiting (the stream
 //! `chat-hold`). At its start Node holds the queues of paused projects again.
 

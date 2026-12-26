@@ -1,7 +1,6 @@
 //! `ProjectService.ListRemoteRepos`: what a connected GitHub or Azure DevOps
-//! account can reach, for the "Add context" pickers. A second copy of coc's
-//! `server/workspaces/remote-repo-listing.ts`; what is made of a provider's
-//! answer is `coc_native_core::project_activity`'s, which Node runs too.
+//! account can reach, for the "Add context" pickers. What is made of a provider's
+//! answer is `coc_native_core::project_activity`'s.
 //!
 //! An Azure DevOps listing that names no account, and for whose organization
 //! none is connected, uses the Azure CLI's active account.
@@ -29,6 +28,7 @@ use coc_native_core::providers::factory::{test_api, TEST_GITHUB_API};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::js_trim;
 
+use super::project_service::not_open;
 use super::pull_request_cache::{Cache, Lifetime};
 use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry};
 use crate::chat_database::ChatDatabase;
@@ -56,7 +56,7 @@ pub fn register(registry: &mut Registry, node: &Upstream, chats: &ChatDatabase) 
     let chats = chats.clone();
     registry.register_unary(LIST_REMOTE_REPOS, move |request| {
         let (listing, data_dir) = (listing.clone(), chats.data_dir());
-        async move { listing.list(&data_dir.ok_or(Answer::Decline)?, request).await }
+        async move { listing.list(&data_dir.ok_or_else(not_open)?, request).await }
     });
 }
 
