@@ -16,8 +16,9 @@ use coc_base::workspace::Host;
 use coc_native_core::dreams::now_millis;
 use coc_native_core::forge_git::repo::RepoGit;
 use coc_native_core::forge_git::transport::{ProcessSpawner, Route};
+use coc_native_core::notes_fs::NOTE_TEMP_SUFFIX;
 use coc_native_core::notes_sync::files::{copy_tree, Deletes, DiskCall};
-use coc_native_core::notes_sync::git::MirrorRunner;
+use coc_native_core::notes_sync::git::{MirrorRunner, SyncGit};
 use coc_native_core::notes_sync::run::{run_sync, AiAnswer, LogLevel, SyncHost, SyncJob};
 use coc_native_core::transcripts::json::Json;
 use regex::Regex;
@@ -535,4 +536,41 @@ fn a_copy_never_touches_ignored_names() {
     assert!(!repo.join("b.md").exists());
     copy_tree(&repo, &notes, &ignore, all, &mut |_| {}).unwrap();
     assert!(!notes.join(".git").exists() && !notes.join(".lock").exists());
+}
+
+/// A note writer's temporary file, still being written or left by a crash, is
+/// not a note: a copy neither brings it across nor deletes it, the reconcile
+/// scan skips it, and staging the mirror leaves it out. The names come from
+/// `notes_fs::note_temp_path`.
+#[test]
+fn note_temporary_files_are_never_copied_or_committed() {
+    let home = tempfile::tempdir().unwrap();
+    let (notes, repo): (PathBuf, PathBuf) = (home.path().join("notes"), home.path().join("repo"));
+    let notes_temp = format!("sub/.a.md.1{NOTE_TEMP_SUFFIX}");
+    let repo_temp = format!("sub/.b.md.2{NOTE_TEMP_SUFFIX}");
+    write_files(&notes, &json!({ "sub/a.md": "a", (notes_temp.clone()): "half of a" }));
+    write_files(&repo, &json!({ "sub/b.md": "b", (repo_temp.clone()): "half of b" }));
+    let all = Deletes::Mirror { preserve_newer_than_ms: None };
+    let ignore = coc_native_core::notes_sync::files::ignore_names();
+
+    copy_tree(&notes, &repo, &ignore, all, &mut |_| {}).unwrap();
+    assert!(repo.join("sub/a.md").exists() && !repo.join("sub/b.md").exists());
+    assert!(!repo.join(&notes_temp).exists() && repo.join(&repo_temp).exists());
+
+    copy_tree(&repo, &notes, &ignore, all, &mut |_| {}).unwrap();
+    assert!(notes.join(&notes_temp).exists(), "a save in progress lost its file");
+    assert!(!notes.join(&repo_temp).exists());
+
+    let scanned = coc_native_core::notes_sync::reconcile::scan_tree(&notes, &ignore).unwrap();
+    let scanned: Vec<&str> = scanned.iter().map(|(path, _)| path.as_str()).collect();
+    assert_eq!(scanned, ["sub/a.md"]);
+
+    git(&repo, &["init", "-q"]);
+    let dir = repo.to_str().unwrap();
+    let machine = Host::current();
+    let route = Route::from_context(machine.resolve_context(Some(dir)), None);
+    let mirror = RepoGit::new(dir, route, &ProcessSpawner, None, machine);
+    let mut runner = MirrorRunner::new(&mirror);
+    assert!(SyncGit::new(&mut runner).stage_all(&ignore).unwrap());
+    assert_eq!(git_text(&repo, &["diff", "--cached", "--name-only"]), "sub/a.md\n");
 }

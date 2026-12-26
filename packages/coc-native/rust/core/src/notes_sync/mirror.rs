@@ -80,7 +80,7 @@ pub struct TreeEntry {
 #[derive(Debug, Clone, Default)]
 pub struct MirrorOptions {
     /// Basenames never copied from the source nor deleted from the
-    /// destination. Compared exactly, at every depth.
+    /// destination, at every depth; see [`is_ignored`].
     pub ignore: Vec<String>,
     /// Whether destination entries the source lacks are deleted.
     pub mirror_deletes: bool,
@@ -114,6 +114,16 @@ struct Planner<'a> {
     ops: Vec<MirrorOp>,
 }
 
+/// Whether `name` is one of `ignore`: the same name exactly, or, for an entry
+/// `*<end>`, any name ending in `<end>`. The same entries are `git add`
+/// exclude pathspecs, where `*<end>` matches at every depth too.
+pub fn is_ignored(ignore: &[String], name: &str) -> bool {
+    ignore.iter().any(|ignored| match ignored.strip_prefix('*') {
+        Some(end) => name.ends_with(end),
+        None => ignored == name,
+    })
+}
+
 fn join(parent: &str, name: &str) -> String {
     if parent.is_empty() {
         name.to_owned()
@@ -124,7 +134,7 @@ fn join(parent: &str, name: &str) -> String {
 
 impl Planner<'_> {
     fn ignored(&self, name: &str) -> bool {
-        self.options.ignore.iter().any(|ignored| ignored == name)
+        is_ignored(&self.options.ignore, name)
     }
 
     /// One level of the old recursion. `dest` is the model of the destination

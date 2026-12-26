@@ -10,12 +10,14 @@ use std::fs::{self, FileTimes, Metadata, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use super::mirror::{plan_mirror, MirrorOp, MirrorOptions, NameFolding, TreeEntry};
+use super::mirror::{is_ignored, plan_mirror, MirrorOp, MirrorOptions, NameFolding, TreeEntry};
 use crate::forge_skills::node_fs::{self, node_error};
 
-/// Names never copied into, nor deleted from, either side: the mirror's own
-/// history, and the lock file older versions kept inside the mirror.
-pub const IGNORE_NAMES: [&str; 2] = [".git", ".lock"];
+/// Names never copied into, nor deleted from, either side, nor committed: the
+/// mirror's own history, the lock file older versions kept inside the mirror,
+/// and a note writer's temporary file (`*` + `notes_fs::NOTE_TEMP_SUFFIX`),
+/// whether still being written or left behind by a crash.
+pub const IGNORE_NAMES: [&str; 3] = [".git", ".lock", "*.coc-tmp"];
 
 /// [`IGNORE_NAMES`] as the planners take them.
 pub fn ignore_names() -> Vec<String> {
@@ -165,7 +167,7 @@ fn snapshot(dir: &Path, ignore: &[String]) -> Option<Vec<TreeEntry>> {
             .into_iter()
             .map(|entry| {
                 let is_dir = entry.is_dir;
-                if ignore.contains(&entry.name) {
+                if is_ignored(ignore, &entry.name) {
                     return TreeEntry {
                         name: entry.name,
                         is_dir,
@@ -245,6 +247,23 @@ fn same_file(a: &Path, b: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The sync leaves out exactly the names note writers give their
+    /// temporary files, at any depth, and nothing else that looks close.
+    #[test]
+    fn the_sync_ignores_note_temporary_files() {
+        let ignore = ignore_names();
+        assert!(ignore.contains(&format!("*{}", crate::notes_fs::NOTE_TEMP_SUFFIX)));
+        let temp = crate::notes_fs::note_temp_path(Path::new("notes/sub/a.md"));
+        let temp = temp.file_name().unwrap().to_str().unwrap();
+        assert!(is_ignored(&ignore, temp), "{temp}");
+        for name in [".git", ".lock"] {
+            assert!(is_ignored(&ignore, name), "{name}");
+        }
+        for name in ["a.md", "a.coc-tmp.md", "a.tmp", ".gitignore", "x.lock"] {
+            assert!(!is_ignored(&ignore, name), "{name}");
+        }
+    }
 
     #[test]
     fn flips_only_cased_letters() {

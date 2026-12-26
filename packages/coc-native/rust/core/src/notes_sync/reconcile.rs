@@ -20,6 +20,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use super::mirror::is_ignored;
 use super::union_merge::{MergeOutcome, MergePlan};
 use crate::forge_skills::node_fs::{self, node_error};
 use crate::transcripts::json::{write_js_number, write_js_string, Json};
@@ -400,10 +401,6 @@ pub fn should_reconcile(
     !marker_present && local_tree_non_empty && remote_has_commits
 }
 
-fn ignored(ignore: &[String], name: &str) -> bool {
-    ignore.iter().any(|i| i == name)
-}
-
 /// Whether `dir` holds at least one non-ignored entry that is not a
 /// directory, at any depth. Missing or unreadable reads as empty.
 pub fn is_notes_tree_non_empty(dir: &Path, ignore: &[String]) -> bool {
@@ -411,7 +408,7 @@ pub fn is_notes_tree_non_empty(dir: &Path, ignore: &[String]) -> bool {
         return false;
     };
     for entry in entries {
-        if ignored(ignore, &entry.name) {
+        if is_ignored(ignore, &entry.name) {
             continue;
         }
         if entry.is_dir {
@@ -445,7 +442,7 @@ fn scan_into(
         return Ok(());
     };
     for entry in entries {
-        if ignored(ignore, &entry.name) {
+        if is_ignored(ignore, &entry.name) {
             continue;
         }
         let abs = dir.join(&entry.name);

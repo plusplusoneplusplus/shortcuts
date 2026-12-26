@@ -12,6 +12,7 @@
 
 use std::path::Path;
 
+use super::mirror::is_ignored;
 use crate::forge_git::repo::{ExecOptions, RepoGit};
 use crate::forge_git::{check_git_argument, check_transport};
 use crate::git::commit::file_bytes_at_commit;
@@ -318,9 +319,7 @@ impl<'a, R: SyncGitRunner> SyncGit<'a, R> {
         let listing = self.run(&["ls-tree", "-r", "--name-only", "-z", rev])?;
         let mut tree = Vec::new();
         for file_path in listing.split('\0') {
-            if file_path.is_empty()
-                || file_path.split('/').any(|seg| ignore.iter().any(|i| i == seg))
-            {
+            if file_path.is_empty() || file_path.split('/').any(|seg| is_ignored(ignore, seg)) {
                 continue;
             }
             match self.runner.file_bytes(rev, file_path)? {
