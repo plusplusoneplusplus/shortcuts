@@ -37,7 +37,7 @@ use std::fs;
 use std::future::Future;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use coc_api_core::sandbox_capacity::{release_slot, take_slot, try_take_slot, PrepareSlots};
 use coc_base::paths::get_wsl_unc_root;
@@ -60,6 +60,8 @@ use crate::sandbox_plan::{parse_request_id, plan_available, plan_repos, same_rep
 use crate::sandbox_repo_url::{parse, ParsedRepoUrl};
 use crate::schedules::js_trim;
 
+#[cfg(test)]
+mod lock_race_tests;
 pub(crate) mod moving;
 
 pub use moving::MovingRepo;
@@ -69,6 +71,12 @@ const DAY_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 const HOUR_MS: f64 = 60.0 * 60.0 * 1000.0;
 const WORKTREE_TIMEOUT_MS: f64 = 600_000.0;
 const SUBMODULE_TIMEOUT_MS: f64 = 300_000.0;
+/// Pauses before each new try of a Git write that failed only because another
+/// git held or moved a ref or lock file of the shared clone: about 4 s in all.
+/// Every sandbox of a repo is a worktree of that clone, so an agent's `git
+/// fetch` or `git push` writes the same refs, and the clone's lock only covers
+/// CoC's own Git.
+const LOCK_RACE_PAUSES_MS: [u64; 4] = [250, 500, 1_000, 2_000];
 const POST_MOVE_ERROR: &str =
     "The sandbox folder was moved and its branches kept, but cleanup failed: ";
 
@@ -115,6 +123,18 @@ fn local_file_message(error: &str) -> String {
         "Sandbox kept: local files could not be saved. Check the server log, then close again."
             .to_owned()
     }
+}
+
+/// Whether git failed only because another git held or moved a ref or lock
+/// file: `cannot lock ref '…': is at … but expected …` (newer git says
+/// `fetching ref … failed: incorrect old value provided`), or `Unable to create
+/// '….lock': File exists` (a ref's lock, or `packed-refs.lock`). Not a
+/// `cannot lock ref` that stays, such as a branch name that clashes with another.
+fn lost_lock_race(message: &str) -> bool {
+    let moved = message.contains("cannot lock ref") && message.contains(" but expected ");
+    moved
+        || message.contains("incorrect old value provided")
+        || message.contains(".lock': File exists")
 }
 
 fn not_found(id: &str) -> Refusal {
@@ -1060,7 +1080,9 @@ impl<H: Host + Send + Sync + 'static> Engine<H> {
             let clone = rules::clone_path(&location, &text(repo, "url"))?;
             if exists(&clone) {
                 let _lock = inner.clone_locks.lock(&clone).await;
-                let _ = inner.git(&["branch", "-D", &branch], &clone).await;
+                // Deleting takes `packed-refs.lock`, which an agent's git may hold.
+                let delete = ["branch", "-D", branch.as_str()];
+                let _ = inner.git_racing(&delete, &clone, Js::Undef).await;
             }
         }
         local_files::remove_all(&inner.data_dir, id)?;
@@ -1529,6 +1551,23 @@ impl<H: Host + Send + Sync> Inner<H> {
         Ok(self.ask_host("git", vec![args, Js::str(cwd), options]).await?.js_string())
     }
 
+    /// [`Self::git_with`], tried again after growing pauses while it fails
+    /// only because another git holds or moved a ref or lock file of the
+    /// shared clone. Any other failure, and the last one, is git's own. Never
+    /// deletes a lock file: the git that made it does.
+    async fn git_racing(&self, args: &[&str], cwd: &str, options: Js) -> Done<String> {
+        let mut pauses = LOCK_RACE_PAUSES_MS.iter();
+        loop {
+            match self.git_with(args, cwd, options.clone()).await {
+                Err(error) if lost_lock_race(&error.message) => match pauses.next() {
+                    Some(&ms) => tokio::time::sleep(Duration::from_millis(ms)).await,
+                    None => return Err(error),
+                },
+                done => return done,
+            }
+        }
+    }
+
     async fn free_bytes(&self, dir: &str) -> Option<f64> {
         match self.ask_host("freeBytes", vec![Js::str(dir)]).await {
             Ok(Js::Num(free)) => Some(free),
@@ -1657,7 +1696,8 @@ impl<H: Host + Send + Sync> Inner<H> {
             fs::write(&key, format!("{}\n", rules::key_of(parsed)))
                 .map_err(|e| node_error(&e, "open", Some(&key), None))?;
         }
-        self.git_with(&fetch, &clone, network).await.map_err(|error| {
+        // An agent's fetch or push in a sandbox may be writing the same refs.
+        self.git_racing(&fetch, &clone, network).await.map_err(|error| {
             match crate::github::response::git_rate_limit_message(&parsed.url, &error.message) {
                 Some(message) => refuse(429, message),
                 None => error,
@@ -1829,7 +1869,8 @@ impl<H: Host + Send + Sync> Inner<H> {
         options.set("timeout", Js::Num(SUBMODULE_TIMEOUT_MS));
         let _lock = self.clone_locks.lock(clone).await;
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        self.git_with(&args, checkout, options).await.map(drop)
+        // The module store is shared: an agent's git may be fetching into it.
+        self.git_racing(&args, checkout, options).await.map(drop)
     }
 
     /// Copy the ignored entries that match the patterns into `target`, never
@@ -2245,7 +2286,7 @@ impl<H: Host + Send + Sync> Inner<H> {
             let _ = self.git(&["worktree", "prune"], clone).await;
             // The checkout may have made the branch already; a fresh worktree makes it again.
             if let Some(branch) = branch {
-                let _ = self.git(&["branch", "-D", branch], clone).await;
+                let _ = self.git_racing(&["branch", "-D", branch], clone, Js::Undef).await;
             }
         }
         false
