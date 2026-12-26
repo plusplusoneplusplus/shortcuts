@@ -1169,6 +1169,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             handler(req, res);
         }
     });
+    // coc-server closes the connections it no longer needs. After a busy moment
+    // Node would close one before it reads the request already waiting on it.
+    server.keepAliveTimeout = 0;
     // Phones: tailnet peers pass auth-sdk's phone gate before any handler, also on a
     // wildcard bind; SSH one-time keys reach only the CreateDevice-only pairing port.
     // While coc-server owns the ports it has checked them, and this checks tailnet peers again.

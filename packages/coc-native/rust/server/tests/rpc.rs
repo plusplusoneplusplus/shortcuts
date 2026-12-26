@@ -17,6 +17,7 @@ use hyper::body::Incoming;
 use hyper::service::service_fn;
 use hyper::{Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
+use tokio::io::AsyncReadExt;
 use tokio::net::TcpListener;
 
 #[derive(Default)]
@@ -166,5 +167,19 @@ async fn a_repo_root_is_unavailable_when_node_is_down() {
     match repo_root(addr, "ws-1").await {
         Err(Answer::Error(error)) => assert_eq!(error.code, Code::Unavailable),
         other => panic!("expected Unavailable, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_dropped_call_says_what_went_wrong() {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let _ = stream.read(&mut [0; 4096]).await;
+    });
+    match get_server(addr).await {
+        Err(RpcError::Transport(error)) => assert!(error.contains(" -> "), "{error}"),
+        other => panic!("expected Transport, got {other:?}"),
     }
 }

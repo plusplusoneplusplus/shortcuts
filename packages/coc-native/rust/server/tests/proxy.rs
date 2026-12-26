@@ -251,6 +251,24 @@ async fn post_bodies_and_keep_alive() {
     }
 }
 
+/// Node never closes them.
+#[tokio::test]
+async fn closes_an_upstream_connection_that_no_request_needs() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (_tx, rx) = watch::channel(Readiness::Ready(listener.local_addr().unwrap()));
+    let proxy = start_proxy(rx).await;
+    let upstream = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut request = [0; 4096];
+        assert!(stream.read(&mut request).await.unwrap() > 0);
+        stream.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n").await.unwrap();
+        tokio::time::timeout(2 * STEP, stream.read(&mut request)).await
+    });
+    let mut sender = connect(proxy).await;
+    assert_eq!(sender.send_request(get("/")).await.unwrap().status(), 200);
+    assert_eq!(upstream.await.unwrap().expect("it is still open").unwrap(), 0);
+}
+
 #[tokio::test]
 async fn streamed_request_body() {
     let (proxy, _) = ready_proxy().await;

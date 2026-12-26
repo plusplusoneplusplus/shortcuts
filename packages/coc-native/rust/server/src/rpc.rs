@@ -18,6 +18,7 @@ use coc_api::v1::{
     ListReposResponse, Repo, Server,
 };
 use coc_api::{Message, Name};
+use coc_base::errors::error_cause_message;
 use coc_native_core::ralph::json::Js;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
@@ -25,14 +26,13 @@ use hyper::client::conn::http1::SendRequest;
 use hyper::header::{self, HeaderValue};
 use hyper::{Request, Response, StatusCode};
 use hyper_util::client::legacy::Client;
-use hyper_util::rt::TokioExecutor;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::sync::mpsc;
 
 use crate::json;
 use crate::node_connections::{self, NodeConnector};
-use crate::proxy::FRONT_HEADER;
+use crate::proxy::{self, FRONT_HEADER};
 use crate::services::{
     failed, node_query_failed, Answer, Code, Codec, ConnectError, RELAYED_PHONE_HEADER,
 };
@@ -46,12 +46,8 @@ pub(crate) const SLOW_QUERY_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Sends the calls that read one whole answer. It keeps their connections for the
 /// next calls: one for each call uses up Windows' ports, which stay taken for
-/// minutes. Node closes a connection it has not heard from for five seconds.
-static CALLS: LazyLock<Client<NodeConnector, Full<Bytes>>> = LazyLock::new(|| {
-    Client::builder(TokioExecutor::new())
-        .pool_idle_timeout(Duration::from_secs(2))
-        .build(NodeConnector)
-});
+/// minutes.
+static CALLS: LazyLock<Client<NodeConnector, Full<Bytes>>> = LazyLock::new(proxy::node_client);
 
 #[derive(Debug)]
 pub enum RpcError {
@@ -85,8 +81,13 @@ pub struct Upstream {
     pub secret: HeaderValue,
 }
 
-fn transport(error: impl std::fmt::Display) -> RpcError {
-    RpcError::Transport(error.to_string())
+fn transport(error: impl std::error::Error + 'static) -> RpcError {
+    RpcError::Transport(with_causes(&error))
+}
+
+/// An error with its causes: a client's own text leaves out what went wrong.
+pub(crate) fn with_causes(error: &(dyn std::error::Error + 'static)) -> String {
+    error_cause_message(error, usize::MAX)
 }
 
 fn no_answer(limit: Duration) -> RpcError {
@@ -368,6 +369,7 @@ impl Lines {
     }
 
     async fn line(&mut self) -> Result<BytesMut, RpcError> {
+        let closed = || RpcError::Transport("the stream closed".into());
         // How much of the buffer is known to hold no line end.
         let mut searched = 0;
         loop {
@@ -375,7 +377,7 @@ impl Lines {
                 return Ok(self.buffer.split_to(searched + end + 1));
             }
             searched = self.buffer.len();
-            let frame = self.body.frame().await.ok_or_else(|| transport("the stream closed"))?;
+            let frame = self.body.frame().await.ok_or_else(closed)?;
             if let Ok(data) = frame.map_err(transport)?.into_data() {
                 self.buffer.extend_from_slice(&data);
             }
