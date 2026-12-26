@@ -1,8 +1,7 @@
 /**
- * The connected accounts must be the same whoever changes and lists them.
- * Three fronts get the same raw HTTP requests: Node owns the account list and
- * `SettingService`, coc-server owns the list and Node calls
- * it, and coc-server owns both. Answers and files must match byte for byte.
+ * The account methods of SettingService asked directly and through the Node
+ * server, which passes them on, in both codecs: the same answers and files byte
+ * for byte, as in the snapshots.
  * No request here reaches a real provider: the Azure CLI is a script, and the
  * GitHub hosts do not exist. rust/server/tests/account_sign_in.rs has the rest.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
@@ -10,7 +9,8 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { expectLogged, loggedAnswer } from './answer-log';
 import { fromJsonString, toBinary, type DescMessage } from '@bufbuild/protobuf';
 import { SettingService } from '@plusplusoneplusplus/coc-api';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
@@ -41,17 +41,18 @@ const AZ_LIST = JSON.stringify([
 const DEFAULT = (id: string) => ({ account: { id, isDefault: true }, updateMask: 'isDefault' });
 
 describe.skipIf(why !== undefined)(`Rust front accounts${why ? ` [skipped: ${why}]` : ''}`, () => {
+    /** Asked through its Node server, and directly. */
     let fronts: RustFront[] = [];
+    let log: unknown[];
+    let kept = 'none';
+    beforeEach(() => { log = []; });
+    afterEach(() => { expectLogged(log); });
     const tools = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-accounts-tools-'));
     beforeAll(async () => {
         fs.writeFileSync(path.join(tools, 'az'), `#!/bin/sh\n[ -f '${tools}/broken' ] && { echo 'please log in' >&2; exit 1; }\n[ "$1" = login ] && { echo 'open the page https://microsoft.com/devicelogin and enter the code XYZ789 to authenticate.' >&2; exec sleep 1; }\ncat <<'END'\n${AZ_LIST}\nEND\n`, { mode: 0o755 });
         fs.writeFileSync(path.join(tools, 'hosts.yml'), 'ghe.invalid:\n  users:\n    dana: {}\n    "../x": {}\n  user: erin\n');
-        fronts = await Promise.all([
-            { COC_STORE_OWNER_ACCOUNTS: 'node', COC_SERVICE_OWNER_SETTING_SERVICE: 'node' },
-            { COC_STORE_OWNER_ACCOUNTS: 'server', COC_SERVICE_OWNER_SETTING_SERVICE: 'node' },
-            { COC_STORE_OWNER_ACCOUNTS: 'server', COC_SERVICE_OWNER_SETTING_SERVICE: 'server' },
-        ].map(env => startRustFront('127.0.0.1', {
-            ...env, COC_SECRET_STORE: 'file', COC_GITHUB_CLIENT_ID: '', GH_CONFIG_DIR: tools,
+        fronts = await Promise.all([1, 2].map(() => startRustFront('127.0.0.1', {
+            COC_SECRET_STORE: 'file', COC_GITHUB_CLIENT_ID: '', GH_CONFIG_DIR: tools,
             ...(process.platform === 'win32' ? {} : { PATH: `${tools}:${process.env.PATH}` }),
         })));
     }, 180_000);
@@ -74,7 +75,7 @@ describe.skipIf(why !== undefined)(`Rust front accounts${why ? ` [skipped: ${why
         const answers: unknown[] = [];
         for (const type of types) {
             const body = type === 'application/json' ? JSON.stringify(request) : proto;
-            const res = await fetch(new URL(`/rpc/coc.v1.SettingService/${SettingService.method[method].name}`, front.url), {
+            const res = await fetch(new URL(`/rpc/coc.v1.SettingService/${SettingService.method[method].name}${front === fronts[0] ? '?node' : ''}`, front.url), {
                 method: 'POST', headers: { 'content-type': type, 'accept-encoding': 'identity' }, body,
             });
             answers.push(res.status, res.headers.get('content-type'), Buffer.from(await res.arrayBuffer()).toString('latin1'));
@@ -87,6 +88,9 @@ describe.skipIf(why !== undefined)(`Rust front accounts${why ? ` [skipped: ${why
         const name = `${method} ${JSON.stringify(request)}`;
         expect([first[0], first[3]], `${name}: ${String(first[2])}`).toEqual([status, status]);
         for (const other of others) {expect(other, name).toEqual(first);}
+        const file = String(first[6]);
+        log.push([loggedAnswer(name, status, String(first[2]), { [tools]: '<tools>' }), ...(file === kept ? [] : [file])]);
+        kept = file;
         return first;
     }
 
@@ -172,10 +176,10 @@ describe.skipIf(why !== undefined)(`Rust front accounts${why ? ` [skipped: ${why
         }
         await same('listAccounts', {});
         store('{');
-        // Node asks GitHub about the token first; coc-server sends no token while the file is damaged.
+        // No token is sent to GitHub while the file is damaged.
         for (const [method, request] of [['createAccount', { githubToken: { token: 'ghp_x', host: 'ghe.invalid' } }], ['listAccounts', { verify: true }], ['deleteAccount', { id: 'pat' }]] as const) {
             const answers = await Promise.all(fronts.map(front => send(front, method, request)));
-            expect(answers.map(answer => [answer[0], answer[6]]), method).toEqual(fronts.map((_, i) => [method === 'createAccount' && i < 2 ? 503 : 500, '{']));
+            expect(answers.map(answer => [answer[0], answer[6]]), method).toEqual(fronts.map(() => [500, '{']));
         }
         store(undefined);
         await same('listAccounts', {});

@@ -1,22 +1,19 @@
+/**
+ * SettingService as coc-server answers it, without a Node server.
+ * `rust-front-settings.conformance.test.ts` has what goes through the Node server.
+ */
 import * as fs from 'fs';
-import * as http from 'http';
-import type { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fromJson, toJson, type JsonValue } from '@bufbuild/protobuf';
 import { ValueSchema, type Value } from '@bufbuild/protobuf/wkt';
 import { Code } from '@connectrpc/connect';
-import { SettingScopeKind, SettingService, SettingSource, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
-import { CopilotSDKService } from '../../src/agents';
+import { createCocClient, createCocTransport, SettingScopeKind, SettingService, SettingSource } from '@plusplusoneplusplus/coc-api';
 import { ADMIN_SETTING_DEFINITIONS } from '@plusplusoneplusplus/coc-shared/coc';
-import { RuntimeConfigService } from '../../src/config/runtime-config-service';
-import { loadConfigFile } from '../../src/config';
-import { createExecutionServer } from '../../src/server';
 import { readPreferences, readRepoPreferences, writePreferences, writeRepoPreferences } from '../../src/server/preferences-handler';
-import type { SyncEngine } from '../../src/server/sync/sync-engine';
-import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
-import { registerSettingService } from '../../src/server/rpc/setting-service';
+import { createExecutionServer, type RustServer } from '../helpers/rust-server';
+import { safeRmSync } from '../helpers/safe-rm';
 
 const v = (json: JsonValue): Value => fromJson(ValueSchema, json);
 const json = (values: Record<string, Value>) => Object.fromEntries(Object.entries(values).map(([k, x]) => [k, toJson(ValueSchema, x)]));
@@ -24,20 +21,28 @@ const SERVER = { kind: SettingScopeKind.SERVER };
 const USER = { kind: SettingScopeKind.USER };
 const workspace = (id: string) => ({ kind: SettingScopeKind.WORKSPACE, id });
 
-it('reports file, default and runtime sources through the server with a preloaded config file', async () => {
-    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-settings-sources-'));
-    const configPath = path.join(dataDir, 'config.yaml');
-    fs.writeFileSync(configPath, 'browserControl:\n  enabled: true\nclaude:\n  enabled: false\n');
-    const aiService = new CopilotSDKService();
-    vi.spyOn(aiService, 'listModels').mockResolvedValue([]);
-    vi.spyOn(aiService, 'isAvailable').mockResolvedValue({ available: false });
-    let server: Awaited<ReturnType<typeof createExecutionServer>> | undefined;
-    try {
-        server = await createExecutionServer({
-            port: 0, host: '127.0.0.1', dataDir, configPath, fileConfig: loadConfigFile(configPath), aiService,
-        });
-        const settings = createCocClient(SettingService, createCocTransport({ baseUrl: server.url }));
-        const result = await settings.getSettings({ scope: SERVER, keys: ['browserControl.enabled', 'claude.enabled', 'serve.port', 'parallel'] });
+describe('SettingService in coc-server', () => {
+    let tmpDir: string;
+    let configPath: string;
+    let server: RustServer | undefined;
+
+    const start = async (fileConfig?: object) => { server = await createExecutionServer({ dataDir: tmpDir, fileConfig }); };
+    const client = () => createCocClient(SettingService, createCocTransport({ baseUrl: server!.url }));
+
+    beforeEach(() => {
+        tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-settings-rpc-'));
+        configPath = path.join(tmpDir, 'config.yaml');
+    });
+
+    afterEach(async () => {
+        await server?.close();
+        server = undefined;
+        safeRmSync(tmpDir);
+    });
+
+    it('reports file, default and runtime sources', async () => {
+        await start({ browserControl: { enabled: true }, claude: { enabled: false } });
+        const result = await client().getSettings({ scope: SERVER, keys: ['browserControl.enabled', 'claude.enabled', 'serve.port', 'parallel'] });
         expect(json(result.values)).toMatchObject({ 'browserControl.enabled': true, 'claude.enabled': false });
         expect(toJson(ValueSchema, result.defaults['browserControl.enabled']!)).toBe(false);
         expect(result.sources['browserControl.enabled']).toBe(SettingSource.FILE);
@@ -45,82 +50,34 @@ it('reports file, default and runtime sources through the server with a preloade
         expect(result.sources['parallel']).toBe(SettingSource.DEFAULT);
         expect(result.sources['serve.host']).toBe(SettingSource.RUNTIME);
         expect(result.sources['serve.port']).toBe(SettingSource.RUNTIME);
-    } finally {
-        await server?.close();
-        aiService.dispose();
-        fs.rmSync(dataDir, { recursive: true, force: true });
-    }
-});
+    });
 
-it('starts with retired OpenCode routing and lets the Settings client read and save it', async () => {
-    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-settings-retired-provider-'));
-    const configPath = path.join(dataDir, 'config.yaml');
-    fs.writeFileSync(configPath, [
-        'opencode:',
-        '  enabled: false',
-        'features:',
-        '  autoAgentProviderRouting: true',
-        'agentProviderRouting:',
-        '  auto:',
-        '    rules:',
-        '      - provider: opencode',
-        '      - provider: claude',
-        '    fallbackProvider: copilot',
-    ].join('\n'));
-    const service = new CopilotSDKService();
-    vi.spyOn(service, 'listModels').mockResolvedValue([]);
-    vi.spyOn(service, 'isAvailable').mockResolvedValue({ available: false });
-    let server: Awaited<ReturnType<typeof createExecutionServer>> | undefined;
-    try {
-        server = await createExecutionServer({ port: 0, host: '127.0.0.1', dataDir, configPath, aiService: service });
-        const settings = createCocClient(SettingService, createCocTransport({ baseUrl: server.url }));
-        const read = await settings.getSettings({ scope: SERVER, keys: ['agentProviderRouting.auto'] });
+    it('starts with retired OpenCode routing and lets the Settings client read and save it', async () => {
+        await start({
+            opencode: { enabled: false },
+            features: { autoAgentProviderRouting: true },
+            agentProviderRouting: { auto: { rules: [{ provider: 'opencode' }, { provider: 'claude' }], fallbackProvider: 'copilot' } },
+        });
+        const read = await client().getSettings({ scope: SERVER, keys: ['agentProviderRouting.auto'] });
         const routing = toJson(ValueSchema, read.values['agentProviderRouting.auto']!);
         expect(routing).toMatchObject({ rules: [{ provider: 'claude' }], fallbackProvider: 'copilot' });
-        await settings.updateSettings({ scope: SERVER, values: { 'agentProviderRouting.auto': v(routing) } });
+        await client().updateSettings({ scope: SERVER, values: { 'agentProviderRouting.auto': v(routing) } });
         expect(fs.readFileSync(configPath, 'utf8')).not.toContain('provider: opencode');
-    } finally {
-        await server?.close();
-        service.dispose();
-        fs.rmSync(dataDir, { recursive: true, force: true });
-    }
-});
-
-describe('Connect RPC: SettingService', () => {
-    let tmpDir: string;
-    let configPath: string;
-    let runtimeConfig: RuntimeConfigService;
-    let rpcServer: http.Server;
-    let baseUrl: string;
-    let syncEngine: { start: ReturnType<typeof vi.fn> };
-    let onRepoPreferencesChanged: ReturnType<typeof vi.fn>;
-
-    beforeEach(async () => {
-        tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-settings-rpc-'));
-        configPath = path.join(tmpDir, 'config.yaml');
-        runtimeConfig = new RuntimeConfigService({ configPath });
-        syncEngine = { start: vi.fn().mockResolvedValue(undefined) };
-        onRepoPreferencesChanged = vi.fn();
-        const handleRpc = createRpcHandler(router => registerSettingService(router, {
-            dataDir: tmpDir,
-            runtimeConfig,
-            getSyncEngine: id => (id === 'notes' ? syncEngine as unknown as SyncEngine : undefined),
-            onRepoPreferencesChanged,
-        }));
-        rpcServer = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
-        await new Promise<void>(resolve => rpcServer.listen(0, '127.0.0.1', resolve));
-        baseUrl = `http://127.0.0.1:${(rpcServer.address() as AddressInfo).port}`;
     });
 
-    afterEach(async () => {
-        rpcServer.closeAllConnections();
-        await new Promise<void>(resolve => rpcServer.close(() => resolve()));
-        fs.rmSync(tmpDir, { recursive: true, force: true });
+    it('reads typing-suggestion diagnostics only when named and never saves them', async () => {
+        await start();
+        const key = 'promptAutocomplete.status';
+        expect(json((await client().getSettings({ scope: SERVER, keys: [key] })).values)).toEqual({ [key]: {} });
+        expect(json((await client().getSettings({ scope: SERVER })).values)).not.toHaveProperty(key);
+        await expect(client().updateSettings({ scope: SERVER, values: { [key]: v({}) } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(client().updateSettings({ scope: SERVER, removeKeys: [key] })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        expect(fs.existsSync(path.join(tmpDir, 'preferences.json'))).toBe(false);
     });
-
-    const client = () => createCocClient(SettingService, createCocTransport({ baseUrl }));
 
     describe('SERVER scope', () => {
+        beforeEach(() => start());
+
         it('checks a Claude proxy at its health address without sending a credential', async () => {
         const seen: http.IncomingMessage[] = [];
         let status = 200;
@@ -147,9 +104,8 @@ describe('Connect RPC: SettingService', () => {
             expect(Object.keys(all.values)).toEqual(expect.arrayContaining(['serve', 'features']));
             expect(all.revision).toBe(0n);
             expect(toJson(ValueSchema, all.defaults['serve.port']!)).toBe(4000);
-            expect(all.sources['serve.port']).toBe(SettingSource.DEFAULT);
-            const some = await client().getSettings({ scope: SERVER, keys: ['serve.port', 'no.such.key'] });
-            expect(json(some.values)).toEqual({ 'serve.port': 4000 });
+            const some = await client().getSettings({ scope: SERVER, keys: ['parallel', 'timeout', 'no.such.key'] });
+            expect(json(some.values)).toEqual({ parallel: toJson(ValueSchema, all.defaults.parallel!) });
         });
 
         it('writes through the config file, bumps the revision and keeps other keys', async () => {
@@ -191,29 +147,26 @@ describe('Connect RPC: SettingService', () => {
             }
         });
 
-        it.each<[string, JsonValue]>([
-            ['parallel', 0],
-            ['timeout', 0],
-            ['toolCompactness', 4],
-            ['toolCompactness', 1.5],
-            ['copilot.transformTransport', 'ftp'],
-            ['chat.followUpSuggestions.count', 6],
-            ['features.mcpServer', 'yes'],
-            ['serve.serverName', 'x'.repeat(65)],
-            ['parallel', null],
-        ])('rejects %s = %j without writing', async (key, bad) => {
-            await expect(client().updateSettings({ scope: SERVER, values: { [key]: v(bad) } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        it('rejects a bad value without writing, and takes good ones', async () => {
+            const before = fs.readFileSync(configPath, 'utf8');
+            const bad: [string, JsonValue][] = [
+                ['parallel', 0],
+                ['timeout', 0],
+                ['toolCompactness', 4],
+                ['toolCompactness', 1.5],
+                ['copilot.transformTransport', 'ftp'],
+                ['chat.followUpSuggestions.count', 6],
+                ['features.mcpServer', 'yes'],
+                ['serve.serverName', 'x'.repeat(65)],
+                ['parallel', null],
+            ];
+            for (const [key, value] of bad) {
+                await expect(client().updateSettings({ scope: SERVER, values: { [key]: v(value) } }), key).rejects.toMatchObject({ code: Code.InvalidArgument });
+            }
             expect((await client().getSettings({ scope: SERVER })).revision).toBe(0n);
-            expect(fs.existsSync(configPath)).toBe(false);
-        });
-
-        it.each<[string, JsonValue]>([
-            ['toolCompactness', 0],
-            ['toolCompactness', 3],
-            ['chat.followUpSuggestions.count', 5],
-            ['timeout', null],
-        ])('accepts %s = %j', async (key, good) => {
-            await expect(client().updateSettings({ scope: SERVER, values: { [key]: v(good) } })).resolves.toBeDefined();
+            expect(fs.readFileSync(configPath, 'utf8')).toBe(before);
+            const good: [string, JsonValue][] = [['toolCompactness', 0], ['toolCompactness', 3], ['chat.followUpSuggestions.count', 5], ['timeout', null]];
+            for (const [key, value] of good) {await client().updateSettings({ scope: SERVER, values: { [key]: v(value) } });}
         });
 
         it('rejects keys that are not editable settings and empty updates', async () => {
@@ -223,6 +176,8 @@ describe('Connect RPC: SettingService', () => {
     });
 
     describe('USER scope', () => {
+        beforeEach(() => start());
+
         it('reads, merges and removes global preferences without touching repo preferences', async () => {
             expect(json((await client().getSettings({ scope: USER })).values)).toEqual({});
             writeRepoPreferences(tmpDir, 'r', { lastModel: 'gpt-4' });
@@ -253,6 +208,8 @@ describe('Connect RPC: SettingService', () => {
     });
 
     describe('WORKSPACE and PROJECT scope', () => {
+        beforeEach(() => start());
+
         it('keeps each workspace separate and deep-merges nested preferences', async () => {
             await client().updateSettings({ scope: workspace('a'), values: { lastModels: v({ ask: 'gpt-4' }), lastDepth: v('deep') } });
             const res = await client().updateSettings({ scope: workspace('a'), values: { lastModels: v({ task: 'claude' }) } });
@@ -266,16 +223,6 @@ describe('Connect RPC: SettingService', () => {
             await client().updateSettings({ scope: workspace('a'), values: { defaultModel: v('gpt-4'), linkedRepoIds: v(['x']), lastDepth: v('deep') } });
             const res = await client().updateSettings({ scope: workspace('a'), values: { defaultModel: v(''), linkedRepoIds: v([]) }, removeKeys: ['lastDepth'] });
             expect(json(res.values)).toEqual({});
-        });
-
-        it('applies live effects: sync engine and repo-preference listeners', async () => {
-            await client().updateSettings({ scope: workspace('notes'), values: { sync: v({ gitRemote: 'git@example.com:u/notes.git', intervalMinutes: 10 }) } });
-            expect(syncEngine.start).toHaveBeenCalledWith('git@example.com:u/notes.git', 10);
-            expect(onRepoPreferencesChanged).toHaveBeenCalledWith('notes', expect.objectContaining({ sync: expect.any(Object) }));
-            syncEngine.start.mockClear();
-            await client().updateSettings({ scope: workspace('notes'), values: { autoPull: v({ enabled: true, intervalMinutes: 15 }) } });
-            expect(syncEngine.start).not.toHaveBeenCalled();
-            expect(onRepoPreferencesChanged).toHaveBeenLastCalledWith('notes', expect.objectContaining({ autoPull: { enabled: true, intervalMinutes: 15 } }));
         });
 
         it('requires an id, and has no chat-scoped settings yet', async () => {

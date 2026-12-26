@@ -1,8 +1,8 @@
 /**
  * What `coc-server` asks this process for when it completes prompts itself
  * (`rust/server/src/prompt_completion.rs` in coc-native): which agent the
- * server runs on, and how its tool starts. No agent when this process has to
- * ask it (Freehand).
+ * server runs on, and how its tool starts. No agent for Freehand, which
+ * completes nothing.
  */
 import { ClaudeSDKService, CodexSDKService, CopilotSDKService, type ISDKService } from '../../agents';
 import { launchOrError } from '../../agents/server-agent-catalog';

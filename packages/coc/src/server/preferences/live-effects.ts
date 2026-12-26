@@ -11,15 +11,12 @@ export interface RepoPreferencesLiveEffectsOptions {
 export interface ApplyRepoPreferencesLiveEffectsOptions extends RepoPreferencesLiveEffectsOptions {
     workspaceId: string;
     preferences: PerRepoPreferences;
-    patch?: PerRepoPreferences;
-    kind: 'replace' | 'patch';
+    /** The notes sync settings may have changed. */
+    syncChanged: boolean;
 }
 
 export function applyRepoPreferencesLiveEffects(options: ApplyRepoPreferencesLiveEffectsOptions): void {
-    const shouldApplySync = options.kind === 'replace'
-        ? options.preferences.sync !== undefined
-        : options.patch?.sync !== undefined;
-    if (shouldApplySync && options.getSyncEngine) {
+    if (options.syncChanged && options.preferences.sync !== undefined && options.getSyncEngine) {
         const engine = options.getSyncEngine(options.workspaceId);
         if (engine) {
             const gitRemote = options.preferences.sync?.gitRemote ?? '';
@@ -33,13 +30,11 @@ export function applyRepoPreferencesLiveEffects(options: ApplyRepoPreferencesLiv
         }
     }
 
-    // Notify on any patch, not just the sections that happened to need it first.
+    // Notify on any change, not just the sections that happened to need it first.
     // Every listener re-reads the preference it cares about and no-ops when it is
     // unchanged, so an extra notification is cheap — whereas a missing one leaves
-    // a live timer stale until the next restart. A `PATCH` touching only
-    // `autoPull` used to fall through here and never re-arm its pull timer.
-    const shouldNotifyRepoPreferences = options.kind === 'replace' || options.patch !== undefined;
-    if (shouldNotifyRepoPreferences && options.onRepoPreferencesChanged) {
+    // a live timer stale until the next restart.
+    if (options.onRepoPreferencesChanged) {
         Promise.resolve(options.onRepoPreferencesChanged(options.workspaceId, options.preferences)).catch(error => {
             logPreferenceEffectError(
                 options,

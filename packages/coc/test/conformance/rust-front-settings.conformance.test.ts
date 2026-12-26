@@ -1,13 +1,13 @@
 /**
- * Settings must give the same answers and the same files whoever answers the
- * call: coc-server (COC_SERVICE_OWNER_SETTING_SERVICE=server with the accounts
- * store) and a Node server, which saves through it, get the same requests. Runs
- * with COC_CONFORMANCE_TARGET=rust-front.
+ * SettingService asked directly and through the Node server, which passes it
+ * on: the same answers and the same files, as in the snapshots. Runs with
+ * COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { expectLogged, loggedAnswer } from './answer-log';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();
@@ -20,26 +20,34 @@ const USER = { kind: 'SETTING_SCOPE_KIND_USER' };
 const REPO = { kind: 'SETTING_SCOPE_KIND_WORKSPACE', id: '<repo>' };
 const PROJECT = { kind: 'SETTING_SCOPE_KIND_PROJECT', id: 'p1' };
 
+/** A map's keys come in any order. */
+const sorted = (value: unknown): unknown => Array.isArray(value) ? value.map(sorted) : value && typeof value === 'object'
+    ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, held]) => [key, sorted(held)])) : value;
+
 describe.skipIf(why !== undefined)(`Rust front settings${why ? ` [skipped: ${why}]` : ''}`, () => {
+    /** Asked through its Node server, and directly. */
     let sides: [node: Side, rust: Side];
     let dir: string;
+    let log: unknown[];
+    let kept: Record<string, string | null> = {};
 
-    const post = (side: Side, service: string, method: string, body: Body) => fetch(`${side.front.url}/rpc/coc.v1.${service}/${method}`, {
+    beforeEach(() => { log = []; });
+    afterEach(() => { expectLogged(log); });
+
+    const post = (side: Side, service: string, method: string, body: Body) => fetch(`${side.front.url}/rpc/coc.v1.${service}/${method}${side === sides?.[0] ? '?node' : ''}`, {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body).replaceAll('<repo>', side.repo),
     });
 
     beforeAll(async () => {
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-settings-')));
-        const start = async (owner: string): Promise<Side> => {
-            const front = await startRustFront('127.0.0.1', {
-                COC_SERVICE_OWNER_SETTING_SERVICE: owner, COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_ACCOUNTS: owner,
-            });
-            const side = { front, repo: '', root: path.join(dir, owner) };
+        const start = async (name: string): Promise<Side> => {
+            const front = await startRustFront('127.0.0.1');
+            const side = { front, repo: '', root: path.join(dir, name) };
             fs.mkdirSync(path.join(side.root, 'docs'), { recursive: true });
             const made = await (await post(side, 'ProjectService', 'CreateRepo', { rootPath: side.root, name: 'settings' })).json() as { repo: { id: string } };
             return { ...side, repo: made.repo.id };
         };
-        sides = await Promise.all([start('node'), start('server')]);
+        sides = await Promise.all([start('node'), start('rust')]);
     }, 180_000);
     afterAll(async () => {
         await Promise.all((sides ?? []).map(side => side.front.close()));
@@ -67,6 +75,9 @@ describe.skipIf(why !== undefined)(`Rust front settings${why ? ` [skipped: ${why
         const asked = `${method} ${JSON.stringify(body)}`;
         expect(answers[1], asked).toEqual(answers[0]);
         expect(answers[0].json.code, `${asked}: ${JSON.stringify(answers[0].json)}`).toBe(code);
+        const changed = Object.entries(answers[0].files).filter(([name, text]) => text !== (kept[name] ?? null));
+        kept = answers[0].files;
+        log.push([loggedAnswer(asked, code ? 400 : 200, JSON.stringify(sorted(answers[0].json))), ...changed.map(([name, text]) => `${name}: ${text}`)]);
         return answers[0].json;
     };
     const get = (scope: Body | undefined, keys: string[] = [], code?: string) => same('GetSettings', { scope, keys }, code);
@@ -141,6 +152,16 @@ describe.skipIf(why !== undefined)(`Rust front settings${why ? ` [skipped: ${why
         await save(SERVER, { 'browser.approvedSites': ['ftp://example.com'] }, [], 'invalid_argument');
         await save(SERVER, { 'browser.approvedSites': [1] }, [], 'invalid_argument');
         await save(SERVER, { 'browser.approvedSites': 'x' }, [], 'invalid_argument');
+        await save(SERVER, { 'browser.approvedSites': ['https://MAIL.Google.com:443/inbox', 'http://GOOGLE.com./other'] });
+        for (const url of [
+            '', 'https://', 'https:example.com', 'https:///example.com',
+            'file:///tmp/page', 'javascript:alert(1)',
+            'https://user:pass@example.com', 'https://user@example.com', 'https://@example.com',
+            '\nhttps://example.com', 'https://example.com/\\other',
+            'https://*.example.com', 'https://%2A.example.com', 'https://com', 'https://co.uk', 'https://github.io',
+            'https://bad_host.com', 'https://example..com', 'https://-bad.com',
+            'https://example.com/\npath', 'https://localhost', 'http://127.0.0.1',
+        ]) {await save(SERVER, { 'browser.approvedSites': ['example.com', url] }, [], 'invalid_argument');}
         await save(SERVER, { 'integrations.tavilyApiKey': ' ' }, [], 'invalid_argument');
         await save(SERVER, { 'integrations.hasTavilyApiKey': true }, [], 'invalid_argument');
         await save(SERVER, {}, ['integrations.adoOrgUrl', 'browser.approvedSites']);
@@ -190,20 +211,6 @@ describe.skipIf(why !== undefined)(`Rust front settings${why ? ` [skipped: ${why
                 const answer = await (await post(side, 'ExtensionService', 'ListExtensions', { kinds: ['EXTENSION_KIND_PLUGIN'] })).json() as Body;
                 expect(answer.code).toBe(code);
             }
-        }
-    });
-
-    // Last: it changes only the second server.
-    it('has one live config, whichever process saves', async () => {
-        const [, { front }] = sides;
-        const ask = async (method: string, node: boolean, body: Body) => (await fetch(`${front.url}/rpc/coc.v1.SettingService/${method}${node ? '?node' : ''}`, {
-            method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ scope: SERVER, ...body }),
-        })).json() as Promise<{ values: Body; revision: string }>;
-        for (const [node, timeout] of [[true, 71], [false, 72], [true, 73]] as const) {
-            const saved = await ask('UpdateSettings', node, { values: { timeout } });
-            const read = await Promise.all([true, false].map(from => ask('GetSettings', from, { keys: ['timeout'] })));
-            expect(read[0]).toEqual(read[1]);
-            expect([read[0].values, read[0].revision]).toEqual([{ timeout }, saved.revision]);
         }
     });
 });

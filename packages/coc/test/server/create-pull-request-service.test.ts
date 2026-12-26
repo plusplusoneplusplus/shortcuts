@@ -504,9 +504,7 @@ describe('defaultPullRequestsApi', () => {
     });
 
     it('maps a bound account that needs sign-in to not-logged-in', async () => {
-        const { getAccountsService } = await import('../../src/server/accounts/accounts-service');
-        const accounts = getAccountsService(dataDir);
-        await accounts.setRules([{ pattern: 'github.com', login: 'octocat' }]);
+        await fsp.writeFile(path.join(dataDir, 'accounts.json'), JSON.stringify({ accounts: [], defaults: {}, rules: [{ pattern: 'github.com', login: 'octocat' }], bindings: [] }));
         await expect(defaultPullRequestsApi(GH_URL, dataDir)).rejects.toMatchObject({ code: 'not-logged-in' });
     });
 });

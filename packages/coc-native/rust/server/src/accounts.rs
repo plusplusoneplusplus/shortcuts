@@ -2,8 +2,7 @@
 //! messages; `connect` talks to the providers, `access` checks what a token can
 //! do and `sign_ins` holds the device sign-ins in progress.
 //!
-//! The Node implementation is coc's `server/rpc/account-settings.ts`. After a
-//! change Node is told (`accounts-changed`): it points agents' Git at the
+//! After a change Node is told (`accounts-changed`): it points agents' Git at the
 //! accounts. It is told too when a read here finds the file damaged or whole
 //! again. Every method that needs the list reads it first, so a damaged file is
 //! an error before anything is changed.
@@ -97,6 +96,14 @@ fn invalid(message: &str) -> Answer {
     ConnectError::new(Code::InvalidArgument, message).into()
 }
 
+fn not_open() -> Answer {
+    ConnectError::new(Code::Unavailable, "the accounts are not open yet").into()
+}
+
+fn unknown_sign_in() -> Answer {
+    ConnectError::new(Code::NotFound, "Unknown sign-in").into()
+}
+
 fn unknown_account() -> Answer {
     ConnectError::new(Code::NotFound, "Unknown account").into()
 }
@@ -112,13 +119,12 @@ pub struct Service {
 }
 
 impl Service {
-    /// Run `work` on the data directory, off the async threads. Declines until
-    /// Node has opened the store.
+    /// Run `work` on the data directory, off the async threads.
     async fn blocking<T: Send + 'static>(
         &self,
         work: impl FnOnce(&Path) -> T + Send + 'static,
     ) -> Result<T, Answer> {
-        let data_dir = self.store.data_dir().ok_or(Answer::Decline)?.to_owned();
+        let data_dir = self.store.data_dir().ok_or_else(not_open)?.to_owned();
         tokio::task::spawn_blocking(move || work(Path::new(&data_dir)))
             .await
             .map_err(|_| internal("internal error"))
@@ -129,18 +135,10 @@ impl Service {
         if self.damaged.swap(listed.is_err(), Ordering::Relaxed) != listed.is_err() {
             rpc::send_event(&self.node, CHANGED_EVENT, &serde_json::json!({})).await;
         }
-        listed.map_err(|error| internal(&error))?.ok_or(Answer::Decline)
+        listed.map_err(|error| internal(&error))
     }
 
-    /// The list after a change here. Declining now would have Node make the
-    /// change again.
-    async fn read_changed(&self) -> Result<ListAccountsResponse, Answer> {
-        let list = self.blocking(listed).await?;
-        list.map_err(|error| internal(&error))?
-            .ok_or_else(|| internal("the accounts can't be read after the change"))
-    }
-
-    /// The accounts with their rules and bindings; Declines what Node answers.
+    /// The accounts with their rules and bindings.
     pub async fn listing(&self) -> Result<ListAccountsResponse, Answer> {
         self.read().await
     }
@@ -171,7 +169,7 @@ impl Service {
         let mut list = self.read().await?;
         if req.verify {
             self.verify(&list.accounts).await?;
-            list = self.read_changed().await?;
+            list = self.read().await?;
         }
         if req.azure_cli {
             match self.azure_cli_accounts().await {
@@ -329,16 +327,8 @@ impl Service {
         &self,
         req: GetAccountSignInRequest,
     ) -> Result<GetAccountSignInResponse, Answer> {
-        let sign_in = self.sign_ins.get(&req.id).ok_or_else(|| self.unknown_sign_in())?;
+        let sign_in = self.sign_ins.get(&req.id).ok_or_else(unknown_sign_in)?;
         Ok(GetAccountSignInResponse { sign_in: Some(sign_in) })
-    }
-
-    /// Node has its own sign-ins while it owns the store.
-    fn unknown_sign_in(&self) -> Answer {
-        match self.store.data_dir() {
-            Some(_) => ConnectError::new(Code::NotFound, "Unknown sign-in").into(),
-            None => Answer::Decline,
-        }
     }
 
     async fn delete_sign_in(
@@ -348,7 +338,7 @@ impl Service {
         if self.sign_ins.cancel(&req.id) {
             Ok(DeleteAccountSignInResponse {})
         } else {
-            Err(self.unknown_sign_in())
+            Err(unknown_sign_in())
         }
     }
 
@@ -387,7 +377,7 @@ impl Service {
         if !changed.truthy() {
             return Err(unknown_account());
         }
-        let list = self.read_changed().await?;
+        let list = self.read().await?;
         let updated = list.accounts.into_iter().find(|a| a.id == account.id);
         Ok(UpdateAccountResponse { account: Some(updated.ok_or_else(unknown_account)?) })
     }
@@ -395,11 +385,12 @@ impl Service {
 
 /// `ListAccounts`' answer from the files, or the error of a damaged file.
 /// `None`: it holds a value of a type no version wrote, which Node answers.
-fn listed(data_dir: &Path) -> Result<Option<ListAccountsResponse>, String> {
+fn listed(data_dir: &Path) -> Result<ListAccountsResponse, String> {
     let file = accounts::load(data_dir)?;
     let op = Js::obj(vec![("op", Js::str("list")), ("file", file.clone())]);
     let accounts = accounts::run(&op)?;
-    Ok(list_message(data_dir, &file, &accounts))
+    list_message(data_dir, &file, &accounts)
+        .ok_or_else(|| "accounts.json has an entry that can't be read".to_owned())
 }
 
 fn list_message(data_dir: &Path, file: &Js, list: &Js) -> Option<ListAccountsResponse> {

@@ -1,5 +1,5 @@
 //! `GetSettings` and `UpdateSettings` answered here, and what Node is told.
-//! That the answers and files equal Node's is checked by coc's
+//! The answers and files are kept in the snapshots of coc's
 //! `test/conformance/rust-front-settings.conformance.test.ts`.
 
 mod common;
@@ -77,14 +77,6 @@ async fn saved_repo_settings_are_reported_to_node() {
     let event =
         |sync: &str| format!("repo-settings-saved {}", json!({ "workspaceId": "r", "sync": sync }));
     assert_eq!(events, [event("same"), event("changed"), event("changed")]);
-}
-
-#[tokio::test]
-async fn updates_are_nodes_until_the_store_is_here() {
-    let front = Front::start("SETTING_SERVICE").await;
-    let update =
-        json!({ "scope": { "kind": "SETTING_SCOPE_KIND_USER" }, "values": { "theme": "dark" } });
-    assert_eq!(front.rpc(UPDATE, update).await, "node");
 }
 
 #[tokio::test]

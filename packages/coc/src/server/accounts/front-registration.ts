@@ -5,12 +5,18 @@
  * GitHub host, and that the accounts changed. An answer never holds a token.
  */
 import * as path from 'path';
+import { githubRepoOfRemote } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { FrontRegistration } from '../front-events';
-import { githubReposOn } from '../rpc/account-settings';
 import { notifyAccountsChanged } from './accounts-store';
 import { accountContextForRoot } from './git-credentials';
 import { githubTokenStoreOptions } from './github-tokens';
+
+/** Repos of this server (every registered workspace) that use `host`. */
+async function githubReposOn(store: Pick<ProcessStore, 'getWorkspaces'>, host: string): Promise<string[]> {
+    const workspaces = await store.getWorkspaces().catch(() => []);
+    return workspaces.flatMap(ws => ws.remoteUrl ? [githubRepoOfRemote(ws.remoteUrl, host)] : []).filter((r): r is string => Boolean(r));
+}
 
 export function accountsFrontRegistration({ dataDir, store }: { dataDir: string; store: ProcessStore }): FrontRegistration {
     return {

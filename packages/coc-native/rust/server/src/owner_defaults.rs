@@ -235,7 +235,7 @@ mod tests {
         assert!(only_here(RUNS) && !only_here(QUEUE));
         assert!(
             only_here("COC_SERVICE_OWNER_COMMENT_SERVICE")
-                && !only_here("COC_SERVICE_OWNER_SETTING_SERVICE")
+                && !only_here("COC_SERVICE_OWNER_GIT_SERVICE")
         );
         assert!(with(&[(QUEUE, "node")]).contains(&RUNS.to_owned()));
     }

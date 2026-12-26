@@ -77,7 +77,7 @@ describe('notes sync in coc-server', () => {
     it('tells it about a changed remote, and syncs through it', async () => {
         const engine = new FrontSyncEngine('my_work');
         applyRepoPreferencesLiveEffects({
-            workspaceId: 'my_work', preferences: { sync: { gitRemote: 'r' } }, patch: { sync: { gitRemote: 'r' } }, kind: 'patch', getSyncEngine: () => engine,
+            workspaceId: 'my_work', preferences: { sync: { gitRemote: 'r' } }, syncChanged: true, getSyncEngine: () => engine,
         });
         expect(front.call).toHaveBeenLastCalledWith('notes_sync', 'changed', { repoId: 'my_work', sync: true });
         front.call.mockResolvedValue({ enabled: true });

@@ -446,9 +446,6 @@ impl Stores {
         if let Some(catalog) = &self.agent_catalog {
             catalog.register(&mut registry);
         }
-        if let Some(completion) = &self.prompt_completion {
-            completion.register(&mut registry);
-        }
         if let Some(skills) = &self.chat_skills {
             skills.register(&mut registry);
         }

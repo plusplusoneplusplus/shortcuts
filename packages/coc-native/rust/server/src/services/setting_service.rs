@@ -1,21 +1,15 @@
 //! `coc.v1.SettingService` methods answered by this front.
 //!
-//! `CheckClaudeProxy` reads and writes no store and needs nothing only the
-//! Node server knows, so it is answered the same from either process. The
-//! account methods are in `accounts.rs`, served while this front owns the
-//! `accounts` store.
-//! `GetSettings` and `UpdateSettings` take each key to where it is kept:
-//! `settings.rs` for the config and preference files, `setting_keys.rs` for the
-//! rest. `UpdateSettings` stays Node's until this front owns the `settings`
-//! store. The Node implementations are in coc's `server/rpc/setting-service.ts`
-//! and `setting-keys.ts`; both take the `claude.baseUrl` rule from
-//! `coc_base::claude_proxy`.
+//! The account methods are in `accounts.rs`. `GetSettings` and
+//! `UpdateSettings` take each key to where it is kept: `settings.rs` for the
+//! config and preference files, `setting_keys.rs` for the rest.
 
 use coc_api::v1::{
     CheckClaudeProxyRequest, CheckClaudeProxyResponse, GetSettingsRequest, GetSettingsResponse,
     UpdateSettingsRequest, UpdateSettingsResponse,
 };
 use coc_base::claude_proxy::{is_valid_base_url, INVALID_BASE_URL};
+use coc_base::store_owner::StoreId;
 
 use crate::accounts::{self, Providers};
 use crate::live_config::LiveConfig;
@@ -27,41 +21,40 @@ use super::{failed, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::rpc::Upstream;
 
 pub const SERVICE: &str = "SettingService";
+pub const STORES: &[StoreId] = &[StoreId::Settings, StoreId::Accounts];
 pub const CHECK_CLAUDE_PROXY: &str = "coc.v1.SettingService/CheckClaudeProxy";
 pub const GET_SETTINGS: &str = "coc.v1.SettingService/GetSettings";
 const UPDATE_SETTINGS: &str = "coc.v1.SettingService/UpdateSettings";
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
-    let accounts = context.stores.accounts.as_ref();
-    let accounts = accounts
-        .map(|store| accounts::register(registry, &context.node, store, Providers::default()));
-    let live = context.stores.settings.clone();
-    let keys = SettingKeys::new(accounts)
-        .with_completion(context.stores.prompt_completion.clone());
+    registry.register_unary(CHECK_CLAUDE_PROXY, |req: CheckClaudeProxyRequest| async move {
+        Ok(check_claude_proxy(&req.base_url).await?)
+    });
+    let stores = &context.stores;
+    let (Some(live), Some(accounts)) = (stores.settings.clone(), stores.accounts.as_ref()) else {
+        return;
+    };
+    let accounts = accounts::register(registry, &context.node, accounts, Providers::default());
+    let keys = SettingKeys::new(accounts, stores.prompt_completion.clone());
     let service = Settings { node: context.node.clone(), live, keys };
     let reader = service.clone();
     registry.register_unary(GET_SETTINGS, move |request| {
         let service = reader.clone();
         async move { service.get(request).await }
     });
-    if context.stores.settings.is_some() {
-        registry.register_unary(UPDATE_SETTINGS, move |request| {
-            let service = service.clone();
-            // Its own task: a client that goes away must not leave a saved
-            // change that Node never hears of.
-            let work = tokio::spawn(async move { service.update(request).await });
-            async move { work.await.unwrap_or_else(|e| Err(failed("saving the settings", e))) }
-        });
-    }
-    registry.register_unary(CHECK_CLAUDE_PROXY, |req: CheckClaudeProxyRequest| async move {
-        Ok(check_claude_proxy(&req.base_url).await?)
+    registry.register_unary(UPDATE_SETTINGS, move |request| {
+        let service = service.clone();
+        // Its own task: a client that goes away must not leave a saved
+        // change that Node never hears of.
+        let work = tokio::spawn(async move { service.update(request).await });
+        async move { work.await.unwrap_or_else(|e| Err(failed("saving the settings", e))) }
     });
 }
 
 #[derive(Clone)]
 struct Settings {
     node: Upstream,
-    live: Option<LiveConfig>,
+    live: LiveConfig,
     keys: SettingKeys,
 }
 
@@ -114,11 +107,11 @@ impl Settings {
         let needs_repo =
             keys.any(|key| settings::is_task_key(key) || SettingKeys::is_instructions(key));
         let id = scope.filter(|_| needs_repo).map_or("", |scope| scope.id.as_str());
-        Ok(Context::ask(&self.node, id).await?.with_live(self.live.clone()))
+        Ok(Context::ask(&self.node, id).await?.with_live(Some(self.live.clone())))
     }
 }
 
-/// Try the proxy's `/health` address, with the same texts and codes as Node.
+/// Try the proxy's `/health` address.
 pub async fn check_claude_proxy(base_url: &str) -> Result<CheckClaudeProxyResponse, ConnectError> {
     if base_url.is_empty() {
         return Err(ConnectError::new(Code::InvalidArgument, "Enter the proxy address first."));

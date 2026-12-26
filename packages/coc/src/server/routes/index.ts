@@ -54,7 +54,6 @@ import { refreshPullRequestList } from '../repos/pull-request-checks';
 import { RepoTreeService } from '../repos/tree-service';
 import { registerNotesImageRoutes } from '../notes/notes-handler';
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
-import { createPromptSuggestionOps, type PromptSuggestionOps } from '../processes/prompt-suggestion-ops';
 import { TaskGroupService } from '../task-groups/task-group-service';
 import { syncRalphSessionToTaskGroup } from '../task-groups/feature-sync';
 import { registerRalphSessionChangeListener } from '@plusplusoneplusplus/coc-native';
@@ -114,7 +113,7 @@ import { fromProjectUsageResponse } from '../workspaces/project-usage-message';
 import type { ProjectFrontDeps } from '../workspaces/front-projects';
 import type { SandboxServiceDeps } from '../rpc/sandbox-service';
 import type { AgentProvidersFrontDeps } from '../agent-providers/front-agent-providers';
-import type { SettingServiceDeps } from '../rpc/setting-service';
+import type { SettingsFrontDeps } from '../preferences/front-registration';
 import { checkSdkAvailability } from '../agent-providers/sdk-availability';
 import { agentCatalogInServer } from '../../agents/server-agent-catalog';
 import { readServerQuota } from '../agent-providers/front-agent-providers';
@@ -257,10 +256,9 @@ export interface RpcRouteDeps {
     /** Teams/WhatsApp connection ops (rpc/messaging-connections.ts). */
     messagingConnections: MessagingConnectionOps;
     notesMirror: NotesMirrorOps;
-    preferences: Omit<SettingServiceDeps, 'runtimeConfig'>;
+    preferences: Omit<SettingsFrontDeps, 'runtimeConfig' | 'store'>;
     projectActivity: ProjectActivityOps;
     projects: ProjectFrontDeps;
-    promptSuggestions: PromptSuggestionOps;
     providers?: AgentProvidersFrontDeps;
     queue: QueueOps;
     ralphSessions: RalphSessionOps;
@@ -650,7 +648,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     });
     registerNotesImageRoutes(routes, store, dataDir);
 
-    const promptSuggestions = createPromptSuggestionOps(store, dataDir, resolvedAiService);
     const taskGroupService = TaskGroupService.fromProcessStore(store);
     registerRalphSessionChangeListener(dataDir, record => {
         try {
@@ -1390,7 +1387,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             compactFromMessaging,
             workspaceDirectory,
             chatMessages,
-            promptSuggestions,
             chatUpdates,
             chatActions,
             ralphSessions,

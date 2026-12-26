@@ -1,10 +1,7 @@
 /**
- * The end suggested for a prompt that someone is typing must be the same
- * whoever suggests it: this process (default), or coc-server when it has the
- * chat database and starts the agents' tools
- * (COC_STORE_OWNER_SQLITE and COC_STORE_OWNER_AGENT_CATALOG=server). Both read
- * the same history and ask the scripted Copilot, Codex or Claude tool, and what
- * the tool was told must match too. This test process stands in for the Node server.
+ * The end coc-server suggests for a prompt that someone is typing, and what it
+ * tells the scripted Copilot, Codex or Claude tool for it, as in the snapshots.
+ * This test process stands in for the Node server.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import { spawn, type ChildProcess } from 'child_process';
@@ -13,21 +10,22 @@ import * as http from 'http';
 import type { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { toJson } from '@bufbuild/protobuf';
+import { ValueSchema } from '@bufbuild/protobuf/wkt';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { InternalChannelClient } from '@plusplusoneplusplus/coc-native';
-import { ChatService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { ChatService, createCocClient, createCocTransport, SettingScopeKind, SettingService } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { query } from '../../src/agents/claude-cli/query';
 import { ClaudeSDKService } from '../../src/agents/claude-sdk-service';
 import { CodexSDKService } from '../../src/agents/codex-sdk-service';
-import { CopilotCliClient } from '../../src/agents/copilot-cli/client';
 import { CopilotSDKService } from '../../src/agents/copilot-sdk-service';
 import { agentLaunch } from '../../src/agents/server-agent-catalog';
 import type { ISDKService } from '../../src/agents/types';
 import { setFrontSecret } from '../../src/server/front';
 import { createFrontEventHandler } from '../../src/server/front-events';
 import { promptCompletionFrontRegistration } from '../../src/server/processes/prompt-completion-front';
-import { createPromptSuggestionOps, type PromptSuggestionOps } from '../../src/server/processes/prompt-suggestion-ops';
+import { expectLogged } from './answer-log';
 import { builtCocServer, rustFrontUnavailable } from './targets';
 
 const why = rustFrontUnavailable();
@@ -45,24 +43,23 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
     let server: http.Server;
     let baseUrl: string;
     let store: SqliteProcessStore;
-    let node: PromptSuggestionOps;
     let copilot: CopilotSDKService;
     let internal: InternalChannelClient;
     let agents: { codex: CodexSDKService; claude: ClaudeSDKService };
     const toolLog = (agent: 'codex' | 'claude') => path.join(dir, `${agent}-tools.log`);
     const completionAi: { current?: ISDKService } = {};
-    /** The questions coc-server left to this process. */
-    let declined = 0;
+    /** What was suggested in this test, and what the tool was told. */
+    let log: unknown[] = [];
     /** The server is up once the chat database is open, as with `coc serve`. */
     let up = false;
     const saved = { ...process.env };
 
-    const log = (owner: 'node' | 'server') => path.join(dir, `${owner}.log`);
+    const cliLog = () => path.join(dir, 'server.log');
     const catalogClients = new Set<string>();
     /** What a tool was told since the last look, without the ids. */
-    const told = (owner: 'node' | 'server') => {
-        const lines = fs.existsSync(log(owner)) ? fs.readFileSync(log(owner), 'utf8').split('\n').filter(Boolean) : [];
-        fs.rmSync(log(owner), { force: true });
+    const told = () => {
+        const lines = fs.existsSync(cliLog()) ? fs.readFileSync(cliLog(), 'utf8').split('\n').filter(Boolean) : [];
+        fs.rmSync(cliLog(), { force: true });
         const records = lines.map(line => JSON.parse(line.replace(UUID, '<id>')) as { cli: string; method?: string; params?: Record<string, unknown>; answer?: unknown });
         for (const line of records) {
             if (line.method === 'models.list') {catalogClients.add(line.cli);}
@@ -78,17 +75,21 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
             .completePrompt({ prefix, projectId: workspaceId, chatId: processId, surface, mode });
         return { completion, source, historySource };
     };
-    /** Both suggest the same; what they suggest, and what the tool was told. */
-    async function both(request: Ask) {
-        const before = declined;
-        const rust = await ask(request);
-        expect(declined, 'answered by coc-server').toBe(before);
-        const ours = await node.complete(request);
-        expect(rust, JSON.stringify(request)).toEqual({ completion: ours.completion ?? '', source: ours.source ?? '', historySource: ours.historySource ?? '' });
-        const [here, there] = [told('node'), told('server')];
-        expect(there, JSON.stringify(request)).toEqual(here);
-        return { ...rust, prompts: there.filter(line => line.method === 'session.send').map(line => String(line.params!.prompt)), lines: there };
+    /** The suggestion, and what the tool was told. */
+    async function suggested(request: Ask) {
+        const answer = await ask(request);
+        const lines = told();
+        log.push({ request, answer, lines: plain(lines) });
+        return { ...answer, prompts: lines.filter(line => line.method === 'session.send').map(line => String(line.params!.prompt)), lines };
     }
+    /** Without this machine's folders. */
+    const plain = (lines: unknown) => JSON.parse(JSON.stringify(lines).replaceAll(JSON.stringify(os.homedir()).slice(1, -1), '<home>').replaceAll(JSON.stringify(dir).slice(1, -1), '<dir>').replaceAll(JSON.stringify(process.cwd()).slice(1, -1), '<cwd>')) as unknown;
+    /** What the settings say about the model. */
+    const status = async () => {
+        const { values } = await createCocClient(SettingService, createCocTransport({ baseUrl }))
+            .getSettings({ scope: { kind: SettingScopeKind.SERVER }, keys: ['promptAutocomplete.status'] });
+        return toJson(ValueSchema, values['promptAutocomplete.status']);
+    };
 
     beforeAll(async () => {
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-completion-')));
@@ -98,12 +99,11 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
         process.env.COPILOT_HOME = path.join(dir, 'copilot');
         prefer({ enabled: true });
 
-        const env = (owner: 'node' | 'server') => ({ ...process.env, FAKE_COPILOT_LOG: log(owner), FAKE_COPILOT_LOG_CLI: '1' }) as Record<string, string>;
+        const env = { ...process.env, FAKE_COPILOT_LOG: cliLog(), FAKE_COPILOT_LOG_CLI: '1' } as Record<string, string>;
         copilot = new CopilotSDKService();
         Object.assign(copilot, {
             availabilityCache: { available: true, sdkPath: COPILOT },
-            createClient: async () => new CopilotCliClient({ command: process.execPath, args: [COPILOT], env: env('node') }),
-            catalogLaunch: async () => agentLaunch(process.execPath, [COPILOT], env('server')),
+            catalogLaunch: async () => agentLaunch(process.execPath, [COPILOT], env),
         });
         completionAi.current = copilot;
         Object.assign(process.env, { FAKE_CODEX_LOG: toolLog('codex'), FAKE_CLAUDE_LOG: toolLog('claude'), FAKE_LOG_PARAMS: '1' });
@@ -116,13 +116,12 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
         });
 
         const answer = createFrontEventHandler([{ queries: {
+            'settings-context': async () => ({ dataDir: path.join(dir, 'data'), configPath: path.join(dir, 'data', 'config.yaml'), revision: 0, address: null, repoRoot: null, trustedDirs: [] }),
             'prompt-completion': body => promptCompletionFrontRegistration({ completionAi: completionAi.current }).queries!['prompt-completion'](body),
         } }]);
         server = http.createServer((req, res) => {
             if (answer(req, res)) {return;}
-            const completion = req.url?.endsWith('/CompletePrompt');
-            if (completion) {declined++;}
-            res.writeHead((req.url === '/api/health' && up) || completion ? 200 : 404, { 'content-type': 'application/json' });
+            res.writeHead(req.url === '/api/health' && up ? 200 : 404, { 'content-type': 'application/json' });
             res.end('{}');
         });
         await new Promise<void>(resolve => { server.listen(0, '127.0.0.1', resolve); });
@@ -130,7 +129,7 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
         front = spawn(builtCocServer(), ['--port', '0', '--node', process.execPath, '--entry', CHILD], {
             env: {
                 ...process.env, FRONT_INFO_FILE: info, FRONT_NODE_PORT: String((server.address() as AddressInfo).port),
-                COC_STORE_OWNER_AGENT_CATALOG: 'server', COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server',
+                COC_STORE_OWNER_AGENT_CATALOG: 'server', COC_STORE_OWNER_SQLITE: 'server',
             },
             stdio: ['ignore', 'ignore', 'pipe'],
         });
@@ -147,6 +146,7 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
         // As `coc serve` does before it opens the database.
         internal = new InternalChannelClient(channel);
         await internal.call('sqlite', 'open', { dataDir });
+        await internal.call('settings', 'open-config', { configPath: path.join(dataDir, 'config.yaml') });
         up = true;
         while (!stderr.includes('[coc-server] ready')) {
             if (Date.now() > deadline || front.exitCode !== null) {throw new Error(`coc-server did not get ready: ${stderr}`);}
@@ -162,7 +162,6 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
         await chat('one', 'ws-a', 'Fix the login page', 1, ['now add a test for 100% of it', 'and push it']);
         await chat('two', 'ws-a', 'Fix the login page', 2);
         await chat('three', 'ws-b', 'Fix the build — 日本語 too', 3, ['now rename it']);
-        node = createPromptSuggestionOps(store, dataDir, copilot);
     }, 120_000);
 
     afterAll(async () => {
@@ -181,27 +180,25 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
         fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }, 60_000);
 
-    beforeEach(() => { completionAi.current = copilot; });
+    beforeEach(() => { completionAi.current = copilot; log = []; });
+    afterEach(() => { expectLogged(log); });
 
     it('asks something small at the start, so the first real one is quick', async () => {
-        const prompts = (owner: 'node' | 'server') => fs.existsSync(log(owner)) ? fs.readFileSync(log(owner), 'utf8') : '';
-        for (const owner of ['node', 'server'] as const) {
-            await expect.poll(() => prompts(owner), { timeout: 20_000 }).toContain('session.detach');
-        }
-        expect(told('server')).toEqual(told('node'));
+        await expect.poll(() => fs.existsSync(cliLog()) ? fs.readFileSync(cliLog(), 'utf8') : '', { timeout: 20_000 }).toContain('session.detach');
+        log.push(plain(told()));
     }, 60_000);
 
     it('suggests nothing when it is off, or for a text too short or too long', async () => {
         for (const preference of [undefined, { enabled: false }]) {
             prefer(preference);
-            expect((await both({ prefix: 'Fix the' })).completion).toBe('');
+            expect((await suggested({ prefix: 'Fix the' })).completion).toBe('');
         }
         prefer({ enabled: true });
-        for (const prefix of ['', '  ', ' ab', 'x'.repeat(501)]) {expect((await both({ prefix })).lines).toEqual([]);}
+        for (const prefix of ['', '  ', ' ab', 'x'.repeat(501)]) {expect((await suggested({ prefix })).lines).toEqual([]);}
     }, 60_000);
 
     it('takes the end from earlier prompts', async () => {
-        const history = (prefix: string) => both({ prefix, mode: 'history' });
+        const history = (prefix: string) => suggested({ prefix, mode: 'history' });
         expect(await history('  fix the l')).toMatchObject({ completion: 'ogin page', source: 'history', historySource: 'initial', prompts: [] });
         expect(await history('now add a test for 100%')).toMatchObject({ completion: ' of it', historySource: 'follow-up' });
         expect((await history('Fix the build — 日')).completion).toBe('本語 too');
@@ -210,7 +207,7 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
 
     it('asks the model with the closest prompts, and refuses it every permission', async () => {
         prefer({ enabled: true, ai: { model: 'fake-large' } });
-        const found = await both({ prefix: 'Fix the lo complete: gin form', workspaceId: 'ws-a', processId: 'one', surface: 'queue' });
+        const found = await suggested({ prefix: 'Fix the lo complete: gin form', workspaceId: 'ws-a', processId: 'one', surface: 'queue' });
         expect(found).toMatchObject({ completion: 'gin form', source: 'ai', historySource: '' });
         expect(found.prompts).toHaveLength(1);
         expect(found.prompts[0]).toContain('- and push it');
@@ -220,27 +217,25 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
 
     it('chooses a model from the live catalog and never replaces an unavailable explicit model', async () => {
         prefer({ enabled: true });
-        const found = await both({ prefix: 'Dynamic complete: model', mode: 'ai' });
+        const found = await suggested({ prefix: 'Dynamic complete: model', mode: 'ai' });
         expect(found.lines.find(line => line.method === 'session.model.switchTo')!.params).toMatchObject({ modelId: 'fake-large', reasoningEffort: 'low' });
         prefer({ enabled: true, ai: { model: 'retired-model' } });
-        expect(await both({ prefix: 'Unavailable complete: hidden', mode: 'ai' })).toMatchObject({ completion: '', prompts: [] });
+        expect(await suggested({ prefix: 'Unavailable complete: hidden', mode: 'ai' })).toMatchObject({ completion: '', prompts: [] });
         prefer({ enabled: true });
     }, 60_000);
 
     it('reports unusable replies and skips only automatic models after three in a row', async () => {
         prefer({ enabled: true });
         for (let i = 0; i < 3; i++) {
-            expect(await both({ prefix: `Unusable reply number ${i}`, mode: 'ai' })).toMatchObject({ completion: '' });
-            const status = (await internal.call<{ status: object }>('prompt_completion', 'status')).status;
-            expect(status).toEqual(await node.status!());
-            expect(status).toEqual(i < 2 ? {
+            expect(await suggested({ prefix: `Unusable reply number ${i}`, mode: 'ai' })).toMatchObject({ completion: '' });
+            expect(await status()).toEqual(i < 2 ? {
                 model: 'fake-large', error: 'Model "fake-large" answered, but not with a usable suggestion.',
             } : { model: 'fake-small' });
         }
-        const next = await both({ prefix: 'After unusable replies complete: recovered', mode: 'ai' });
+        const next = await suggested({ prefix: 'After unusable replies complete: recovered', mode: 'ai' });
         expect(next.lines.find(line => line.method === 'session.create')!.params).toMatchObject({ model: 'fake-small' });
         prefer({ enabled: true, ai: { model: 'fake-large' } });
-        const explicit = await both({ prefix: 'Explicit retry complete: restored', mode: 'ai' });
+        const explicit = await suggested({ prefix: 'Explicit retry complete: restored', mode: 'ai' });
         expect(explicit.lines.find(line => line.method === 'session.create')!.params).toMatchObject({ model: 'fake-large' });
         prefer({ enabled: true });
     }, 60_000);
@@ -248,33 +243,32 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
     it('keeps a working model after three null replies and clears its prior failures', async () => {
         prefer({ enabled: true });
         for (let i = 0; i < 2; i++) {
-            await both({ prefix: `Invalid before null ${i}`, mode: 'ai' });
+            await suggested({ prefix: `Invalid before null ${i}`, mode: 'ai' });
         }
         for (let i = 0; i < 3; i++) {
-            expect(await both({ prefix: `Valid null ${i} no suggestion`, mode: 'ai' })).toMatchObject({ completion: '' });
-            expect((await internal.call<{ status: object }>('prompt_completion', 'status')).status).toEqual({ model: 'fake-large' });
-            expect(await node.status!()).toEqual({ model: 'fake-large' });
+            expect(await suggested({ prefix: `Valid null ${i} no suggestion`, mode: 'ai' })).toMatchObject({ completion: '' });
+            expect(await status()).toEqual({ model: 'fake-large' });
         }
     }, 60_000);
 
     it('keeps an answer for the same text, and asks again for another place', async () => {
         const text = { prefix: 'Keep this complete: around', workspaceId: 'ws-a' };
-        expect((await both(text)).prompts).toHaveLength(1);
-        expect(await both(text)).toMatchObject({ completion: 'around', prompts: [] });
-        expect((await both({ ...text, workspaceId: 'ws-b' })).prompts).toHaveLength(1);
-        expect((await both({ ...text, surface: 'follow-up' })).prompts).toHaveLength(1);
-        expect((await both({ ...text, surface: 'elsewhere' })).prompts).toEqual([]);
+        expect((await suggested(text)).prompts).toHaveLength(1);
+        expect(await suggested(text)).toMatchObject({ completion: 'around', prompts: [] });
+        expect((await suggested({ ...text, workspaceId: 'ws-b' })).prompts).toHaveLength(1);
+        expect((await suggested({ ...text, surface: 'follow-up' })).prompts).toHaveLength(1);
+        expect((await suggested({ ...text, surface: 'elsewhere' })).prompts).toEqual([]);
     }, 60_000);
 
     it('falls back to history only when it may, and when the model says nothing it can use', async () => {
         for (const mode of ['ai', 'hybrid', undefined, 'odd']) {
-            expect((await both({ prefix: 'Fix the login', mode })).completion, String(mode)).toBe(mode === 'ai' ? '' : ' page');
+            expect((await suggested({ prefix: 'Fix the login', mode })).completion, String(mode)).toBe(mode === 'ai' ? '' : ' page');
         }
         prefer({ enabled: true, ai: { enabled: false } });
-        expect((await both({ prefix: 'Fix the log' })).prompts).toEqual([]);
-        expect((await both({ prefix: 'Fix the log', mode: 'ai' })).prompts).toHaveLength(1);
+        expect((await suggested({ prefix: 'Fix the log' })).prompts).toEqual([]);
+        expect((await suggested({ prefix: 'Fix the log', mode: 'ai' })).prompts).toHaveLength(1);
         prefer({ enabled: true, ai: { includeGlobalHistory: true, maxHistoryItems: 1, maxCompletionChars: 20 } });
-        const everywhere = await both({ prefix: 'Fix the complete: much too long for this one' });
+        const everywhere = await suggested({ prefix: 'Fix the complete: much too long for this one' });
         expect(everywhere).toMatchObject({ completion: '' });
         expect(everywhere.prompts[0]).toContain('Past prompts');
     }, 60_000);
@@ -284,26 +278,20 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
         const started = Date.now();
         const text = { prefix: 'Fix the login please wait' };
         expect(await ask(text)).toMatchObject({ completion: '' });
-        expect(await node.complete(text)).toEqual({ completion: null });
         // Nobody waits for the CLI to hear it.
-        for (const owner of ['node', 'server'] as const) {
-            await expect.poll(() => fs.readFileSync(log(owner), 'utf8'), { timeout: 10_000 }).toMatch(/session\.abort[^]*session\.detach/);
-        }
-        expect(told('server')).toEqual(told('node'));
+        await expect.poll(() => fs.readFileSync(cliLog(), 'utf8'), { timeout: 10_000 }).toMatch(/session\.abort[^]*session\.detach/);
+        log.push(plain(told()));
         expect(Date.now() - started).toBeLessThan(10_000);
         prefer({ enabled: true });
         const next = { prefix: 'After that complete: it works' };
         expect(await ask(next)).toMatchObject({ completion: 'it works', source: 'ai' });
-        expect(await node.complete(next)).toMatchObject({ completion: 'it works', source: 'ai' });
-        for (const owner of ['node', 'server'] as const) {told(owner);}
+        told();
     }, 60_000);
 
     it('starts the tool again when it is gone', async () => {
         expect((await ask({ prefix: 'Fix the login crash now' })).completion).toBe('');
-        expect(await node.complete({ prefix: 'Fix the login crash now' })).toEqual({ completion: null });
-        told('node');
-        told('server');
-        expect((await both({ prefix: 'Once more complete: with feeling' })).completion).toBe('with feeling');
+        told();
+        expect((await suggested({ prefix: 'Once more complete: with feeling' })).completion).toBe('with feeling');
     }, 60_000);
 
     describe.each(['codex', 'claude'] as const)('a server that runs on %s', agent => {
@@ -331,20 +319,13 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
 
         it('asks its model the same', async () => {
             const model = agent === 'claude' ? 'sonnet' : 'my-model';
-            // Off while it is made: it would ask something small at the start.
-            prefer({ enabled: false });
-            const ours = createPromptSuggestionOps(store, path.join(dir, 'data'), service);
             prefer({ enabled: true, ai: { model } });
             for (const mode of ['ai', 'hybrid']) {
                 const text = { prefix: 'Fix the login please', workspaceId: 'ws-a', mode };
-                const before = declined;
-                const rust = await ask(text);
+                const answer = await ask(text);
                 const there = heard();
-                expect(declined, 'answered by coc-server').toBe(before);
-                const node = await ours.complete(text);
-                expect(rust).toEqual({ completion: node.completion ?? '', source: node.source ?? '', historySource: node.historySource ?? '' });
                 expect(there).toContain(model);
-                expect(lines(there)).toEqual(lines(heard()));
+                log.push({ text, answer, there: plain(lines(there)) });
             }
         }, 60_000);
 
@@ -358,12 +339,9 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
         }, 60_000);
     });
 
-    it('leaves the model of an agent that only Node runs to Node', async () => {
+    it('takes the end from history for an agent that completes nothing', async () => {
         completionAi.current = undefined;
-        const before = declined;
-        await ask({ prefix: 'Fix the login', mode: 'history' });
-        expect(declined).toBe(before);
-        await ask({ prefix: 'Fix the login' });
-        expect(declined).toBe(before + 1);
+        expect(await suggested({ prefix: 'Fix the login' })).toMatchObject({ completion: ' page', source: 'history', prompts: [] });
+        expect((await suggested({ prefix: 'Fix the login', mode: 'ai' })).completion).toBe('');
     }, 60_000);
 });

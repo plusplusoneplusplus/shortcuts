@@ -2,10 +2,7 @@
 //! integration credentials (`providers.json`), the browser tool's "Always
 //! allow" sites, account rules and bindings, and a repo's custom instruction
 //! files. Each is read only when named and written like any other key; a
-//! removed key clears it. Was coc's `server/rpc/setting-keys.ts`.
-//!
-//! The account keys need the `accounts` store; without it they are Node's, and
-//! an update that names one is declined before anything is written.
+//! removed key clears it.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -72,19 +69,14 @@ fn find<'a>(scope: &SettingScope, key: &'a str) -> Option<Key<'a>> {
 
 #[derive(Clone)]
 pub struct SettingKeys {
-    /// The account settings, while this process owns them.
-    accounts: Option<Accounts>,
+    accounts: Accounts,
+    /// `None` while this process completes no prompts.
     completion: Option<PromptCompletion>,
 }
 
 impl SettingKeys {
-    pub fn new(accounts: Option<Accounts>) -> Self {
-        SettingKeys { accounts, completion: None }
-    }
-
-    pub fn with_completion(mut self, completion: Option<PromptCompletion>) -> Self {
-        self.completion = completion;
-        self
+    pub fn new(accounts: Accounts, completion: Option<PromptCompletion>) -> Self {
+        SettingKeys { accounts, completion }
     }
 
     /// Whether `key` is one of these at this scope.
@@ -111,8 +103,11 @@ impl SettingKeys {
             let Some(key) = find(scope, name) else { continue };
             let value = match key {
                 Key::PromptAutocompleteStatus => {
-                    let completion = self.completion.as_ref().ok_or(Answer::Decline)?;
-                    Some(completion.served_status().await?.ok_or(Answer::Decline)?)
+                    let status = match &self.completion {
+                        Some(completion) => completion.served_status().await?,
+                        None => None,
+                    };
+                    Some(status.unwrap_or(Js::Obj(Vec::new())))
                 }
                 Key::AdoOrgUrl => {
                     let url = providers(&context.data_dir).prop("ado").prop("orgUrl");
@@ -125,7 +120,7 @@ impl SettingKeys {
                 }
                 Key::ApprovedSites => Some(browser_sites::list(&sites_args(context, Js::Undef))),
                 Key::AccountRules => {
-                    let rules = self.accounts()?.listing().await?.rules;
+                    let rules = self.accounts.listing().await?.rules;
                     let rule = |rule: coc_api::v1::AccountRule| {
                         let (pattern, login) = (Js::Str(rule.pattern), Js::Str(rule.login));
                         Js::obj(vec![("pattern", pattern), ("login", login)])
@@ -133,7 +128,7 @@ impl SettingKeys {
                     Some(Js::Arr(rules.into_iter().map(rule).collect()))
                 }
                 Key::AccountBinding(host) => {
-                    let bindings = self.accounts()?.listing().await?.bindings;
+                    let bindings = self.accounts.listing().await?.bindings;
                     let bound = bindings.into_iter().find(|binding| {
                         binding.scope() == binding_scope(scope)
                             && binding.key == scope.id
@@ -173,8 +168,8 @@ impl SettingKeys {
             return Err(invalid(format!("read-only settings: {}", read_only.join(", "))));
         }
         if found.iter().any(|(_, key, _)| is_account_key(*key)) {
-            // Declines here, before the first write, when Node has to answer.
-            self.accounts()?.listing().await?;
+            // A damaged accounts file is an error before the first write.
+            self.accounts.listing().await?;
         }
         for (name, key, value) in found {
             self.write_one(context, scope, name, key, value).await?;
@@ -214,7 +209,7 @@ impl SettingKeys {
                 };
                 let rules = rules
                     .ok_or_else(|| invalid("accounts.rules must be a list of {pattern, login}"))?;
-                let refused = self.accounts()?.set_rules(Js::Arr(rules)).await?;
+                let refused = self.accounts.set_rules(Js::Arr(rules)).await?;
                 if refused.is_empty() {
                     return Ok(());
                 }
@@ -231,8 +226,8 @@ impl SettingKeys {
                     Some(_) => return Err(invalid(format!("{name} must be a string"))),
                 };
                 let login = Some(login).filter(|login| !login.is_empty());
-                let (accounts, kind) = (self.accounts()?, binding_scope(scope));
-                accounts.set_binding(kind, &scope.id, &host, login).await
+                let kind = binding_scope(scope);
+                self.accounts.set_binding(kind, &scope.id, &host, login).await
             }
             Key::Instructions(file) => {
                 let dir = instruction_dir(context, scope)?;
@@ -248,10 +243,6 @@ impl SettingKeys {
                 saved.map_err(|error| failed("saving the repo's instructions", error))
             }
         }
-    }
-
-    fn accounts(&self) -> Result<&Accounts, Answer> {
-        self.accounts.as_ref().ok_or(Answer::Decline)
     }
 }
 

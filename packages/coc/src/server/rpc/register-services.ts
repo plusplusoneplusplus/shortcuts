@@ -11,7 +11,7 @@
 
 import type { ChangeFeed } from './change-feed';
 import type { ConnectRouter } from '@connectrpc/connect';
-import { AutomationService, ChatService, CommentService, createEventService, EventService, ExtensionService, FileService, ProjectService, PullRequestService, SandboxService, ServerService, WorkItemService } from '@plusplusoneplusplus/coc-api';
+import { AutomationService, ChatService, CommentService, createEventService, EventService, ExtensionService, FileService, ProjectService, PullRequestService, SandboxService, ServerService, SettingService, WorkItemService } from '@plusplusoneplusplus/coc-api';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { RpcRouteDeps } from '../routes';
 import { createBatchReads } from './batch-reads';
@@ -27,7 +27,6 @@ import { openExtensionCanvas } from './open-extension-canvas';
 import { registerPeerService } from './peer-service';
 import { FrontPeerChannel, registerFrontPeerService } from '../peers/front-peer-channel';
 import type { PeerChannel } from '../peers/peer-channel';
-import { registerSettingService, type SettingServiceDeps } from './setting-service';
 import { watchFrontLogs } from '../logging/front-logs';
 import type { CanvasExtensionOps } from '../canvas-extensions/canvas-extension-ops';
 
@@ -45,7 +44,6 @@ export interface RpcServerContext {
     getWsServer: GitServiceDeps['getWsServer'];
     notesGitTimerManager: GitServiceDeps['notesGitTimerManager'];
     autoPullManager: GitServiceDeps['autoPullManager'];
-    runtimeConfig: SettingServiceDeps['runtimeConfig'];
     /** Told of what the services here change. */
     changes?: ChangeFeed;
     /** The server-to-server event channel; absent leaves PeerService unimplemented. */
@@ -100,12 +98,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         ...createDeviceMethods({ dataDir: ctx.dataDir, ...ctx.devices }).methods,
     });
 
-    registerSettingService(router, {
-        ...deps.preferences,
-        promptSuggestions: deps.promptSuggestions,
-        runtimeConfig: ctx.runtimeConfig,
-        store: ctx.store,
-    });
+    registerInCocServer(router, SettingService, 'Settings need');
 
     registerInCocServer(router, WorkItemService, 'My Work lists need');
 
