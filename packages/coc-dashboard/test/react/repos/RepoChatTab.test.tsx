@@ -373,10 +373,10 @@ async function renderTab(workspaceId = 'ws-1', mode?: 'chats' | 'tasks', extraPr
 }
 
 /** Helper component that exposes a dispatch function to simulate WS pushes within the same provider tree */
-function WsSimulator({ dispatchRef }: { dispatchRef: { current: ((queue: any) => void) | null } }) {
+function WsSimulator({ dispatchRef }: { dispatchRef: { current: ((queue: any, repoId?: string) => void) | null } }) {
     const { dispatch } = useQueue();
-    dispatchRef.current = (queue: any) => {
-        dispatch({ type: 'REPO_QUEUE_UPDATED' as const, repoId: 'ws-1', queue });
+    dispatchRef.current = (queue: any, repoId = 'ws-1') => {
+        dispatch({ type: 'REPO_QUEUE_UPDATED' as const, repoId, queue });
     };
     return null;
 }
@@ -1410,6 +1410,94 @@ describe('RepoChatTab: WebSocket updates via repoQueueMap', () => {
             (c: any) => typeof c[0] === 'string' && c[0].includes('/workspaces/') && c[0].includes('/history'),
         );
         expect(historyCalls).toHaveLength(0);
+    });
+
+    describe('finished count', () => {
+        const historyCalls = () => mockFetchApi.mock.calls.filter(
+            (c: any) => typeof c[0] === 'string' && c[0].includes('/workspaces/') && c[0].includes('/history'),
+        );
+        const stats = (completed: number, failed = 0) => ({ isPaused: false, completed, failed, cancelled: 0 });
+        async function mountWithSimulator(workspaceId = 'ws-1') {
+            const dispatchRef: { current: ((queue: any, repoId?: string) => void) | null } = { current: null };
+            let result: ReturnType<typeof renderWithProviders> | undefined;
+            await act(async () => {
+                result = renderWithProviders(
+                    React.createElement(React.Fragment, null,
+                        React.createElement(RepoChatTab, { workspaceId }),
+                        React.createElement(WsSimulator, { dispatchRef }),
+                    ),
+                );
+            });
+            await waitFor(() => {
+                expect(screen.queryByText('Loading queue...')).not.toBeInTheDocument();
+            });
+            return { dispatchRef, result: result! };
+        }
+        const push = (dispatchRef: any, s: any, repoId?: string) => act(async () => {
+            dispatchRef.current?.({ running: [], queued: [], stats: s }, repoId);
+            await new Promise(r => setTimeout(r, 20));
+        });
+
+        it('shows a chat that was never active when the finished count rises', async () => {
+            setupFetchMock({ stats: stats(0) });
+            const { dispatchRef } = await mountWithSimulator();
+            mockFetchApi.mockClear();
+            setupFetchMock({ history: [makeHistoryTask('quick')], stats: stats(1) });
+            await push(dispatchRef, stats(1));
+            await waitFor(() => {
+                expect(mockListPane.mock.calls.at(-1)?.[0]?.history?.some((t: any) => t.id === 'quick')).toBe(true);
+            });
+            expect(historyCalls()).toHaveLength(1);
+        });
+
+        it('reads once when the first queue update already has finished chats the history lacks', async () => {
+            setupFetchMock({ stats: stats(1) });
+            await mountWithSimulator();
+            expect(historyCalls().length).toBeGreaterThanOrEqual(1);
+        });
+
+        it('does not read again when the finished count is unchanged', async () => {
+            setupFetchMock({ history: [makeHistoryTask('a')], stats: stats(1) });
+            const { dispatchRef } = await mountWithSimulator();
+            mockFetchApi.mockClear();
+            await push(dispatchRef, stats(1));
+            expect(historyCalls()).toHaveLength(0);
+        });
+
+        it('reads once, not twice, when a departure and a higher count come together', async () => {
+            setupFetchMock({ running: [makeRunningTask('r1')], stats: stats(0) });
+            const { dispatchRef } = await mountWithSimulator();
+            mockFetchApi.mockClear();
+            setupFetchMock({ history: [makeHistoryTask('r1')], stats: stats(1) });
+            await push(dispatchRef, stats(1));
+            expect(historyCalls()).toHaveLength(1);
+        });
+
+        it('reads nothing when the count falls', async () => {
+            setupFetchMock({ history: [makeHistoryTask('a'), makeHistoryTask('b')], stats: stats(2) });
+            const { dispatchRef } = await mountWithSimulator();
+            mockFetchApi.mockClear();
+            await push(dispatchRef, stats(0));
+            expect(historyCalls()).toHaveLength(0);
+        });
+
+        it('does not mix counts between workspaces', async () => {
+            setupFetchMock({ history: [makeHistoryTask('a')], stats: stats(1) });
+            const { dispatchRef, result } = await mountWithSimulator('ws-1');
+            await act(async () => { result.rerender(React.createElement(React.Fragment, null,
+                React.createElement(RepoChatTab, { workspaceId: 'ws-2' }),
+                React.createElement(WsSimulator, { dispatchRef }),
+            )); });
+            await waitFor(() => {
+                expect(screen.queryByText('Loading queue...')).not.toBeInTheDocument();
+            });
+            // ws-2 holds 1 finished chat that the history has (set by its first update); ws-1's count must not matter.
+            mockFetchApi.mockClear();
+            await push(dispatchRef, stats(1), 'ws-2');
+            expect(historyCalls()).toHaveLength(0);
+            await push(dispatchRef, stats(2), 'ws-2');
+            expect(historyCalls()).toHaveLength(1);
+        });
     });
 
     it('refetches history when a completed task arrives in running (follow-up re-queue)', async () => {
