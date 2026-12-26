@@ -51,6 +51,11 @@ import { cn } from '../../../ui/cn';
 import { useTabBlameState, useTabDirtyAndErrorState, useTabReloadControls } from './usePanelTabStatus';
 import { useDismissableMenu } from './useDismissableMenu';
 import { useFileNavigationHistory } from './useFileNavigationHistory';
+import { usePanelBrowserPages } from './usePanelBrowserPages';
+import { usePanelSourceSplit } from './usePanelSourceSplit';
+import { usePanelSourceSplitActions } from './usePanelSourceSplitActions';
+import { usePanelTabClosing } from './usePanelTabClosing';
+import { fileNameOf } from './unifiedTabLabels';
 import { useBrowserTabShortcuts } from './useBrowserTabShortcuts';
 import {
     browserTabShortcutsMac
@@ -80,7 +85,7 @@ import {
     quickOpenOwner,
     quickOpenShortcut,
 } from './quickOpenRouting';
-import { closeTabOutcome, closeTabShortcut, shouldCollapseAfterClose } from './closeTabRouting';
+import { closeTabOutcome, closeTabShortcut } from './closeTabRouting';
 import { findFilterOwner, findFilterShortcut } from './findRouting';
 import { returnToDiffDefinitionOrigin } from '../../git/diff/diffDefinitionReturn';
 import {
@@ -105,7 +110,7 @@ import { UnifiedPanelRepoPicker } from './UnifiedPanelRepoPicker';
 import { isRepoGroupWorkspaceId } from '../../../repos/virtualWorkspaceIds';
 import { UnifiedPanelTabStrip } from './UnifiedPanelTabStrip';
 import { UnifiedPanelToolbar } from './UnifiedPanelToolbar';
-import { artifactIdOfAddress, canvasIdOfAddress, cocPageKindOf, formatCocAddress, parseCocAddress, type CocAddress, type CocPage } from './unifiedPanelAddresses';
+import { cocPageKindOf, formatCocAddress, parseCocAddress, type CocAddress, type CocPage } from './unifiedPanelAddresses';
 import { GitNavigatorOpenDetailContext, onGitNavigatorDetailRequest } from './gitNavigatorContext';
 import { UnifiedFileHistory } from './UnifiedFileHistory';
 import { UnifiedPanelTreeToggle } from './UnifiedPanelTreeToggle';
@@ -115,58 +120,20 @@ import { useWorkspaceSettingsOwner } from '../../repo-settings/WorkspaceSettings
 import { openPanelWorkspaceResource, panelGitInput, panelNotesInput, panelWorkspaceResourceInput } from './unifiedPanelWorkspaceResources';
 import { UnifiedHtmlPageTab } from './UnifiedHtmlPageTab';
 import { BrowserTab } from './ServerBrowserTab';
-import { closeServerBrowserPage, opensInServerBrowser } from './serverBrowser';
-import { attachBrowserWebview, removeBrowserWebview } from './browserWebviewLayerStore';
-import {
-    browserLabelForUrl, browserOpenInput, browserSessionKey, canvasPageInput, duplicateBrowserTabInput, isSameCocPageTab, normalizeBrowserUrl,
-} from './unifiedBrowserTabs';
-import {
-    closedBrowserTabScopeKey, recordClosedBrowserTab
-} from './unifiedClosedBrowserTabs';
-import {
-    desktopBrowserBridge,
-    OPEN_BROWSER_URL_EVENT,
-    type BrowserDemoOwner,
-    type OpenBrowserUrlDetail,
-} from '../../../shared/file-path/browser-bridge';
+import { browserOpenInput, browserSessionKey, canvasPageInput, duplicateBrowserTabInput, isSameCocPageTab } from './unifiedBrowserTabs';
+import { type BrowserDemoOwner } from '../../../shared/file-path/browser-bridge';
 import { setBrowserDemoViewingChat } from '../../../shared/file-path/browser-demo';
-import { desktopHtmlPageBridge, HTML_PAGE_VIEW_PREFIX, type OpenHtmlPageDetail } from '../../../shared/file-path/html-page-bridge';
 import { migrateUnifiedPanelState } from './unifiedPanelStore';
 import { useUnifiedPanelTabs } from './useUnifiedPanelTabs';
-import type {
-    EditorModelMountContext
-} from '../../../shared/file-viewer/MonacoFileEditor';
-import {
-    SOURCE_SPLIT_DIVIDER_WIDTH,
-    SOURCE_SPLIT_RATIO_STEP,
-    canSplitTab,
-    clampSourceSplitRatio,
-    isSourceSplitWide,
-    otherSourceSplitPane,
-    reconcileSourceSplit,
-    sourceSplitForDrop,
-    sourceSplitScopeKey,
-    useSourceSplit,
-    writeSourceSplit,
-    type SourceSplitPane,
-} from './unifiedPanelSourceSplit';
+import { SOURCE_SPLIT_DIVIDER_WIDTH, SOURCE_SPLIT_RATIO_STEP } from './unifiedPanelSourceSplit';
 import { UnifiedSourceMirror } from './UnifiedSourceMirror';
 import {
     dropReplayedNavigationEntry, navigationHistoryDestination,
     navigationReopenInput, stepNavigationHistory,
     type NavigationDirection
 } from './unifiedPanelNavigationHistory';
-import {
-    liveTerminalSessionIds,
-    terminalCloseConfirmMessage,
-    terminateTerminalSessions,
-    type UnifiedTerminalSession,
-} from './unifiedTerminalClose';
-import {
-    DIRTY_CLOSE_SAVE_FAILED,
-    dirtyCloseLabel,
-    needsDirtyCloseConfirm,
-} from './unifiedDirtyClose';
+import { terminalCloseConfirmMessage } from './unifiedTerminalClose';
+import { dirtyCloseLabel } from './unifiedDirtyClose';
 import { OPEN_PANEL_DIRECTORY_EVENT, SHOW_PANEL_EXPLORER_EVENT, type OpenPanelDirectoryDetail, type ShowPanelExplorerDetail } from './resolveChatFileLink';
 import {
     WORKSPACE_SCOPE_KEY,
@@ -175,7 +142,6 @@ import {
     type OpenUnifiedTabInput,
     type UnifiedPanelTab,
 } from './unifiedPanelTabsModel';
-import { openUnifiedPanelTab, updateUnifiedPanelState } from './unifiedPanelOpen';
 import { getRepoGroup } from '../../../repos/repoGroupService';
 import { gitTabSwitchSource, type UnifiedPanelGitSwitchSource } from './UnifiedPanelGitSwitchSubmenu';
 import {
@@ -263,11 +229,6 @@ export interface UnifiedPanelHostTab {
     content: ReactNode;
 }
 
-/** Basename of a workspace-relative path. */
-function fileNameOf(path: string): string {
-    return path.includes('/') ? path.slice(path.lastIndexOf('/') + 1) : path;
-}
-
 export function UnifiedRightPanel({
     workspaceId,
     routingRef,
@@ -293,6 +254,7 @@ export function UnifiedRightPanel({
     const fillsScreen = isMobile || fullWidth;
     const width = fillsScreen ? viewportWidth : dock.width;
     const { toasts, addToast, removeToast } = useToast();
+    const panelRootRef = useRef<HTMLDivElement | null>(null);
     const settingsOwner = useWorkspaceSettingsOwner();
     // Every hosted chat shows its Automation tab: crons and CI auto-fix.
     // The panel reads them so the tab label carries a count.
@@ -395,64 +357,11 @@ export function UnifiedRightPanel({
         setMountedIds(prev => (prev.has(activeId) ? prev : new Set(prev).add(activeId)));
     }, [activeId, isOpen]);
 
-    // The two-pane source split. It names tab ids only; the views below stay keyed by tab, so entering, resizing or
-    // leaving the split never remounts a buffer. Session-only and scoped by panel storage scope plus chat.
-    const splitKey = sourceSplitScopeKey(workspaceId, chatId);
-    const splitKeyRef = useRef(splitKey);
-    splitKeyRef.current = splitKey;
-    const storedSplit = useSourceSplit(splitKey);
-    const split = reconcileSourceSplit(storedSplit, tabs, active);
-    const splitRef = useRef(split);
-    splitRef.current = split;
-    useEffect(() => {
-        if (split !== storedSplit) writeSourceSplit(splitKey, split);
-    }, [split, storedSplit, splitKey]);
-    const viewsRef = useRef<HTMLDivElement | null>(null);
-    const { width: viewsWidth } = useContainerWidth(viewsRef, { throttleMs: 0 });
-    // Narrower than two minimum panes: only the focused pane (the active tab)
-    // shows, and the remembered split returns once there is room again.
-    const splitShown = split !== null && active?.id === split[split.focus] && isSourceSplitWide(viewsWidth);
-    const splitRatio = split === null ? 0.5 : clampSourceSplitRatio(split.ratio, viewsWidth);
-    const splitPaneOf = (tabId: string): SourceSplitPane | null => {
-        if (!splitShown || split === null) return null;
-        if (tabId === split.left) return 'left';
-        return tabId === split.right ? 'right' : null;
-    };
-    const splitLeftBasis = `calc((100% - ${SOURCE_SPLIT_DIVIDER_WIDTH}px) * ${splitRatio})`;
-    const splitLeftId = split?.left;
-    const splitRightId = split?.right;
-    useEffect(() => {
-        if (!splitShown || !isOpen || !splitLeftId || !splitRightId) return;
-        setMountedIds(prev => (prev.has(splitLeftId) && prev.has(splitRightId)
-            ? prev
-            : new Set(prev).add(splitLeftId).add(splitRightId)));
-    }, [splitShown, isOpen, splitLeftId, splitRightId]);
-    // A tree click replaces the preview slot; the pane the user is not working
-    // in must never be the tab that disappears under it.
-    const unfocusedSplitId = split === null ? null : split[otherSourceSplitPane(split.focus)];
-    useEffect(() => {
-        if (unfocusedSplitId !== null && tabs.some(tab => tab.id === unfocusedSplitId && tab.preview)) {
-            promote(unfocusedSplitId);
-        }
-    }, [unfocusedSplitId, tabs, promote]);
-    // Each file tab's live text model, so the second pane of a file shown on both sides attaches to the same buffer.
-    const [sourceModels, setSourceModels] = useState<ReadonlyMap<string, EditorModelMountContext>>(() => new Map());
-    const handleSourceModelChange = useCallback((tabId: string, context: EditorModelMountContext | null) => {
-        setSourceModels(prev => {
-            if ((prev.get(tabId) ?? null) === context) return prev;
-            const next = new Map(prev);
-            if (context) next.set(tabId, context);
-            else next.delete(tabId);
-            return next;
-        });
-    }, []);
-    const [draggedTabId, setDraggedTabId] = useState<string | null>(null);
-    const [splitDropHover, setSplitDropHover] = useState(false);
-    const splitDropAvailable = canSplitTab(tabs.find(tab => tab.id === draggedTabId));
-    const handleTabDragChange = useCallback((tabId: string | null) => {
-        setDraggedTabId(tabId);
-        setSplitDropHover(false);
-    }, []);
+    const {
+        splitKeyRef, split, splitRef, splitShown, splitRatio, splitPaneOf, splitLeftBasis, viewsRef,
+        sourceModels, handleSourceModelChange,
+        draggedTabId, setDraggedTabId, splitDropHover, setSplitDropHover, splitDropAvailable, handleTabDragChange,
+    } = usePanelSourceSplit({ workspaceId, chatId, tabs, active, isOpen, promote, setMountedIds });
 
     // Tabs whose views are live right now: mounted, and still visible from this chat. Dropping the invisible ones is
     // what makes a chat switch swap the chat-owned views without disturbing the workspace ones.
@@ -742,326 +651,29 @@ export function UnifiedRightPanel({
         activate(tabId);
     }, [activate, captureActiveFileLocation, prepareFileNavigation, mode, tree.setOpen]);
 
-    const openToSide = useCallback((tabId: string) => {
-        const tab = tabsRef.current.find(candidate => candidate.id === tabId);
-        if (!canSplitTab(tab)) return;
-        const current = tabsRef.current.find(candidate => candidate.id === activeIdRef.current) ?? null;
-        writeSourceSplit(splitKeyRef.current, sourceSplitForDrop(splitRef.current, current, tab));
-        activateWithNavigation(tabId);
-    }, [activateWithNavigation]);
-
-    const focusSourcePane = useCallback((pane: SourceSplitPane) => {
-        const current = splitRef.current;
-        if (current === null || current.focus === pane) return;
-        writeSourceSplit(splitKeyRef.current, { ...current, focus: pane });
-        activateWithNavigation(current[pane]);
-    }, [activateWithNavigation]);
-
-    // Closing a pane ends the split only; both files stay ordinary tabs.
-    const closeSourcePane = useCallback((pane: SourceSplitPane) => {
-        const current = splitRef.current;
-        if (current === null) return;
-        writeSourceSplit(splitKeyRef.current, null);
-        activateWithNavigation(current[otherSourceSplitPane(pane)]);
-    }, [activateWithNavigation]);
-
-    const setSourceSplitRatio = useCallback((ratio: number) => {
-        const current = splitRef.current;
-        if (current === null) return;
-        const next = clampSourceSplitRatio(ratio, viewsRef.current?.clientWidth ?? 0);
-        if (next !== current.ratio) writeSourceSplit(splitKeyRef.current, { ...current, ratio: next });
-    }, []);
-    const splitResizeCleanup = useRef<(() => void) | null>(null);
-    useEffect(() => () => splitResizeCleanup.current?.(), []);
-    const startSourceSplitResize = useCallback((event: ReactMouseEvent) => {
-        const container = viewsRef.current;
-        if (event.button !== 0 || !container) return;
-        event.preventDefault();
-        splitResizeCleanup.current?.();
-        const onMove = (move: MouseEvent) => {
-            const rect = container.getBoundingClientRect();
-            const paneArea = rect.width - SOURCE_SPLIT_DIVIDER_WIDTH;
-            if (paneArea > 0) setSourceSplitRatio((move.clientX - rect.left - SOURCE_SPLIT_DIVIDER_WIDTH / 2) / paneArea);
-        };
-        const stop = () => {
-            document.removeEventListener('mousemove', onMove);
-            document.removeEventListener('mouseup', stop);
-            splitResizeCleanup.current = null;
-        };
-        document.addEventListener('mousemove', onMove);
-        document.addEventListener('mouseup', stop);
-        splitResizeCleanup.current = stop;
-    }, [setSourceSplitRatio]);
-
+    const { openToSide, focusSourcePane, closeSourcePane, setSourceSplitRatio, startSourceSplitResize } = usePanelSourceSplitActions({
+        splitKeyRef, splitRef, viewsRef, tabsRef, activeIdRef, activateWithNavigation,
+    });
 
     // Per-tab dirty / error state and reload controls, reported by the views.
     const { dirtyIds, errorIds, dirtyIdsRef, handleDirtyChange, handleErrorChange } = useTabDirtyAndErrorState(promote);
     const { reloadControls, handleReloadControl } = useTabReloadControls();
-    const workspaceTabsRef = useRef(state.workspaceTabs);
-    workspaceTabsRef.current = state.workspaceTabs;
-    const navigateBrowser = useCallback(
-        (id: string, url: string) => {
-            const current = workspaceTabsRef.current.find(tab => tab.id === id);
-            const address = parseCocAddress(url);
-            if ('kind' in address && address.kind === 'git' && address.view) openGitDetail();
-            const recordId = (address: string | undefined) => canvasIdOfAddress(address) ?? artifactIdOfAddress(address);
-            const canvasId = recordId(url);
-            // Staying on the same canvas or artifact keeps its title; a new page takes the address label.
-            const keepLabel = canvasId !== null && canvasId === recordId(current?.browserUrl);
-            updateBrowser(id, keepLabel ? { url } : { url, label: browserLabelForUrl(url) });
-        },
-        [updateBrowser, openGitDetail],
-    );
-    const followBrowserPage = useCallback(
-        (id: string, page: { url: string; title: string }) =>
-            updateBrowser(id, { url: page.url, label: page.title || browserLabelForUrl(page.url) }),
-        [updateBrowser],
-    );
-
-    // A page's new-window link opens as another browser tab with the opener's owner and conversation, so it shares
-    // the opener's site session even if the dock target moved since. An opener hidden in another conversation still
-    // counts. A page an AI turn drives unseen opens its tab unseen too: no selection change, and the guest is created
-    // here because the tab does not mount.
-    useEffect(() => {
-        const bridge = desktopBrowserBridge();
-        if (!bridge) return;
-        return bridge.onNewTab(({ openerViewId, viewId, url, engine, background }) => {
-            const opener = workspaceTabsRef.current.find(tab => tab.kind === 'browser' && tab.resourceId === openerViewId);
-            const normalized = normalizeBrowserUrl(url);
-            if (!opener || !normalized.ok) return;
-            const input = { ...browserOpenInput({
-                ownerWorkspaceId: opener.ownerWorkspaceId,
-                ownerRoutingRef: opener.ownerRoutingRef,
-                chatId: opener.browserChatId ?? chatId,
-                repoLabel: opener.repoLabel,
-                browserChatId: opener.browserChatId ?? null,
-            }, normalized.url), ...(viewId ? { resourceId: viewId } : {}), browserEngine: engine };
-            if (background !== true) { open(input); return; }
-            openUnifiedPanelTab(workspaceId, input, { reveal: false, activate: false });
-            attachBrowserWebview(input.resourceId, normalized.url, browserSessionKey(opener), bridge, engine);
-        });
-    }, [chatId, open, workspaceId]);
-
-    // A web link clicked in a chat opens as a new browser tab with the panel's
-    // browser owner; a link in a resource (a canvas) names its own owner and scope.
-    useEffect(() => {
-        const onOpenUrl = (event: Event) => {
-            const detail = (event as CustomEvent<OpenBrowserUrlDetail>).detail;
-            if (!detail || detail.handled || !(desktopBrowserBridge() || opensInServerBrowser(workspaceId, detail.url))) return;
-            const owner = detail.owner;
-            if (owner && owner.scopeWorkspaceId !== workspaceId) return;
-            const normalized = normalizeBrowserUrl(detail.url);
-            if (!normalized.ok) return;
-            detail.handled = true;
-            if (!owner) {
-                open(browserOpenInput({ ...browserOwner, chatId }, normalized.url));
-            } else {
-                const repoLabel = targetOptions.find(option => option.workspaceId === owner.workspaceId)?.label;
-                open(browserOpenInput({
-                    ownerWorkspaceId: owner.workspaceId,
-                    ...(owner.routingRef === undefined ? {} : { ownerRoutingRef: owner.routingRef }),
-                    chatId: owner.chatId,
-                    ...(owner.workspaceId !== workspaceId && repoLabel ? { repoLabel } : {}),
-                }, normalized.url));
-            }
-            setWorkspaceDockOpen(workspaceId, true);
-        };
-        window.addEventListener(OPEN_BROWSER_URL_EVENT, onOpenUrl);
-        return () => window.removeEventListener(OPEN_BROWSER_URL_EVENT, onOpenUrl);
-    }, [browserOwner, chatId, open, targetOptions, workspaceId]);
-
-    useEffect(() => {
-        const onOpenPage = (event: Event) => {
-            const detail = (event as CustomEvent<OpenHtmlPageDetail>).detail;
-            if (!detail || detail.scopeWsId !== workspaceId || !desktopHtmlPageBridge()) return;
-            if (detail.chatId && detail.chatId !== chatId) return;
-            detail.handled = true;
-            open({
-                kind: 'html-page',
-                ownerWorkspaceId: detail.wsId,
-                ownerRoutingRef: null,
-                chatId,
-                resourceId: detail.filePath,
-                label: fileNameOf(detail.filePath.replace(/\\/g, '/')),
-                htmlPageId: detail.pageId,
-            });
-            setWorkspaceDockOpen(workspaceId, true);
-        };
-        window.addEventListener('coc-open-html-page', onOpenPage);
-        return () => window.removeEventListener('coc-open-html-page', onOpenPage);
-    }, [chatId, open, workspaceId]);
+    const { navigateBrowser, followBrowserPage } = usePanelBrowserPages({
+        workspaceId, chatId, state, open, updateBrowser, targetOptions, browserOwner, openGitDetail,
+    });
 
     // ── Close guard (AC-05) ──
 
-    // What each tab's `coc://terminal` page currently has running. The terminal view reports it because the tab's ✕
-    // lives in the strip, outside that view — without this the panel would either kill PTYs silently or prompt about
-    // a tab that holds nothing but tombstones.
-    const [terminalSessions, setTerminalSessions] = useState<Record<string, readonly UnifiedTerminalSession[]>>({});
-    const terminalSessionsRef = useRef(terminalSessions);
-    terminalSessionsRef.current = terminalSessions;
-    const handleTerminalSessions = useCallback(
-        (tabId: string, sessions: readonly UnifiedTerminalSession[]) => {
-            setTerminalSessions(prev => (prev[tabId] === sessions ? prev : { ...prev, [tabId]: sessions }));
-        },
-        [],
-    );
-
-    // Each editable buffer registers a save function here, so the unsaved-changes prompt can write the file without
-    // the user visiting the tab first. A read-only tab registers nothing, which is what makes it impossible for a
-    // close to attempt a write on one.
-    const saveHandlers = useRef(new Map<string, () => Promise<boolean>>());
-    const handleRegisterSave = useCallback(
-        (tabId: string, save: (() => Promise<boolean>) | null) => {
-            if (save) saveHandlers.current.set(tabId, save);
-            else saveHandlers.current.delete(tabId);
-        },
-        [],
-    );
-
-    // A preview replacement that is waiting on the unsaved-edits prompt: the outgoing buffer has to be saved or
-    // discarded before the slot can be reused, and the new file must still open once it is.
-    const pendingPreviewOpen = useRef<{ tabId: string; open: () => void } | null>(null);
-
-    const closeTab = useCallback((id: string) => {
-        const tab = tabsRef.current.find(candidate => candidate.id === id);
-        if (tab?.kind === 'html-page' && tab.htmlPageId) {
-            removeBrowserWebview(HTML_PAGE_VIEW_PREFIX + tab.htmlPageId);
-            desktopHtmlPageBridge()?.close(tab.htmlPageId);
-        } else if (tab?.kind === 'browser') {
-            removeBrowserWebview(tab.resourceId);
-            desktopBrowserBridge()?.close(tab.resourceId);
-            closeServerBrowserPage(tab.resourceId);
-        }
-        // Closing a pane's file ends the split and shows the other pane's file.
-        const currentSplit = splitRef.current;
-        const remainingPaneId = currentSplit === null || (currentSplit.left !== id && currentSplit.right !== id)
-            ? null
-            : currentSplit.left === id ? currentSplit.right : currentSplit.left;
-        close(id);
-        if (remainingPaneId !== null && remainingPaneId !== id) {
-            writeSourceSplit(splitKeyRef.current, null);
-            activate(remainingPaneId);
-        }
-        navigationControllers.current.delete(id);
-        setMountedIds(prev => {
-            if (!prev.has(id)) return prev;
-            const next = new Set(prev);
-            next.delete(id);
-            return next;
-        });
-        setTerminalSessions(prev => {
-            if (!(id in prev)) return prev;
-            const next = { ...prev };
-            delete next[id];
-            return next;
-        });
-        saveHandlers.current.delete(id);
-        // The tree click that was blocked on this tab's unsaved edits now gets its open, in the freed slot. Both go
-        // through the same functional setter, so the close and the open compose in one tick.
-        const queued = pendingPreviewOpen.current;
-        if (queued !== null && queued.tabId === id) {
-            pendingPreviewOpen.current = null;
-            queued.open();
-        }
-        // No flag clearing here on purpose: closing unmounts the view, and the views report clean/ready from their
-        // own unmount cleanup, so a second reset would be dead code. Verified by removing the cleanup's effect in the
-        // close/reopen case rather than assumed.
-    }, [activate, close]);
-
-    const [pendingClose, setPendingClose] = useState<
-        { tabId: string; workspaceId: string; sessionIds: readonly string[] } | null
-    >(null);
-    const [closeError, setCloseError] = useState<string | null>(null);
-    const [closeBusy, setCloseBusy] = useState(false);
-
-    // The close waiting on the unsaved-changes prompt. Kept apart from `pendingClose` because the two prompts ask
-    // different questions and can never be up at the same time — a tab is either a terminal or a buffer.
-    const [pendingDirty, setPendingDirty] = useState<{ tabId: string; label: string } | null>(null);
-    const [dirtySaving, setDirtySaving] = useState(false);
-    const [dirtyError, setDirtyError] = useState<string | null>(null);
-
-    const bulkCloseQueue = useRef<string[]>([]);
-    const drainBulkCloseRef = useRef<() => void>(() => undefined);
-    const scheduleBulkCloseContinuation = useCallback(() => {
-        if (bulkCloseQueue.current.length === 0) return;
-        queueMicrotask(() => drainBulkCloseRef.current());
-    }, []);
-
-    // A user close that actually removed a tab, and finished any bulk queue, asks the next render to decide whether
-    // the panel collapses. It is decided after the tabs update rather than here because a bulk close only settles
-    // once the last queued target is gone, and a cancelled guard never gets here.
-    const collapseCheckPending = useRef(false);
-    // Only this deliberate path feeds Ctrl/Cmd+Shift+T; cleanup closes call
-    // `closeTab` directly and never become restorable.
-    const closedTabScopeKey = closedBrowserTabScopeKey(workspaceId, chatId);
-    const closedTabScopeKeyRef = useRef(closedTabScopeKey);
-    closedTabScopeKeyRef.current = closedTabScopeKey;
-    const closeTabByUser = useCallback((id: string) => {
-        const tab = tabsRef.current.find(candidate => candidate.id === id);
-        if (tab) recordClosedBrowserTab(closedTabScopeKeyRef.current, tab);
-        closeTab(id);
-        if (bulkCloseQueue.current.length === 0) collapseCheckPending.current = true;
-    }, [closeTab]);
-
-    // The strip's ✕ and the views' own close buttons both come through here. A terminal page with nothing running
-    // still closes immediately: an exited session is a tombstone, and prompting to kill a process that already ended
-    // is noise.
-    const beginProtectedClose = useCallback((id: string): 'closed' | 'prompted' | 'missing' => {
-        const tab = tabsRef.current.find(candidate => candidate.id === id);
-        if (!tab) return 'missing';
-        const sessionIds = liveTerminalSessionIds(terminalSessionsRef.current[id]);
-        if (sessionIds.length > 0) {
-            setPendingClose({ tabId: id, workspaceId: tab.ownerWorkspaceId, sessionIds });
-            setCloseError(null);
-            setCloseBusy(false);
-            return 'prompted';
-        }
-        if (needsDirtyCloseConfirm(tab, dirtyIdsRef.current.has(id))) {
-            setPendingDirty({ tabId: id, label: dirtyCloseLabel(tab) });
-            setDirtyError(null);
-            setDirtySaving(false);
-            return 'prompted';
-        }
-        closeTabByUser(id);
-        return 'closed';
-    }, [closeTabByUser]);
-
-    const drainBulkClose = useCallback(() => {
-        while (bulkCloseQueue.current.length > 0) {
-            const id = bulkCloseQueue.current.shift()!;
-            if (beginProtectedClose(id) === 'prompted') return;
-        }
-    }, [beginProtectedClose]);
-    drainBulkCloseRef.current = drainBulkClose;
-
-    const requestClose = useCallback((id: string) => {
-        beginProtectedClose(id);
-    }, [beginProtectedClose]);
-
-    // Native pages own their keyboard. The bridge identifies the source view;
-    // never use stale DOM focus or close a different active tab after a switch.
-    useEffect(() => desktopBrowserBridge()?.onCloseRequested?.(({ viewId }) => {
-        const root = panelRootRef.current;
-        const activeViewId = active?.kind === 'browser' ? active.resourceId
-            : active?.kind === 'html-page' ? `${HTML_PAGE_VIEW_PREFIX}${active.htmlPageId}` : null;
-        if (!isOpen || !root || root.offsetParent === null || activeViewId !== viewId) return;
-        if (active) requestClose(active.id);
-    }), [isOpen, active, requestClose]);
-
-    const requestBulkClose = useCallback((ids: readonly string[]) => {
-        bulkCloseQueue.current = [...ids];
-        drainBulkClose();
-    }, [drainBulkClose]);
-
-    useEffect(() => {
-        if (!collapseCheckPending.current) return;
-        collapseCheckPending.current = false;
-        if (shouldCollapseAfterClose({ visibleTabCount: userTabCount, navigatorVisible: modeColumnVisible })) {
-            if (hostOwnsVisibility) setHostActiveId(hostTabs?.[0]?.id ?? null);
-            else if (fullWidth) onHide?.();
-            else setWorkspaceDockOpen(workspaceId, false);
-        }
-    }, [tabs, userTabCount, modeColumnVisible, workspaceId, hostOwnsVisibility, hostTabs, fullWidth, onHide]);
+    const {
+        handleTerminalSessions, saveHandlers, handleRegisterSave, pendingPreviewOpen, closedTabScopeKey,
+        closeTab, requestClose, requestBulkClose,
+        pendingClose, closeError, closeBusy, cancelClose, confirmClose,
+        pendingDirty, dirtySaving, dirtyError, cancelDirtyClose, discardAndClose, saveAndClose,
+    } = usePanelTabClosing({
+        workspaceId, chatId, isOpen, tabs, active, activate, close, splitKeyRef, splitRef, tabsRef, navigationControllers,
+        panelRootRef, dirtyIdsRef, setMountedIds, userTabCount, modeColumnVisible, hostOwnsVisibility, setHostActiveId,
+        hostTabs, fullWidth, onHide,
+    });
 
     // "Reveal in Explorer" asks the tree to reveal a specific tab's file even when
     // the passive tracking above already points at it (and so would not re-fire).
@@ -1508,8 +1120,6 @@ export function UnifiedRightPanel({
         routingRef,
     ]);
 
-    const panelRootRef = useRef<HTMLDivElement | null>(null);
-
     // Claimed in the CAPTURE phase, and stopped when this panel wins. That is what keeps a single keypress to a
     // single dialog: the Explorer sub-tab's own listener sits on `document` in the bubble phase, so stopping here
     // suppresses it — and it also beats Monaco, whose handlers live on the editor's own DOM, so Ctrl+P inside a code
@@ -1691,93 +1301,6 @@ export function UnifiedRightPanel({
         setQuickOpenVisible(false);
         setExactOpenVisible(false);
     }, [isOpen]);
-
-    const cancelClose = useCallback(() => {
-        setPendingClose(null);
-        setCloseError(null);
-        setCloseBusy(false);
-        scheduleBulkCloseContinuation();
-    }, [scheduleBulkCloseContinuation]);
-
-    // Terminate, then close — never the other way round. If the server refuses,
-    // the tab and its sessions both stay and the dialog turns into a retry.
-    const confirmClose = useCallback(() => {
-        if (pendingClose === null || closeBusy) return;
-        const { tabId, workspaceId: owner, sessionIds } = pendingClose;
-        setCloseBusy(true);
-        setCloseError(null);
-        void terminateTerminalSessions(owner, sessionIds)
-            .then(() => {
-                setPendingClose(null);
-                setCloseBusy(false);
-                closeTabByUser(tabId);
-                scheduleBulkCloseContinuation();
-            })
-            .catch(err => {
-                console.error('Failed to terminate terminal session:', err);
-                setCloseBusy(false);
-                setCloseError(tr('repoDetail.couldNotTerminateTheTerminalSession'));
-            });
-    }, [pendingClose, closeBusy, closeTabByUser, scheduleBulkCloseContinuation]);
-
-    // A pending prompt whose tab went away (a chat switch, a close from elsewhere) has nothing left to confirm.
-    useEffect(() => {
-        if (pendingClose === null) return;
-        if (!tabs.some(tab => tab.id === pendingClose.tabId)) cancelClose();
-    }, [tabs, pendingClose, cancelClose]);
-
-    /**
-     * Cancel: the tab, its buffer, and its unsaved edits are all left alone — and so is the preview slot, so a
-     * cancelled replacement leaves the old file showing rather than opening the new one anyway.
-     */
-    const cancelDirtyClose = useCallback(() => {
-        pendingPreviewOpen.current = null;
-        setPendingDirty(null);
-        setDirtyError(null);
-        setDirtySaving(false);
-        scheduleBulkCloseContinuation();
-    }, [scheduleBulkCloseContinuation]);
-
-    /** Don't Save: close the tab and let the buffer go with it. */
-    const discardAndClose = useCallback(() => {
-        const pending = pendingDirty;
-        if (pending === null) return;
-        setPendingDirty(null);
-        setDirtyError(null);
-        closeTabByUser(pending.tabId);
-        scheduleBulkCloseContinuation();
-    }, [pendingDirty, closeTabByUser, scheduleBulkCloseContinuation]);
-
-    /**
-     * Save: write the buffer, then close. A write that fails — or a tab that registered no save function at all —
-     * keeps the tab open and dirty with the error on the prompt, so a failed save is never reported as a close.
-     */
-    const saveAndClose = useCallback(() => {
-        const pending = pendingDirty;
-        if (pending === null || dirtySaving) return;
-        const save = saveHandlers.current.get(pending.tabId);
-        setDirtySaving(true);
-        setDirtyError(null);
-        void Promise.resolve(save ? save() : false)
-            .catch(() => false)
-            .then(saved => {
-                setDirtySaving(false);
-                if (!saved) {
-                    setDirtyError(DIRTY_CLOSE_SAVE_FAILED);
-                    return;
-                }
-                setPendingDirty(null);
-                closeTabByUser(pending.tabId);
-                scheduleBulkCloseContinuation();
-            });
-    }, [pendingDirty, dirtySaving, closeTabByUser, scheduleBulkCloseContinuation]);
-
-    // Same rule as the terminal prompt: a question about a tab that is no longer
-    // there (a chat switch, a close from elsewhere) has nothing left to answer.
-    useEffect(() => {
-        if (pendingDirty === null) return;
-        if (!tabs.some(tab => tab.id === pendingDirty.tabId)) cancelDirtyClose();
-    }, [tabs, pendingDirty, cancelDirtyClose]);
 
     // The "+" menu. Dismissal always hands focus back to whatever opened it —
     // the "+" button or the empty state's "Open…".
