@@ -6,10 +6,8 @@ import { describe, it, expect } from 'vitest';
 import type {
     DiffComment,
 } from '../../../src/comments/diff-comment-types';
-import {
-    getDiffCommentCategory,
-    ALL_DIFF_CATEGORIES,
-} from '../../../src/comments/diff-comment-types';
+import { ALL_COMMENT_CATEGORIES } from '../../../src/comments/comment-constants';
+import { getDiffCommentCategory } from '../../../src/comments/diff-comment-types';
 
 // ============================================================================
 // getDiffCommentCategory
@@ -40,7 +38,7 @@ describe('getDiffCommentCategory', () => {
     });
 
     it('supports all category values as prefixes', () => {
-        for (const cat of ALL_DIFF_CATEGORIES) {
+        for (const cat of ALL_COMMENT_CATEGORIES) {
             const comment: DiffComment = { ...baseComment, comment: `[${cat}] text` };
             expect(getDiffCommentCategory(comment)).toBe(cat);
         }

@@ -6,7 +6,7 @@
 /* @vitest-environment jsdom */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { SlashCommandMenu, META_SKILL_ITEMS, getMetaSkillItems, mergeSkillsWithMeta, orderSkillItems, filterAndOrderSkillItems, effectiveKind, type SkillItem } from '../../../src/react/features/chat/SlashCommandMenu';
+import { SlashCommandMenu, META_SKILL_ITEMS, getMetaSkillItems, mergeSkillsWithMeta, filterAndOrderSkillItems, effectiveKind, type SkillItem } from '../../../src/react/features/chat/SlashCommandMenu';
 
 const ALL_FEATURES = { cronEnabled: true };
 const NO_FEATURES = { cronEnabled: false };
@@ -406,56 +406,6 @@ describe('mergeSkillsWithMeta', () => {
 describe('effectiveKind', () => {
     it('defaults a missing kind to "skill"', () => {
         expect(effectiveKind({ name: 'impl' })).toBe('skill');
-    });
-});
-
-describe('orderSkillItems', () => {
-    it('places built-in items before skill items', () => {
-        const items: SkillItem[] = [
-            { name: 'apple', kind: 'skill' },
-            { name: 'model', kind: 'builtin' },
-            { name: 'banana', kind: 'skill' },
-            { name: 'cron', kind: 'builtin' },
-        ];
-        const ordered = orderSkillItems(items).map(s => s.name);
-        expect(ordered).toEqual(['model', 'cron', 'apple', 'banana']);
-    });
-
-    it('is stable within each bucket (preserves relative order)', () => {
-        const items: SkillItem[] = [
-            { name: 'zeta', kind: 'skill' },
-            { name: 'alpha', kind: 'skill' },
-            { name: 'compact', kind: 'builtin' },
-            { name: 'model', kind: 'builtin' },
-        ];
-        expect(orderSkillItems(items).map(s => s.name)).toEqual(['compact', 'model', 'zeta', 'alpha']);
-    });
-
-    it('treats a missing kind as a skill (sorts after builtins)', () => {
-        const items: SkillItem[] = [
-            { name: 'nokind' },
-            { name: 'model', kind: 'builtin' },
-        ];
-        expect(orderSkillItems(items).map(s => s.name)).toEqual(['model', 'nokind']);
-    });
-
-    it('is idempotent (re-sorting an ordered list is a no-op)', () => {
-        const items: SkillItem[] = [
-            { name: 'apple', kind: 'skill' },
-            { name: 'model', kind: 'builtin' },
-        ];
-        const once = orderSkillItems(items);
-        const twice = orderSkillItems(once);
-        expect(twice.map(s => s.name)).toEqual(once.map(s => s.name));
-    });
-
-    it('does not mutate its input', () => {
-        const items: SkillItem[] = [
-            { name: 'apple', kind: 'skill' },
-            { name: 'model', kind: 'builtin' },
-        ];
-        orderSkillItems(items);
-        expect(items.map(s => s.name)).toEqual(['apple', 'model']);
     });
 });
 

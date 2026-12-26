@@ -174,11 +174,6 @@ export function chatAutomationTabId(owner: ChatAutomationOwner | null, chatId: s
     return unifiedTabId(chatAutomationTabInput(owner, chatId));
 }
 
-/** Whether a tab id is an Automation tab (any chat). */
-export function isChatAutomationTabId(id: string): boolean {
-    return id.includes(AUTOMATION_RESOURCE_PREFIX);
-}
-
 /**
  * The read state with the chat's Automation tab layered in. Stored selections are kept as they are, so the tab is
  * active only when the chat's remembered selection names it, or when it is the only tab; nothing is persisted.

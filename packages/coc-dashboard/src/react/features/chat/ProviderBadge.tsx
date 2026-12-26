@@ -1,8 +1,5 @@
 /**
  * ProviderBadge — pill-style indicator showing the AI provider for a chat.
- *
- * The same provider palette also drives the assistant turn avatar so the avatar's color tracks whichever provider
- * produced the response.
  */
 
 import { cn } from '../../ui/cn';
@@ -17,45 +14,30 @@ interface ProviderColorVariant {
     pill: string;
     /** Leading dot color classes. */
     dot: string;
-    /** Round avatar (assistant turn) color classes — bg + text + border, light + dark. */
-    avatar: string;
 }
 
 const PROVIDER_VARIANTS: Record<ChatProvider, ProviderColorVariant> = {
     copilot: {
         pill: 'border-success/40 bg-success/10 text-success dark:text-[#89d185]',
         dot: 'bg-success dark:bg-[#89d185]',
-        avatar:
-            'bg-[#dafbe1] text-[#15703a] border-[#b8e6c1]'
-            + ' dark:bg-[#0f3a1f] dark:text-[#4ade80] dark:border-[#225a32]',
     },
     claude: {
         pill: 'border-[#d97757]/45 bg-[#d97757]/12 text-[#b5532c] dark:text-[#f4a17d]',
         dot: 'bg-[#d97757] dark:bg-[#f4a17d]',
-        avatar:
-            'bg-[#fdece1] text-[#b5532c] border-[#f5c7a8]'
-            + ' dark:bg-[#3d1f10] dark:text-[#f4a17d] dark:border-[#6b3520]',
     },
     codex: {
         pill: 'border-[#6366f1]/45 bg-[#6366f1]/12 text-[#4f46e5] dark:text-[#a5b4fc]',
         dot: 'bg-[#6366f1] dark:bg-[#a5b4fc]',
-        avatar:
-            'bg-[#eef0ff] text-[#4f46e5] border-[#c7d2fe]'
-            + ' dark:bg-[#1a1c3d] dark:text-[#a5b4fc] dark:border-[#3c40a0]',
     },
     freehand: {
         pill: 'border-[#ff8a2a]/45 bg-[#ff8a2a]/12 text-[#c2580c] dark:text-[#fdba74]',
         dot: 'bg-[#ff8a2a] dark:bg-[#fdba74]',
-        avatar:
-            'bg-[#fff1e6] text-[#c2580c] border-[#fed7aa]'
-            + ' dark:bg-[#3d2210] dark:text-[#fdba74] dark:border-[#7c3f12]',
     },
 };
 
 const AUTO_PENDING_VARIANT: ProviderColorVariant = {
     pill: 'border-[#848484]/40 bg-[#848484]/10 text-[#666666] dark:text-[#c5c5c5]',
     dot: 'bg-[#848484] dark:bg-[#c5c5c5]',
-    avatar: PROVIDER_VARIANTS.copilot.avatar,
 };
 
 export function getTaskChatProvider(task: any): ChatProvider | undefined {
@@ -80,18 +62,6 @@ export function isTaskAutoProviderPending(task: any): boolean {
 
 export function getTaskProviderBadgeProvider(task: any): ProviderBadgeProvider | undefined {
     return getTaskChatProvider(task) ?? (isTaskAutoProviderPending(task) ? 'auto-pending' : undefined);
-}
-
-/**
- * Returns the Tailwind class string for the round assistant-turn avatar that corresponds to the given provider. Falls
- * back to Copilot's palette for unknown / undefined providers so the visual stays in the existing green family (no
- * surprise color shift when provider metadata is missing).
- */
-export function getProviderAvatarClasses(provider: ChatProvider | undefined): string {
-    if (provider && PROVIDER_VARIANTS[provider]) {
-        return PROVIDER_VARIANTS[provider].avatar;
-    }
-    return PROVIDER_VARIANTS.copilot.avatar;
 }
 
 export function getProviderLabel(provider: ChatProvider | undefined): string {

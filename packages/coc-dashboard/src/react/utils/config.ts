@@ -305,15 +305,6 @@ export function isBrowserDemoRecordingEnabled(): boolean {
     return getConfig().browserDemoRecordingEnabled === true;
 }
 
-export function isMcpOauthEnabled(): boolean {
-    return getConfig().mcpOauthEnabled === true;
-}
-
-/** Returns true when the Codex SDK provider feature flag is enabled. */
-export function isCodexEnabled(): boolean {
-    return getConfig().codexEnabled === true;
-}
-
 /** Returns true when Auto provider routing is enabled. */
 export function isAutoAgentProviderRoutingEnabled(): boolean {
     return getConfig().autoAgentProviderRoutingEnabled === true;

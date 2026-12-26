@@ -5,7 +5,6 @@ import {
     chatAutomationTabId,
     chatAutomationTabLabel,
     formatCronInterval,
-    isChatAutomationTabId,
     summarizeChatAutomation,
     withChatAutomationTab,
 } from '../../../src/react/features/repo-detail/unified-right-panel/chatAutomationModel';
@@ -79,7 +78,6 @@ describe('the layered tab', () => {
         const stored = openTab(EMPTY_UNIFIED_PANEL, file);
         const layered = withChatAutomationTab(stored, tabOwner, 'c', 'Automation · 1');
         const id = chatAutomationTabId(tabOwner, 'c')!;
-        expect(isChatAutomationTabId(id)).toBe(true);
         expect(visibleTabs(layered, 'c').map(t => t.label)).toEqual(['Automation · 1', 'a.ts']);
         expect(activeTabId(layered, 'c')).not.toBe(id);
         expect(withChatAutomationTab(stored, null, 'c')).toBe(stored);

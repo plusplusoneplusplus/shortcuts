@@ -40,11 +40,6 @@ export function isSpawnedTreeViewEnabled(): boolean {
     return readStorage(TOGGLE_KEY) !== 'false';
 }
 
-/** Persist the spawned-tree rendering toggle. */
-export function setSpawnedTreeViewEnabled(enabled: boolean): void {
-    writeStorage(TOGGLE_KEY, enabled ? 'true' : 'false');
-}
-
 /** Load the set of collapsed root process ids. Roots not in this set render expanded (default-expanded contract). */
 export function loadCollapsedSpawnedRootIds(): Set<string> {
     const raw = readStorage(COLLAPSED_KEY);

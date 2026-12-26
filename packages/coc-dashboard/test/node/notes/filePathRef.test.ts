@@ -11,10 +11,7 @@ import {
     markdownToHtml,
     htmlToMarkdown,
 } from '../../../src/react/features/notes/editor/noteMarkdown';
-import {
-    FILE_PATH_PASTE_RE,
-    filePathLabel,
-} from '../../../src/react/features/notes/editor/filePathNodeExtension';
+import { FILE_PATH_PASTE_RE } from '../../../src/react/features/notes/editor/filePathNodeExtension';
 
 // ─── marked extension: markdown → HTML ──────────────────────────────────────
 
@@ -132,18 +129,6 @@ describe('file path references — round-trip', () => {
         const html = markdownToHtml(original);
         const md = htmlToMarkdown(html);
         expect(md.trim()).toBe(original);
-    });
-});
-
-// ─── filePathLabel ──────────────────────────────────────────────────────────
-
-describe('filePathLabel', () => {
-    it('returns the basename of a nested path', () => {
-        expect(filePathLabel('tasks/coc/foo.plan.md')).toBe('foo.plan.md');
-    });
-
-    it('returns the string itself if no slash', () => {
-        expect(filePathLabel('readme.md')).toBe('readme.md');
     });
 });
 

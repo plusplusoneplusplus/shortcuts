@@ -76,7 +76,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     getConfig: () => ({ apiBasePath: '/api' }),
     isRalphEnabled: () => mockRalphEnabled.value,
     isCronEnabled: () => false,
-    isCodexEnabled: () => false,
     getDefaultProvider: () => 'copilot',
     getConfiguredDefaultProvider: () => 'copilot',
     getActiveProvider: () => 'copilot',

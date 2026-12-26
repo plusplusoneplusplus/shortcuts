@@ -25,7 +25,6 @@ import {
     serializeUnifiedPanelState,
     unifiedPanelStorageKey,
     unifiedTabId,
-    updateNotesView,
     visibleTabIds,
     visibleTabs,
     type OpenUnifiedPreviewTabInput,
@@ -1215,7 +1214,7 @@ describe('notes tab view state', () => {
 
     it('persists and restores the selected note in the deep address', () => {
         let state = openTab(EMPTY_UNIFIED_PANEL, notesInput);
-        state = updateNotesView(state, state.workspaceTabs[0].id, 'Plans/Release.md');
+        state = { ...state, workspaceTabs: [{ ...state.workspaceTabs[0], browserUrl: 'coc://notes/Plans/Release.md' }] };
 
         const restored = parseUnifiedPanelState(serializeUnifiedPanelState(state));
 
@@ -1224,7 +1223,7 @@ describe('notes tab view state', () => {
 
     it('keeps selection when the existing Notes tab is opened again', () => {
         let state = openTab(EMPTY_UNIFIED_PANEL, notesInput);
-        state = updateNotesView(state, state.workspaceTabs[0].id, 'Notes/One.md');
+        state = { ...state, workspaceTabs: [{ ...state.workspaceTabs[0], browserUrl: 'coc://notes/Notes/One.md' }] };
 
         state = openTab(state, notesInput);
 

@@ -14,10 +14,6 @@ import { tr } from '../../i18n';
 /** Window name, so re-popping focuses the existing window instead of duplicating it. */
 export const DEV_TOOLS_POPOUT_WINDOW_NAME = 'coc-dev-tools';
 
-export function isPopOutDevToolsRoute(hash: string): boolean {
-    return hash.replace(/^#/, '').startsWith('popout/dev-tools');
-}
-
 /** Absolute URL for the Dev Tools pop-out window. */
 export function devToolsPopOutUrl(): string {
     return `${window.location.origin}${window.location.pathname}#popout/dev-tools`;

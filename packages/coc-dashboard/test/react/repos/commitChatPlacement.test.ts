@@ -6,19 +6,17 @@ import {
     getReviewChatOpenStorageKey,
     getReviewChatPlacementStorageKey,
     getReviewChatTargetStorageId,
-    isCommitChatPinned,
     isReviewChatPinned,
-    pinCommitChat,
     pinReviewChat,
     readReviewChatMinimized,
     readReviewChatOpen,
-    resolveCommitChatPresentation,
     resolveReviewChatPresentation,
-    unpinCommitChat,
     unpinReviewChat,
     writeReviewChatMinimized,
     writeReviewChatOpen,
 } from '../../../src/react/features/git/commits/commitChatPlacement';
+
+const commit = (workspaceId: string, commitHash: string) => ({ type: 'commit' as const, workspaceId, commitHash });
 
 describe('commit chat placement', () => {
     beforeEach(() => {
@@ -26,21 +24,21 @@ describe('commit chat placement', () => {
     });
 
     it('scopes pinned side-panel placement by workspace and commit', () => {
-        pinCommitChat('ws-one', 'commit-one');
+        pinReviewChat(commit('ws-one', 'commit-one'));
 
-        expect(isCommitChatPinned('ws-one', 'commit-one')).toBe(true);
-        expect(isCommitChatPinned('ws-one', 'commit-two')).toBe(false);
-        expect(isCommitChatPinned('ws-two', 'commit-one')).toBe(false);
+        expect(isReviewChatPinned(commit('ws-one', 'commit-one'))).toBe(true);
+        expect(isReviewChatPinned(commit('ws-one', 'commit-two'))).toBe(false);
+        expect(isReviewChatPinned(commit('ws-two', 'commit-one'))).toBe(false);
     });
 
     it('removes only the matching workspace and commit pin when unpinned', () => {
-        pinCommitChat('ws-one', 'commit-one');
-        pinCommitChat('ws-one', 'commit-two');
+        pinReviewChat(commit('ws-one', 'commit-one'));
+        pinReviewChat(commit('ws-one', 'commit-two'));
 
-        unpinCommitChat('ws-one', 'commit-one');
+        unpinReviewChat(commit('ws-one', 'commit-one'));
 
-        expect(isCommitChatPinned('ws-one', 'commit-one')).toBe(false);
-        expect(isCommitChatPinned('ws-one', 'commit-two')).toBe(true);
+        expect(isReviewChatPinned(commit('ws-one', 'commit-one'))).toBe(false);
+        expect(isReviewChatPinned(commit('ws-one', 'commit-two'))).toBe(true);
     });
 
     it('uses encoded localStorage keys for workspace and commit identifiers', () => {
@@ -50,19 +48,19 @@ describe('commit chat placement', () => {
     });
 
     it('resolves lens presentation for unpinned desktop commit chat', () => {
-        expect(resolveCommitChatPresentation({
+        expect(resolveReviewChatPresentation({
             isDesktop: true,
             pinned: false,
         })).toBe('lens');
     });
 
     it('resolves side-panel presentation for pinned or non-desktop commit chat', () => {
-        expect(resolveCommitChatPresentation({
+        expect(resolveReviewChatPresentation({
             isDesktop: true,
             pinned: true,
         })).toBe('side-panel');
 
-        expect(resolveCommitChatPresentation({
+        expect(resolveReviewChatPresentation({
             isDesktop: false,
             pinned: false,
         })).toBe('side-panel');

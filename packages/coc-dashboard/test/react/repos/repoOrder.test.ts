@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-    materializeRepoTabOrder,
-    moveRepoTabOrder,
-    moveRepoTabOrderToIndex,
-    resolveRepoTabOrder,
-    sanitizeRepoTabOrder,
-} from '../../../src/react/repos/repoOrder';
+import { moveRepoTabOrder, moveRepoTabOrderToIndex, resolveRepoTabOrder, sanitizeRepoTabOrder } from '../../../src/react/repos/repoOrder';
 
 const makeRepo = (id: string, name = id) => ({
     workspace: { id, name, rootPath: `C:\\repos\\${id}` },
@@ -24,10 +18,6 @@ describe('repoOrder', () => {
         const repos = [makeRepo('r1', 'Alpha'), makeRepo('r2', 'Beta'), makeRepo('r3', 'Gamma')];
         expect(resolveRepoTabOrder(repos, ['r3', 'r1']).map(repo => repo.workspace.name))
             .toEqual(['Gamma', 'Alpha', 'Beta']);
-    });
-
-    it('materializes the full current repo order for persistence', () => {
-        expect(materializeRepoTabOrder([makeRepo('r1'), makeRepo('r2')])).toEqual(['r1', 'r2']);
     });
 
     it('moves a dragged repo before or after a target repo', () => {

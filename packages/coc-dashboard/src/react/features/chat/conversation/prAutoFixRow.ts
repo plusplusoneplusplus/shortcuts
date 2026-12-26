@@ -47,8 +47,3 @@ export function prAutoFixVerb(fix: PrAutoFixInfo): string {
     if (n && n > 0) return tr('chat.autoFixCountFailingChecksOn', { count: n });
     return tr('chat.autoFixFailingCiOn');
 }
-
-/** The whole row label, e.g. "Auto-fix: merge conflict on #1623". */
-export function prAutoFixLabel(fix: PrAutoFixInfo): string {
-    return `${prAutoFixVerb(fix)} #${fix.prNumber}`;
-}

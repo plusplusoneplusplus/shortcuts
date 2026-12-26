@@ -7,14 +7,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import {
-    ProviderBadge,
-    getProviderAvatarClasses,
-    getProviderDotClasses,
-    getTaskChatProvider,
-    getTaskProviderBadgeProvider,
-    isTaskAutoProviderPending,
-} from '../../../../src/react/features/chat/ProviderBadge';
+import { ProviderBadge, getProviderDotClasses, getTaskChatProvider, getTaskProviderBadgeProvider, isTaskAutoProviderPending } from '../../../../src/react/features/chat/ProviderBadge';
 
 describe('ProviderBadge', () => {
     describe('rendering', () => {
@@ -37,15 +30,6 @@ describe('ProviderBadge', () => {
             render(<ProviderBadge provider="claude" />);
             expect(screen.getByTestId('provider-badge').getAttribute('title')).toBe('Agent: Claude');
         });
-    });
-});
-
-describe('getProviderAvatarClasses', () => {
-    it('falls back to the copilot palette for undefined provider', () => {
-        const classes = getProviderAvatarClasses(undefined);
-        // Must equal the copilot palette so the legacy avatar look is
-        // preserved when a chat has no provider metadata.
-        expect(classes).toBe(getProviderAvatarClasses('copilot'));
     });
 });
 

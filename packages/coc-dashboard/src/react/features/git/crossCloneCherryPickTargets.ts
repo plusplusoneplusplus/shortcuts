@@ -63,33 +63,6 @@ export function normalizeWorkspaceRemoteUrl(workspace: WorkspaceInfo | undefined
     return normalizeRemoteUrl(raw) || null;
 }
 
-export function buildCrossCloneCherryPickTargetGroups(
-    sourceWorkspaceId: string,
-    sourceRemoteUrl: string | null | undefined,
-    workspaces: WorkspaceInfo[],
-    gitInfoResults: Record<string, RepoGit | null | undefined>,
-): CrossCloneCherryPickTargetGroup[] {
-    const sourceWorkspace = workspaces.find(candidate => candidate.id === sourceWorkspaceId);
-    return buildCrossCloneCherryPickTargetGroupsFromSources(
-        {
-            serverId: LOCAL_COC_SERVER_ID,
-            workspaceId: sourceWorkspaceId,
-            remoteUrl: sourceRemoteUrl,
-            name: sourceWorkspace?.name,
-            rootPath: sourceWorkspace?.rootPath,
-        },
-        [{
-            server: {
-                id: LOCAL_COC_SERVER_ID,
-                label: LOCAL_COC_SERVER_LABEL,
-                local: true,
-            },
-            workspaces,
-            gitInfoResults,
-        }],
-    );
-}
-
 export function buildCrossCloneCherryPickTargetGroupsFromSources(
     source: CrossCloneCherryPickSource,
     sources: CrossCloneCherryPickWorkspaceSource[],

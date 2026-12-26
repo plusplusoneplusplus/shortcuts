@@ -25,7 +25,7 @@
  * existing services — a persisted tab is a pointer to a resource, never a copy of it.
  */
 
-import { canvasPageResourceId, cocPageKindOf, formatCocAddress, isCocAddressText } from './unifiedPanelAddresses';
+import { canvasPageResourceId, formatCocAddress, isCocAddressText } from './unifiedPanelAddresses';
 import { tr } from '../../../../i18n';
 
 /** The serializable selection owned by a panel-local Notes view. */
@@ -625,25 +625,6 @@ export function openTabBeside(
     if (index < 0) return opened;
     const next = list[index + 1];
     return moveTab(opened, id, next && displayGroupForKind(next.kind) === displayGroupForKind(tab.kind) ? next.id : null);
-}
-
-/**
- * Point a Notes page at `notePath` without activating it. A null path returns
- * the address to `coc://notes`. The path is the deep address, not a separate field.
- */
-export function updateNotesView(
-    state: UnifiedPanelState,
-    id: string,
-    notePath: string | null,
-): UnifiedPanelState {
-    const index = state.workspaceTabs.findIndex(tab => tab.id === id && cocPageKindOf(tab.browserUrl) === 'notes');
-    if (index < 0) return state;
-    const current = state.workspaceTabs[index];
-    const browserUrl = formatCocAddress(notePath ? { kind: 'notes', notePath } : { kind: 'notes' });
-    if (current.browserUrl === browserUrl) return state;
-    const workspaceTabs = [...state.workspaceTabs];
-    workspaceTabs[index] = { ...current, browserUrl };
-    return { ...state, workspaceTabs };
 }
 
 /**

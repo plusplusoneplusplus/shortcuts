@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { StrictMode } from 'react';
 import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
 import { ConversationTurnBubble } from '../../src/react/features/chat/conversation/ConversationTurnBubble';
-import { mergeConsecutiveContentChunks, inferParentToolCalls, splitLargePasteTurnContent } from '../../src/react/features/chat/conversation/ConversationTurnBubble';
+import { inferParentToolCalls, splitLargePasteTurnContent } from '../../src/react/features/chat/conversation/ConversationTurnBubble';
 import type { ClientConversationTurn } from '../../src/react/types/dashboard';
 import * as formatUtils from '../../src/react/utils/format';
 import { UnifiedPanelHostProvider } from '../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
@@ -1199,69 +1199,6 @@ describe.each([
         expect(vi.getTimerCount()).toBe(0);
         if ('rejects' in failure) expect(log).toHaveBeenCalledWith(expect.stringContaining('Copy'), failure.rejects);
         else expect(log).not.toHaveBeenCalled();
-    });
-});
-
-describe('mergeConsecutiveContentChunks', () => {
-    it('returns empty array unchanged', () => {
-        expect(mergeConsecutiveContentChunks([])).toEqual([]);
-    });
-
-    it('passes through a single content chunk unchanged', () => {
-        const chunks = [{ kind: 'content' as const, key: 'c1', html: '<p>hello</p>' }];
-        const result = mergeConsecutiveContentChunks(chunks);
-        expect(result).toHaveLength(1);
-        expect(result[0].html).toBe('<p>hello</p>');
-        expect(result[0].key).toBe('c1');
-    });
-
-    it('merges two consecutive content chunks into one', () => {
-        const chunks = [
-            { kind: 'content' as const, key: 'c1', html: '<p>first</p>' },
-            { kind: 'content' as const, key: 'c2', html: '<p>second</p>' },
-        ];
-        const result = mergeConsecutiveContentChunks(chunks);
-        expect(result).toHaveLength(1);
-        expect(result[0].html).toBe('<p>first</p><p>second</p>');
-        expect(result[0].key).toBe('c1');
-    });
-
-    it('preserves tool chunks and does not merge content across them', () => {
-        const chunks = [
-            { kind: 'content' as const, key: 'c1', html: '<p>first</p>' },
-            { kind: 'tool' as const, key: 'tool-1', toolId: 'tool-1' },
-            { kind: 'content' as const, key: 'c2', html: '<p>second</p>' },
-        ];
-        const result = mergeConsecutiveContentChunks(chunks);
-        expect(result).toHaveLength(3);
-        expect(result[0].html).toBe('<p>first</p>');
-        expect(result[1].kind).toBe('tool');
-        expect(result[2].html).toBe('<p>second</p>');
-    });
-
-    it('merges consecutive content on both sides of a tool chunk independently', () => {
-        const chunks = [
-            { kind: 'content' as const, key: 'c1', html: '<p>A</p>' },
-            { kind: 'content' as const, key: 'c2', html: '<p>B</p>' },
-            { kind: 'tool' as const, key: 'tool-1', toolId: 'tool-1' },
-            { kind: 'content' as const, key: 'c3', html: '<p>C</p>' },
-            { kind: 'content' as const, key: 'c4', html: '<p>D</p>' },
-        ];
-        const result = mergeConsecutiveContentChunks(chunks);
-        expect(result).toHaveLength(3);
-        expect(result[0].html).toBe('<p>A</p><p>B</p>');
-        expect(result[1].kind).toBe('tool');
-        expect(result[2].html).toBe('<p>C</p><p>D</p>');
-    });
-
-    it('preserves parentToolId from the first chunk in a merged group', () => {
-        const chunks = [
-            { kind: 'content' as const, key: 'c1', html: '<p>A</p>', parentToolId: 'task-1' },
-            { kind: 'content' as const, key: 'c2', html: '<p>B</p>', parentToolId: 'task-1' },
-        ];
-        const result = mergeConsecutiveContentChunks(chunks);
-        expect(result).toHaveLength(1);
-        expect(result[0].parentToolId).toBe('task-1');
     });
 });
 

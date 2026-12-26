@@ -36,8 +36,3 @@ export function classifyPaperLink(href: unknown): PaperLinkInfo | null {
 
     return null;
 }
-
-/** Cheap boolean gate over {@link classifyPaperLink}. */
-export function isPaperLinkHref(href: unknown): boolean {
-    return classifyPaperLink(href) !== null;
-}

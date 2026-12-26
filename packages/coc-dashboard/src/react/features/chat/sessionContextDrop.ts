@@ -43,8 +43,6 @@ import { getSourceCanvasDisplayPath } from './source-canvas/resolve';
 import { tr } from '../../../i18n';
 
 export const MAX_ATTACHED_CONTEXT_ITEMS = 3;
-export const MAX_SESSION_CONTEXT_ATTACHMENTS = MAX_ATTACHED_CONTEXT_ITEMS;
-
 const ATTACHABLE_STATUSES = new Set<SessionContextSourceStatus>([
     'queued',
     'running',
