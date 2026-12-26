@@ -4,11 +4,9 @@
 //! prompts and answers, and the idle check. `dream_run.rs` replays its
 //! selections and analyses.
 
-#[path = "support/chat_database.rs"]
-mod chat_database;
-
 use std::collections::VecDeque;
 
+use crate::chat_database;
 use coc_native_core::dreams::analysis::{
     build_analysis_prompt, build_critic_prompt, normalize_analysis_candidates,
     parse_critic_response,

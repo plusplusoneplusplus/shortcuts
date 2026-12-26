@@ -1,9 +1,7 @@
 //! Relay projections of `store::relay`. forge's relay projection suite covers
 //! the mapping to `RelayRequestProjection`.
 
-#[path = "support/chat_database.rs"]
-mod chat_database;
-
+use crate::chat_database;
 use coc_native_core::sqlite::{Database, Row, Value};
 use coc_native_core::store::relay::{self, RelayFailure};
 use coc_native_core::store::{process, schema};

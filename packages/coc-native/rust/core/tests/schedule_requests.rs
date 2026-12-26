@@ -4,9 +4,7 @@
 //! update body, the mode and provider coercions, and the store scenarios with
 //! the `documents` rows after every write.
 
-#[path = "support/chat_database.rs"]
-mod chat_database;
-
+use crate::chat_database;
 use coc_native_core::schedules::repo_event_store::{
     RepoEventStore, ITEM_CHAT_RETENTION_MS, REPO_EVENT_RETENTION_MS,
 };

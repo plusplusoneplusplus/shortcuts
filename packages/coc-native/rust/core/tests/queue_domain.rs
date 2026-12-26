@@ -2,9 +2,7 @@
 //! TypeScript queue and task-group stores answered, and the rows they left,
 //! for each scenario in `fixtures/queue_domain/scenarios.cjs`.
 
-#[path = "support/chat_database.rs"]
-mod chat_database;
-
+use crate::chat_database;
 use coc_native_core::sqlite::{Database, Parameters, Result, Value};
 use coc_native_core::store::task_group::{self, ChildLink, GroupFilter};
 use coc_native_core::store::{queue, queue_domain, schema, task_group_domain};

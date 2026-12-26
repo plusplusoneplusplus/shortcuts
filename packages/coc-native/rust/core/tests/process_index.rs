@@ -2,11 +2,9 @@
 //! `sqlite-process-store-index-golden.test.ts` replays
 //! `fixtures/process_index/golden.json` against them end to end.
 
-#[path = "support/chat_database.rs"]
-mod chat_database;
-
 use std::collections::HashMap;
 
+use crate::chat_database;
 use coc_native_core::sqlite::process_reads::ProcessFilter;
 use coc_native_core::sqlite::{Database, Parameters, Row, Value};
 use coc_native_core::store::process_index::{self, ReplyPreviews};

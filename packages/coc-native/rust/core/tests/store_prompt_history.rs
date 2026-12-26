@@ -1,9 +1,7 @@
 //! Prompt completion, autocomplete rows and recent prompts of
 //! `store::prompt_history`. forge's prompt suites cover the text handling.
 
-#[path = "support/chat_database.rs"]
-mod chat_database;
-
+use crate::chat_database;
 use coc_native_core::sqlite::{Database, Row, Value};
 use coc_native_core::store::prompt_history::{self, AutocompleteQuery};
 use coc_native_core::store::{process, schema};
