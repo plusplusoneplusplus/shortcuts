@@ -15,7 +15,7 @@ use hyper::body::{Body, Incoming};
 use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
 use hyper::{Request, Response, StatusCode};
 use hyper_util::client::legacy::Client;
-use hyper_util::rt::{TokioExecutor, TokioIo};
+use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
@@ -23,7 +23,7 @@ use tokio_util::sync::CancellationToken;
 use crate::live_config::LiveConfig;
 use crate::node_connections::{self, NodeConnector};
 use crate::phone_ports::Gate;
-use crate::rpc::Upstream;
+use crate::rpc::{with_causes, Upstream};
 use crate::services::{Caller, Route};
 use crate::{batch, calls, services, streams, web_pages, websocket};
 
@@ -49,8 +49,8 @@ pub enum Readiness {
 
 /// How long a request that arrives during start-up waits for the upstream.
 pub const READY_WAIT: Duration = Duration::from_secs(60);
-/// Below Node's default `keepAliveTimeout` (5 s), so a pooled upstream
-/// connection is never reused just as Node closes it.
+/// How long an unused connection is kept for the next request. Node leaves
+/// closing them to this side: one it closed itself could hold a request.
 pub(crate) const POOL_IDLE: Duration = Duration::from_secs(4);
 
 /// Hop-by-hop headers (RFC 9110 §7.6.1) a proxy never forwards.
@@ -78,6 +78,18 @@ struct Shared {
     settings: Option<LiveConfig>,
     /// `None` while Node has the phones' ports.
     gate: Option<Gate>,
+}
+
+/// Sends requests to the Node server over connections it keeps.
+pub(crate) fn node_client<B>() -> Client<NodeConnector, B>
+where
+    B: hyper::body::Body + Send,
+    B::Data: Send,
+{
+    Client::builder(TokioExecutor::new())
+        .pool_timer(TokioTimer::new())
+        .pool_idle_timeout(POOL_IDLE)
+        .build(NodeConnector)
 }
 
 /// Accept connections on `listener` until the task is dropped, proxying each
@@ -111,8 +123,7 @@ impl Front {
         local: Arc<OnceLock<services::Registry>>,
         gate: Option<Gate>,
     ) -> Self {
-        let client =
-            Client::builder(TokioExecutor::new()).pool_idle_timeout(POOL_IDLE).build(NodeConnector);
+        let client = node_client();
         Self(Arc::new(Shared { secret, client, ready, local, gate, settings: None }))
     }
 
@@ -124,8 +135,7 @@ impl Front {
         gate: Option<Gate>,
         settings: Option<LiveConfig>,
     ) -> Self {
-        let client =
-            Client::builder(TokioExecutor::new()).pool_idle_timeout(POOL_IDLE).build(NodeConnector);
+        let client = node_client();
         Self(Arc::new(Shared { secret, client, ready, local, gate, settings }))
     }
 
@@ -398,7 +408,7 @@ async fn forward(
             Response::from_parts(parts, body.boxed())
         }
         Err(error) => {
-            eprintln!("[coc-server] upstream request failed: {error}");
+            eprintln!("[coc-server] upstream request failed: {}", with_causes(&error));
             local_error(StatusCode::BAD_GATEWAY, "the CoC server is not reachable")
         }
     }
@@ -441,7 +451,7 @@ async fn upgrade(
     let mut res = match sender.send_request(request).await {
         Ok(res) => res,
         Err(error) => {
-            eprintln!("[coc-server] upstream upgrade failed: {error}");
+            eprintln!("[coc-server] upstream upgrade failed: {}", with_causes(&error));
             return local_error(StatusCode::BAD_GATEWAY, "the CoC server is not reachable");
         }
     };
