@@ -354,8 +354,11 @@ function Stop-DevTunnel {
 # COC_DEVTUNNEL_LIVENESS_INTERVAL_SEC seconds (default 60), time-boxes each
 # `devtunnel show` to COC_DEVTUNNEL_CLI_TIMEOUT_SEC (default 30), and records the
 # host it owns in $PidFile so Stop-DevTunnelWatchdog can reap it.
+# It stops when $StopFile appears, ending the host it started itself: Stop-Job
+# alone could end it between starting a host and recording its id, and that
+# host would outlive the loop.
 $DevTunnelWatchdogScript = {
-    param([string]$Command, [string]$TunnelId, [int]$HostPid, [string]$PidFile, [int]$Interval, [int]$CliTimeoutSec, [string]$LogFile)
+    param([string]$Command, [string]$TunnelId, [int]$HostPid, [string]$PidFile, [int]$Interval, [int]$CliTimeoutSec, [string]$LogFile, [string]$StopFile)
 
     function Write-WatchLog([string]$Message) {
         $entry = "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] $Message"
@@ -384,20 +387,35 @@ $DevTunnelWatchdogScript = {
         return $null
     }
 
+    # Waits $Interval seconds; answers whether the watchdog is asked to stop.
+    function Wait-Stop {
+        $deadline = (Get-Date).AddSeconds($Interval)
+        while ((Get-Date) -lt $deadline) {
+            if (Test-Path $StopFile) { return $true }
+            Start-Sleep -Milliseconds 200
+        }
+        Test-Path $StopFile
+    }
+
+    function Stop-Host($Process) {
+        if ($isWindowsHost) { & taskkill /T /F /PID $Process.Id 2>&1 | Out-Null } else { try { $Process.Kill($true) } catch {} }
+        $Process.WaitForExit(10000)
+    }
+
     $isWindowsHost = ($null -eq $IsWindows) -or $IsWindows
     $proc = Get-Process -Id $HostPid -ErrorAction SilentlyContinue
     $misses = 0
     for (;;) {
-        Start-Sleep -Seconds $Interval
+        if (Wait-Stop) { break }
         if ($proc) { $proc.Refresh() }
         if ($proc -and -not $proc.HasExited) {
             $hosts = Get-HostConnections
             if ($hosts -eq 0) { $misses++ } elseif ($null -ne $hosts) { $misses = 0 }
             if ($misses -lt 2) { continue }
+            if (Test-Path $StopFile) { break }
             Write-WatchLog "Dev tunnel '$TunnelId' shows no host connection; re-hosting..."
-            if ($isWindowsHost) { & taskkill /T /F /PID $proc.Id 2>&1 | Out-Null } else { try { $proc.Kill() } catch {} }
             # Never start a second host while the old one still holds the tunnel.
-            if (-not $proc.WaitForExit(10000)) {
+            if (-not (Stop-Host $proc)) {
                 Write-WatchLog "Dev tunnel host $($proc.Id) is still running 10 seconds after it was stopped; not re-hosting."
                 continue
             }
@@ -419,6 +437,13 @@ $DevTunnelWatchdogScript = {
         try { $proc = Start-Process @startArgs } catch { $proc = $null; Write-WatchLog "Re-hosting dev tunnel '$TunnelId' failed: $($_.Exception.Message)" }
         if ($proc) { Set-Content -Path $PidFile -Value $proc.Id -Encoding ASCII }
     }
+    # The first host is the loop's; one started here ends with the watchdog.
+    if ($proc -and $proc.Id -ne $HostPid) {
+        $proc.Refresh()
+        if (-not $proc.HasExited -and -not (Stop-Host $proc)) {
+            Write-WatchLog "Dev tunnel host $($proc.Id) is still running 10 seconds after it was stopped."
+        }
+    }
 }
 
 function Start-DevTunnelWatchdog {
@@ -433,15 +458,20 @@ function Start-DevTunnelWatchdog {
     $pidFile = Join-Path ([IO.Path]::GetTempPath()) "coc-devtunnel-watch-$PID-$([guid]::NewGuid().ToString('N')).pid"
     $logFile = if ($Script:LogFile) { $Script:LogFile } else { '' }
     $job = Start-Job -ScriptBlock $DevTunnelWatchdogScript -ArgumentList @(
-        $command, $TunnelId, $TunnelSession.Process.Id, $pidFile, $interval, $cliTimeout, $logFile
+        $command, $TunnelId, $TunnelSession.Process.Id, $pidFile, $interval, $cliTimeout, $logFile, "$pidFile.stop"
     )
-    [pscustomobject]@{ Job = $job; PidFile = $pidFile }
+    # Its longest step: one `devtunnel show`, then ending the host it started.
+    [pscustomobject]@{ Job = $job; PidFile = $pidFile; StopWithinSec = $cliTimeout + 15 }
 }
 
 function Stop-DevTunnelWatchdog {
     param($Watchdog)
 
     if (-not $Watchdog) { return }
+    Set-Content -Path "$($Watchdog.PidFile).stop" -Value '' -Encoding ASCII
+    if (-not (Wait-Job -Job $Watchdog.Job -Timeout $Watchdog.StopWithinSec)) {
+        Write-Log "The dev tunnel watchdog did not stop within $($Watchdog.StopWithinSec) seconds; ending it." -Color Yellow
+    }
     Stop-Job -Job $Watchdog.Job -ErrorAction SilentlyContinue
     if (-not $Script:LogFile) {
         Receive-Job -Job $Watchdog.Job -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
@@ -454,7 +484,7 @@ function Stop-DevTunnelWatchdog {
             Stop-ProcessTree -ProcessId ([int]$hostPid)
         }
     }
-    Remove-Item $Watchdog.PidFile, "$($Watchdog.PidFile).out.log", "$($Watchdog.PidFile).err.log" -Force -ErrorAction SilentlyContinue
+    Remove-Item $Watchdog.PidFile, "$($Watchdog.PidFile).stop", "$($Watchdog.PidFile).out.log", "$($Watchdog.PidFile).err.log" -Force -ErrorAction SilentlyContinue
 }
 
 # ── Build ──────────────────────────────────────────────────────────────────────
