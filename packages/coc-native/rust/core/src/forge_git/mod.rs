@@ -36,6 +36,56 @@ pub fn check_git_argument(name: &str, value: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Refuse an empty ref or branch name, and one that git would read as an
+/// option. `kind` names the value: "branch name", "merge source", "commit".
+pub fn check_ref(kind: &str, value: &str) -> Result<(), String> {
+    if value.is_empty() {
+        return Err(format!("A {kind} can't be empty"));
+    }
+    if value.starts_with('-') {
+        return Err(format!("A {kind} can't start with -"));
+    }
+    Ok(())
+}
+
+/// A commit: a hex id or a ref that passes [`check_ref`].
+pub fn check_commit(value: &str) -> Result<(), String> {
+    if is_valid_commit_hash(value) {
+        return Ok(());
+    }
+    check_ref("commit", value)?;
+    if value.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err("A commit can't contain spaces, line breaks or control characters".to_owned());
+    }
+    Ok(())
+}
+
+/// A commit id as text for a prompt: 4 to 40 hex digits and nothing else.
+pub fn check_commit_id(value: &str) -> Result<(), String> {
+    match is_valid_commit_hash(value) {
+        true => Ok(()),
+        false => Err("A commit id must be 4 to 40 hex digits".to_owned()),
+    }
+}
+
+/// Refuse the transports that run a program (`ext::`, `fd::`); `name` says which value it is.
+pub fn check_transport(name: &str, value: &str) -> Result<(), String> {
+    let lower = js_trim(value).to_ascii_lowercase();
+    match lower.starts_with("ext::") || lower.starts_with("fd::") {
+        true => Err(format!("{name} can't use the ext:: or fd:: transport")),
+        false => Ok(()),
+    }
+}
+
+/// A remote name, path or URL: not an option and not a transport that runs a program.
+pub fn check_location(kind: &str, value: &str) -> Result<(), String> {
+    let value = js_trim(value);
+    if value.starts_with('-') {
+        return Err(format!("A {kind} can't start with -"));
+    }
+    check_transport(&format!("A {kind}"), value)
+}
+
 /// `git version` output to `[major, minor]`: the first `digits.digits` in it.
 pub fn parse_git_version(text: &str) -> Option<[f64; 2]> {
     static VERSION: LazyLock<Regex> = LazyLock::new(|| re(r"(\d+)\.(\d+)"));

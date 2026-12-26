@@ -257,9 +257,9 @@ pub fn task_id(chat: &str, message: &str) -> String {
     format!("pending-{chat}-{message}")
 }
 
-/// The task that gives `message` its turn, in the queue of `repo`; `name` is
-/// what the queue calls it, its text when `None`.
-pub fn task(chat: &Js, message: &Js, repo: &str, name: Option<&str>) -> Js {
+/// The task that gives `message` its turn, in the queue of `repo`. The queue
+/// calls it by the message's `taskName`, or else by its text.
+pub fn task(chat: &Js, message: &Js, repo: &str) -> Js {
     let own = chat.prop("id");
     let id = task_id(text(&own), text(&message.prop("id")));
     let mut payload = vec![
@@ -310,9 +310,9 @@ pub fn task(chat: &Js, message: &Js, repo: &str, name: Option<&str>) -> Js {
     }
     let priority = Some(message.prop("queuePriority")).filter(|priority| !priority.is_nullish());
     let content = message.prop("content");
-    let name = match name {
-        Some(name) => name.to_owned(),
-        None => start_of(js_trim(text(&content)), NAME_LENGTH),
+    let name = match message.prop("taskName") {
+        Js::Str(name) => name,
+        _ => start_of(js_trim(text(&content)), NAME_LENGTH),
     };
     Js::obj(vec![
         ("id", Js::str(id)),
@@ -330,7 +330,7 @@ pub fn task(chat: &Js, message: &Js, repo: &str, name: Option<&str>) -> Js {
 /// queues for `input` when nothing runs in the chat. It takes the place of the
 /// chat's first task, by which the chat's place in the queue is found.
 pub fn next_task(chat: &Js, message: &Js, input: &Js, repo: &str, index: i64) -> Js {
-    let mut task = task(chat, message, repo, None);
+    let mut task = task(chat, message, repo);
     if let Some(first) = text(&chat.prop("id")).strip_prefix("queue_") {
         task.set("id", Js::str(first));
     }
@@ -372,12 +372,13 @@ mod tests {
         let source = Js::obj(vec![("source", Js::str("cron")), ("cronId", Js::str("c"))]);
         let note =
             Note { receipt: "cron:c:1", text: "Look", model: Some("m"), source, kind: Kind::Timer };
-        let message = waiting(&chat(), &note, "now");
+        let mut message = waiting(&chat(), &note, "now");
         assert_eq!(
             message.to_json(),
             r#"{"id":"cron:c:1","relayRequestId":"cron:c:1","content":"Look","createdAt":"now","mode":"autopilot","provider":"codex","context":{"source":"cron","cronId":"c"},"model":"m"}"#
         );
-        let task = task(&chat(), &message, "ws", Some("[Cron] Look"));
+        message.set("taskName", Js::str("[Cron] Look"));
+        let task = task(&chat(), &message, "ws");
         assert_eq!(task.prop("id"), Js::str("pending-queue_a-cron:c:1"));
         assert_eq!(task.prop("displayName"), Js::str("[Cron] Look"));
         let payload = task.prop("payload");
@@ -393,7 +394,7 @@ mod tests {
         chat.set("metadata", Js::parse(r#"{"mode":"ask","workspaceId":"ws"}"#).unwrap());
         let source = Js::obj(vec![("source", Js::str("trigger"))]);
         let note = Note { receipt: "r", text: "Fix", model: None, source, kind: Kind::Fix };
-        let task = task(&chat, &waiting(&chat, &note, "now"), "ws", None);
+        let task = task(&chat, &waiting(&chat, &note, "now"), "ws");
         assert_eq!(task.prop("priority"), Js::str("high"));
         assert_eq!(task.prop("payload").prop("mode"), Js::str("autopilot"));
         assert_eq!(task.prop("config").to_json(), r#"{"respectQueueBarriers":true}"#);
@@ -407,7 +408,7 @@ mod tests {
         let message = waiting(&chat(), &note, "now");
         assert_eq!(message.prop("relayFrom"), source);
         assert_eq!(message.get("context"), None);
-        let task = task(&chat(), &message, "ws", None);
+        let task = task(&chat(), &message, "ws");
         assert_eq!(task.prop("payload").prop("mode"), Js::str("ask"));
         assert_eq!(task.prop("config").to_json(), r#"{"reasoningEffort":"high"}"#);
         let kind = Kind::Chat { mode: None, effort: None };
@@ -425,7 +426,7 @@ mod tests {
         assert_eq!(peer_refusal(&chat), None);
         let note =
             Note { receipt: "r", text: "Hi", model: None, source: Js::Undef, kind: Kind::Peer };
-        let task = task(&chat, &waiting(&chat, &note, "now"), "ws", None);
+        let task = task(&chat, &waiting(&chat, &note, "now"), "ws");
         assert_eq!(task.prop("payload").prop("resumeSessionId"), Js::str("s"));
         assert_eq!(task.prop("priority"), Js::str("normal"));
         assert_eq!(task.prop("config").to_json(), r#"{"respectQueueBarriers":true}"#);
@@ -452,7 +453,7 @@ mod tests {
                 "reasoningEffort":"high","queuePriority":"high","respectQueueBarriers":true}"#,
         )
         .unwrap();
-        let task = task(&chat(), &message, "ws", None);
+        let task = task(&chat(), &message, "ws");
         let deferred = message.to_json();
         assert_eq!(
             task.to_json(),

@@ -25,7 +25,7 @@ use std::time::UNIX_EPOCH;
 use coc_base::workspace::{node_path_resolve_from, Host};
 
 use crate::forge_git::repo::{ExecOptions, RepoGit};
-use crate::forge_git::{check_git_argument, safe_directory};
+use crate::forge_git::{check_git_argument, check_transport, safe_directory};
 use crate::forge_skills::node_fs::{node_error, remove_all};
 use crate::forge_skills::node_path::{dirname, join};
 use crate::store::task_group_domain::now_iso;
@@ -325,6 +325,7 @@ pub struct NotesGit<'a> {
 /// Refuse a remote or branch that git would read as an option.
 fn check_origin(url: &str, branch: &str) -> NotesGitResult<()> {
     check_git_argument("The notes remote URL", url)
+        .and_then(|()| check_transport("The notes remote URL", url))
         .and_then(|()| check_git_argument("The notes branch", branch))
         .map_err(|message| NotesGitError::refused(400, message))
 }

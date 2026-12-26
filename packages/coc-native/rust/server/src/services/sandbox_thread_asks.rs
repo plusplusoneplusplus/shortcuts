@@ -821,3 +821,33 @@ fn first_task(database: &Database, link: &Js, workspace: Js) -> Result<(Js, Js),
     }
     Ok((task, warning))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use coc_native_core::store::schema::initialize;
+
+    #[test]
+    fn a_threads_first_message_names_the_chat_that_started_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let database = Database::open(folder.path().join("processes.db"), false).unwrap();
+        initialize(&database).unwrap();
+        let add = "INSERT INTO processes (id, workspace_id, type, title, prompt_preview, full_prompt, status, start_time, metadata) \
+                   VALUES ('lead', 'group', 'chat', 'Shop', '', '', 'running', '2026', '{\"workspaceId\":\"group\",\"orchestrator\":true}')";
+        database.exec(add).unwrap();
+        let first = |link: Value| {
+            let link = Js::parse(&link.to_string()).unwrap();
+            let (task, _) = first_task(&database, &link, Js::str("sandbox-s1")).unwrap();
+            serde_json::from_str::<Value>(&task.to_json()).unwrap()["payload"]["context"].clone()
+        };
+        let context = first(json!({ "parentProcessId": "lead", "pending": { "content": "Fix it" } }));
+        let lead = json!({
+            "source": "chat", "chatId": "lead", "workspaceId": "group", "title": "Shop", "role": "orchestrator",
+        });
+        assert_eq!(context["relayFrom"], lead);
+        // Only shown: the thread is not a child of that chat.
+        assert_eq!(context["spawnedFromProcessId"], Value::Null);
+        let own = first(json!({ "pending": { "content": "Fix it" } }));
+        assert_eq!(own["relayFrom"], Value::Null);
+    }
+}

@@ -1314,3 +1314,43 @@ fn read_transactions_do_not_wait_for_another_threads_writer() {
         })
         .unwrap();
 }
+
+/// Windows can't delete a file that is still open, so a closed database must
+/// have let go of its file before `close` returns, even when a read was
+/// running on another thread when it was called.
+#[cfg(target_os = "linux")]
+#[test]
+fn close_returns_once_a_running_read_closed_its_file() {
+    let open_on = |path: &std::path::Path| {
+        fs::read_dir("/proc/self/fd")
+            .unwrap()
+            .filter_map(|fd| fs::read_link(fd.ok()?.path()).ok())
+            .filter(|target| target.starts_with(path))
+            .count()
+    };
+    for _ in 0..200 {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("database.sqlite");
+        let database = Database::open(&path, false).unwrap();
+        database.exec("PRAGMA journal_mode = WAL; CREATE TABLE items (value TEXT)").unwrap();
+        let (inside, reading) = std::sync::mpsc::channel();
+        let reader = {
+            let database = database.clone();
+            std::thread::spawn(move || {
+                database.read(|reader| {
+                    inside.send(()).unwrap();
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                    reader.all("SELECT value FROM items", &Parameters::None)
+                })
+            })
+        };
+        reading.recv().unwrap();
+        database.close().unwrap();
+        assert_eq!(
+            open_on(directory.path()),
+            0,
+            "a file of the database is still open after close"
+        );
+        reader.join().unwrap().unwrap();
+    }
+}
