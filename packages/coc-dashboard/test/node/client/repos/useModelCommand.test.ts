@@ -1,13 +1,12 @@
 /**
- * Covers state transitions, model selection, keyboard navigation,
- * and isModelCommandPrefix utility.
+ * Covers state transitions, model selection and keyboard navigation.
  *
  * @vitest-environment jsdom
  */
 
 import { describe, it, expect, beforeAll } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useModelCommand, isModelCommandPrefix, selectPickableModels } from '../../../../src/react/features/chat/hooks/useModelCommand';
+import { useModelCommand, selectPickableModels } from '../../../../src/react/features/chat/hooks/useModelCommand';
 import type { ModelInfo } from '../../../../src/react/hooks/useModels';
 
 const MODELS: ModelInfo[] = [
@@ -19,30 +18,6 @@ const MODELS: ModelInfo[] = [
 function makeKeyEvent(key: string): React.KeyboardEvent<HTMLElement> {
     return { key, preventDefault: () => {} } as unknown as React.KeyboardEvent<HTMLElement>;
 }
-
-// ============================================================================
-// isModelCommandPrefix
-// ============================================================================
-
-describe('isModelCommandPrefix', () => {
-    it('returns true for empty prefix', () => {
-        expect(isModelCommandPrefix('')).toBe(true);
-    });
-
-    it('returns true for partial "m"', () => {
-        expect(isModelCommandPrefix('m')).toBe(true);
-    });
-
-    it('is case-insensitive', () => {
-        expect(isModelCommandPrefix('MODEL')).toBe(true);
-        expect(isModelCommandPrefix('Mod')).toBe(true);
-    });
-
-    it('returns false for non-matching prefix', () => {
-        expect(isModelCommandPrefix('x')).toBe(false);
-        expect(isModelCommandPrefix('models')).toBe(false);
-    });
-});
 
 // ============================================================================
 // useModelCommand hook

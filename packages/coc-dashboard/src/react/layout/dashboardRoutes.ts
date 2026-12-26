@@ -21,7 +21,6 @@ import type {
     RepoSubTab,
     SkillsSubTab,
     AdminSubTab,
-    PrDetailTab,
     SettingsSection,
 } from '../types/dashboard';
 import {
@@ -62,20 +61,6 @@ export function tabFromHash(hash: string): DashboardTab | null {
     return null;
 }
 
-export function parseProcessDeepLink(hash: string): string | null {
-    const parts = stripHash(hash).replace(/^\/+/, '').split('/');
-    const root = parts[0];
-
-    if ((root === 'process' || root === 'session') && parts[1]) {
-        return decodeSegment(parts[1]);
-    }
-    if (root === 'processes' && parts[1]) {
-        return decodeSegment(parts[1]);
-    }
-
-    return null;
-}
-
 /** Build a pop-out URL for git commit review. */
 export function buildGitReviewPopOutUrl(workspaceId: string, commitHash: string, cloneBaseUrl?: string, sourceSelectionId?: string): string {
     const cloneParam = cloneBaseUrl ? `&cloneBaseUrl=${encodeURIComponent(cloneBaseUrl)}` : '';
@@ -107,15 +92,6 @@ export function buildGitPrPopOutUrl(workspaceId: string, repoId: string, prId: s
     const cloneParam = cloneBaseUrl ? `&cloneBaseUrl=${encodeURIComponent(cloneBaseUrl)}` : '';
     const sourceParam = sourceSelectionId ? `&sourceSelectionId=${encodeURIComponent(sourceSelectionId)}` : '';
     return `/?workspace=${encodeURIComponent(workspaceId)}&repo=${encodeURIComponent(repoId)}${originParam}${cloneParam}${sourceParam}#popout/git-review/pr/${encodeURIComponent(String(prId))}`;
-}
-
-export const VALID_PR_DETAIL_TABS: Set<string> = new Set(['overview', 'files', 'commits', 'checks']);
-
-export function parsePrDetailTab(hash: string): PrDetailTab {
-    const route = parseWorkResourceRoute(hash);
-    const tab = route?.path.split('/')[1];
-    if (route?.kind === 'pull-requests' && tab && VALID_PR_DETAIL_TABS.has(tab)) return tab as PrDetailTab;
-    return 'overview';
 }
 
 export function parseActivityDeepLink(hash: string): string | null {
@@ -158,15 +134,6 @@ export function parseRalphSessionDeepLink(
     return null;
 }
 
-/** Parse a note deep-link: `#repos/{wsId}/notes/{path/segments}`. */
-export function parseNoteDeepLink(hash: string): string | null {
-    const parts = hashSegments(hash);
-    if (parts[0] === 'repos' && parts[1] && parts[2] === 'notes' && parts[3]) {
-        return decodePath(parts.slice(3));
-    }
-    return null;
-}
-
 /** Build a hash string for a note deep-link. */
 export function buildNoteHash(wsId: string, notePath: string): string {
     return repoHashBase(wsId) + '/notes/' + encodePath(notePath);
@@ -199,9 +166,6 @@ export function resolveChatSubTab(): RepoSubTab {
 }
 
 export const VALID_SETTINGS_SECTIONS: Set<string> = new Set(SETTINGS_SECTION_VALUES);
-/** @deprecated Use VALID_SETTINGS_SECTIONS */
-export const VALID_COPILOT_SECTIONS: Set<string> = VALID_SETTINGS_SECTIONS;
-
 function taskMatchesProcessDeepLink(task: any, processId: string): boolean {
     const id = typeof task?.id === 'string' ? task.id : null;
     const taskProcessId = typeof task?.processId === 'string' ? task.processId : null;
@@ -235,11 +199,6 @@ export function parseSettingsSection(hash: string): SettingsSection {
         if (section !== null && VALID_SETTINGS_SECTIONS.has(section)) return section as SettingsSection;
     }
     return 'info';
-}
-
-/** @deprecated Use parseSettingsSection */
-export function parseCopilotSection(hash: string): SettingsSection {
-    return parseSettingsSection(hash);
 }
 
 export const VALID_ADMIN_SUB_TABS: Set<string> = new Set(['settings', 'providers', 'data', 'server', 'phones', 'prompts', 'agents', 'models', 'slack', 'telegram', 'whatsapp', 'browser', 'sandboxes', 'voice', 'plugins']);

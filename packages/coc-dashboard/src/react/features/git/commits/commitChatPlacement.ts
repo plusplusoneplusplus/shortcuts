@@ -107,18 +107,6 @@ export function clearReviewChatMinimized(target: ReviewChatTarget): void {
     writeReviewChatMinimized(target, false);
 }
 
-export function isCommitChatPinned(workspaceId: string, commitHash: string): boolean {
-    return isReviewChatPinned({ type: 'commit', workspaceId, commitHash });
-}
-
-export function pinCommitChat(workspaceId: string, commitHash: string): void {
-    pinReviewChat({ type: 'commit', workspaceId, commitHash });
-}
-
-export function unpinCommitChat(workspaceId: string, commitHash: string): void {
-    unpinReviewChat({ type: 'commit', workspaceId, commitHash });
-}
-
 export function isReviewChatPinned(target: ReviewChatTarget): boolean {
     try {
         const clientStorage = storage();
@@ -160,5 +148,3 @@ export function resolveReviewChatPresentation(opts: {
     if (!opts.isDesktop && !opts.forceLensOnNonDesktop) return 'side-panel';
     return opts.pinned ? 'side-panel' : 'lens';
 }
-
-export const resolveCommitChatPresentation = resolveReviewChatPresentation;

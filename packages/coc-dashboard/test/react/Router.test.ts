@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { tabFromHash, VALID_REPO_SUB_TABS, parseProcessDeepLink, parseActivityDeepLink, parseRalphSessionDeepLink, REPO_TAB_SHORTCUTS, VIRTUAL_WORKSPACE_TAB_SHORTCUTS, parseSettingsSection, VALID_SETTINGS_SECTIONS, parseAdminSubTab, VALID_ADMIN_SUB_TABS, VALID_PR_DETAIL_TABS, parsePrDetailTab, buildRepoSubTabSuffix } from '../../src/react/layout/Router';
+import { tabFromHash, VALID_REPO_SUB_TABS, parseActivityDeepLink, parseRalphSessionDeepLink, REPO_TAB_SHORTCUTS, VIRTUAL_WORKSPACE_TAB_SHORTCUTS, parseSettingsSection, VALID_SETTINGS_SECTIONS, parseAdminSubTab, VALID_ADMIN_SUB_TABS, buildRepoSubTabSuffix } from '../../src/react/layout/Router';
 import type { AppContextState, AppAction } from '../../src/react/contexts/AppContext';
 import { appReducer } from '../../src/react/contexts/AppContext';
 
@@ -260,44 +260,6 @@ describe('buildRepoSubTabSuffix', () => {
 
     it('falls back to the plain tab path for tabs without nested state', () => {
         expect(buildRepoSubTabSuffix('schedules', stateWith(), 'queue_1')).toBe('/schedules');
-    });
-});
-
-describe('process deep-link parsing', () => {
-    it('parses #process/:id', () => {
-        expect(parseProcessDeepLink('#process/proc-1')).toBe('proc-1');
-    });
-
-    it('parses MarkdownView #/process/:id hrefs', () => {
-        expect(parseProcessDeepLink('#/process/proc-1')).toBe('proc-1');
-    });
-
-    it('parses #session/:id', () => {
-        expect(parseProcessDeepLink('#session/proc-2')).toBe('proc-2');
-    });
-
-    it('parses MarkdownView #/session/:id hrefs', () => {
-        expect(parseProcessDeepLink('#/session/proc-2')).toBe('proc-2');
-    });
-
-    it('parses #processes/:id', () => {
-        expect(parseProcessDeepLink('#processes/proc-3')).toBe('proc-3');
-    });
-
-    it('parses MarkdownView #/processes/:id hrefs', () => {
-        expect(parseProcessDeepLink('#/processes/proc-3')).toBe('proc-3');
-    });
-
-    it('handles URL-encoded process ids', () => {
-        expect(parseProcessDeepLink('#process/queue_task%2F1')).toBe('queue_task/1');
-    });
-
-    it('returns null when process id missing', () => {
-        expect(parseProcessDeepLink('#process')).toBeNull();
-    });
-
-    it('returns null for unrelated hashes', () => {
-        expect(parseProcessDeepLink('#repos/my-repo')).toBeNull();
     });
 });
 
@@ -941,57 +903,6 @@ describe('Router source-level: Alt+<letter> keyboard shortcuts', () => {
 
     it('activity route is in VALID_REPO_SUB_TABS', () => {
         expect(VALID_REPO_SUB_TABS.has('activity')).toBe(true);
-    });
-});
-
-// ─── pull-requests deep-link dispatch simulation ──────────────────
-
-describe('parsePrDetailTab', () => {
-    it('returns "overview" for hash without sub-tab', () => {
-        expect(parsePrDetailTab('#repos/r1/panel/pull-requests/r1/42')).toBe('overview');
-    });
-
-    it('returns "overview" for explicit overview sub-tab', () => {
-        expect(parsePrDetailTab('#repos/r1/panel/pull-requests/r1/42/overview')).toBe('overview');
-    });
-
-    it('returns "files" for files sub-tab', () => {
-        expect(parsePrDetailTab('#repos/r1/panel/pull-requests/r1/42/files')).toBe('files');
-    });
-
-    it('returns "commits" for commits sub-tab', () => {
-        expect(parsePrDetailTab('#repos/r1/panel/pull-requests/r1/42/commits')).toBe('commits');
-    });
-
-    it('returns "checks" for checks sub-tab', () => {
-        expect(parsePrDetailTab('#repos/r1/panel/pull-requests/r1/42/checks')).toBe('checks');
-    });
-
-    it('returns "overview" for invalid sub-tab', () => {
-        expect(parsePrDetailTab('#repos/r1/panel/pull-requests/r1/42/invalid')).toBe('overview');
-    });
-
-    it('returns "overview" for list-level hash', () => {
-        expect(parsePrDetailTab('#repos/r1/pull-requests')).toBe('overview');
-    });
-
-    it('returns "overview" for non-PR hash', () => {
-        expect(parsePrDetailTab('#repos/r1/git')).toBe('overview');
-    });
-});
-
-// ─── VALID_PR_DETAIL_TABS ──────────────────────────────────────────
-
-describe('VALID_PR_DETAIL_TABS', () => {
-    it('contains overview, files, commits, checks', () => {
-        expect(VALID_PR_DETAIL_TABS.has('overview')).toBe(true);
-        expect(VALID_PR_DETAIL_TABS.has('files')).toBe(true);
-        expect(VALID_PR_DETAIL_TABS.has('commits')).toBe(true);
-        expect(VALID_PR_DETAIL_TABS.has('checks')).toBe(true);
-    });
-
-    it('has exactly 4 entries', () => {
-        expect(VALID_PR_DETAIL_TABS.size).toBe(4);
     });
 });
 

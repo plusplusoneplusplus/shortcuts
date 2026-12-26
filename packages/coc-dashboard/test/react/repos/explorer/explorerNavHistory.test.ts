@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
     EMPTY_UNIFIED_PANEL_NAVIGATION_HISTORY,
     UNIFIED_PANEL_NAVIGATION_LIMIT,
-    canNavigateHistory,
     finishNavigationReplay,
     navigationLocationsEqual,
     recordNavigationLocation,
@@ -107,7 +106,7 @@ describe('unified panel navigation history — VS Code-style recording', () => {
         history = record(history, location('c', 1));
 
         expect(history.entries.map(entry => entry.tabId)).toEqual(['a', 'a', 'c']);
-        expect(canNavigateHistory(history, 'forward', 'workspace-a')).toBe(false);
+        expect(step(history, 'forward')).toBeNull();
     });
 
     // Regression: replacing the current entry used to truncate the forward
@@ -139,7 +138,7 @@ describe('unified panel navigation history — VS Code-style recording', () => {
 
         expect(history.entries.map(entry => entry.tabId)).toEqual(['a', 'b', 'c']);
         expect(history.index).toBe(0);
-        expect(canNavigateHistory(history, 'forward', 'workspace-a')).toBe(true);
+        expect(step(history, 'forward')).not.toBeNull();
     });
 
     it('truncates the forward branch when a distant move after Back adds a new entry', () => {
@@ -153,7 +152,7 @@ describe('unified panel navigation history — VS Code-style recording', () => {
             ['a', 1],
             ['a', 50],
         ]);
-        expect(canNavigateHistory(history, 'forward', 'workspace-a')).toBe(false);
+        expect(step(history, 'forward')).toBeNull();
     });
 
     it('keeps only the newest fifty locations', () => {

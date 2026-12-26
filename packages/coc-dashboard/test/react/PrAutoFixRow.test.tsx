@@ -9,7 +9,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { relayItemFromTurn } from '../../src/react/features/chat/conversation/relayMessages';
-import { prAutoFixLabel, readPrAutoFix } from '../../src/react/features/chat/conversation/prAutoFixRow';
+import { prAutoFixVerb, readPrAutoFix } from '../../src/react/features/chat/conversation/prAutoFixRow';
 import { ConversationTurnBubble } from '../../src/react/features/chat/conversation/ConversationTurnBubble';
 
 afterEach(cleanup);
@@ -28,11 +28,11 @@ function trigger(prAutoFix: unknown) {
 
 describe('auto-fix marker', () => {
     it('labels a conflict, a CI failure with its count, and a CI failure with no count', () => {
-        expect(prAutoFixLabel({ kind: 'conflict', prNumber: '1623' })).toBe('Auto-fix: merge conflict on #1623');
-        expect(prAutoFixLabel({ kind: 'ci', prNumber: '1602', failingChecks: 1 })).toBe('Auto-fix: 1 failing check on #1602');
-        expect(prAutoFixLabel({ kind: 'ci', prNumber: '1602', failingChecks: 3 })).toBe('Auto-fix: 3 failing checks on #1602');
-        expect(prAutoFixLabel({ kind: 'ci', prNumber: '1602', failingChecks: 0 })).toBe('Auto-fix: failing CI on #1602');
-        expect(prAutoFixLabel({ kind: 'ci', prNumber: '1602' })).toBe('Auto-fix: failing CI on #1602');
+        expect(prAutoFixVerb({ kind: 'conflict', prNumber: '1623' })).toBe('Auto-fix: merge conflict on');
+        expect(prAutoFixVerb({ kind: 'ci', prNumber: '1602', failingChecks: 1 })).toBe('Auto-fix: 1 failing check on');
+        expect(prAutoFixVerb({ kind: 'ci', prNumber: '1602', failingChecks: 3 })).toBe('Auto-fix: 3 failing checks on');
+        expect(prAutoFixVerb({ kind: 'ci', prNumber: '1602', failingChecks: 0 })).toBe('Auto-fix: failing CI on');
+        expect(prAutoFixVerb({ kind: 'ci', prNumber: '1602' })).toBe('Auto-fix: failing CI on');
     });
 
     it('reads only a trigger source with a well-formed marker', () => {

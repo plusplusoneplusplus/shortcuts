@@ -31,11 +31,6 @@ export function reviewCommentRefs(scope: ReviewCommentScope): { oldRef?: string;
     }
 }
 
-/** Whether a stored comment context belongs to the review's refs. */
-export function isReviewComment(refs: { oldRef?: string; newRef: string }, context?: { oldRef?: string; newRef?: string }): boolean {
-    return !!context && context.newRef === refs.newRef && (refs.oldRef === undefined || context.oldRef === refs.oldRef);
-}
-
 export interface UseReviewCommentsReturn {
     comments: DiffComment[];
     loading: boolean;

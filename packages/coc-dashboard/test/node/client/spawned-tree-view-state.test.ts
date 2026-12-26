@@ -8,7 +8,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
     isSpawnedTreeViewEnabled,
-    setSpawnedTreeViewEnabled,
     loadCollapsedSpawnedRootIds,
     persistCollapsedSpawnedRootIds,
     toggleCollapsedSpawnedRoot,
@@ -33,11 +32,10 @@ describe('feature toggle', () => {
         expect(isSpawnedTreeViewEnabled()).toBe(true);
     });
 
-    it('turns OFF only when explicitly disabled, and round-trips', () => {
-        setSpawnedTreeViewEnabled(false);
-        expect(localStorage.getItem(TOGGLE_KEY)).toBe('false');
+    it('turns OFF only when explicitly disabled', () => {
+        localStorage.setItem(TOGGLE_KEY, 'false');
         expect(isSpawnedTreeViewEnabled()).toBe(false);
-        setSpawnedTreeViewEnabled(true);
+        localStorage.setItem(TOGGLE_KEY, 'true');
         expect(isSpawnedTreeViewEnabled()).toBe(true);
     });
 });

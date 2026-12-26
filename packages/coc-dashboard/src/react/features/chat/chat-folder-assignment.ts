@@ -5,7 +5,6 @@
  * actually writes lives here, so it can be asserted without rendering a 4600-line list.
  */
 
-import type { ChatFolder } from '@plusplusoneplusplus/coc-shared/coc';
 import { tr } from '../../../i18n';
 
 /**
@@ -27,16 +26,6 @@ export function buildMoveToFolderLabel(selectionCount: number): string {
     return selectionCount > 1
         ? tr('chat.moveSelectionCountChatsToFolder', { selectionCount })
         : tr('chat.moveToFolder');
-}
-
-/** Case-insensitive substring match over folder names, order preserved. */
-export function filterFoldersByQuery(
-    folders: readonly ChatFolder[],
-    query: string,
-): ChatFolder[] {
-    const needle = query.trim().toLowerCase();
-    if (needle.length === 0) {return [...folders];}
-    return folders.filter(f => f.name.toLowerCase().includes(needle));
 }
 
 /**

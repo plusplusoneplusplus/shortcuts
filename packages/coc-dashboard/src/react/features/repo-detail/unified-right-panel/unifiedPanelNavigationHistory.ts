@@ -120,14 +120,6 @@ function destinationIndex(
     return -1;
 }
 
-export function canNavigateHistory(
-    history: UnifiedPanelNavigationHistory,
-    direction: NavigationDirection,
-    scopeWorkspaceId: string,
-): boolean {
-    return destinationIndex(history, direction, scopeWorkspaceId) >= 0;
-}
-
 export function navigationHistoryDestination(
     history: UnifiedPanelNavigationHistory,
     direction: NavigationDirection,

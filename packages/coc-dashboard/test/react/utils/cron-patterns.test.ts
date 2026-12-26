@@ -1,50 +1,6 @@
 /** Cron helper cases the schedule form relies on: interval parsing, descriptions and the example list. */
 import { describe, it, expect } from 'vitest';
-import { CRON_EXAMPLES, describeCron, parseCronToInterval } from '../../../src/react/utils/cron';
-
-describe('parseCronToInterval', () => {
-    it('parses minutes interval: */5 * * * *', () => {
-        expect(parseCronToInterval('*/5 * * * *')).toEqual({ mode: 'interval', value: '5', unit: 'minutes' });
-    });
-
-    it('parses hours interval: 0 */2 * * *', () => {
-        expect(parseCronToInterval('0 */2 * * *')).toEqual({ mode: 'interval', value: '2', unit: 'hours' });
-    });
-
-    it('parses days interval: 0 0 */3 * *', () => {
-        expect(parseCronToInterval('0 0 */3 * *')).toEqual({ mode: 'interval', value: '3', unit: 'days' });
-    });
-
-    it('returns cron mode for complex expressions', () => {
-        expect(parseCronToInterval('0 9 * * 1-5')).toEqual({ mode: 'cron' });
-    });
-
-    it('returns cron mode for non-interval patterns', () => {
-        expect(parseCronToInterval('30 8 1 * *')).toEqual({ mode: 'cron' });
-    });
-
-    it('returns cron mode for malformed cron (wrong field count)', () => {
-        expect(parseCronToInterval('* * *')).toEqual({ mode: 'cron' });
-    });
-
-    it('returns cron mode for 6-field cron', () => {
-        expect(parseCronToInterval('0 0 */1 * * *')).toEqual({ mode: 'cron' });
-    });
-
-    it('handles */1 for single-unit intervals', () => {
-        expect(parseCronToInterval('*/1 * * * *')).toEqual({ mode: 'interval', value: '1', unit: 'minutes' });
-        expect(parseCronToInterval('0 */1 * * *')).toEqual({ mode: 'interval', value: '1', unit: 'hours' });
-        expect(parseCronToInterval('0 0 */1 * *')).toEqual({ mode: 'interval', value: '1', unit: 'days' });
-    });
-
-    it('handles extra whitespace', () => {
-        expect(parseCronToInterval('  */10  *  *  *  *  ')).toEqual({ mode: 'interval', value: '10', unit: 'minutes' });
-    });
-
-    it('returns cron mode for weekly schedule: 0 0 * * 0', () => {
-        expect(parseCronToInterval('0 0 * * 0')).toEqual({ mode: 'cron' });
-    });
-});
+import { CRON_EXAMPLES, describeCron } from '../../../src/react/utils/cron';
 
 describe('describeCron', () => {
     it('returns "Every minute" for * * * * *', () => {

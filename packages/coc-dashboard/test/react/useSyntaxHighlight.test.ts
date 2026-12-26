@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { getLanguageFromFileName, highlightLine, highlightBlock, escapeHtml } from '../../src/react/features/git/hooks/useSyntaxHighlight';
+import { getLanguageFromFileName, highlightBlock, escapeHtml } from '../../src/react/features/git/hooks/useSyntaxHighlight';
 
 describe('escapeHtml', () => {
     it('escapes ampersands', () => {
@@ -26,7 +26,6 @@ describe('escapeHtml', () => {
     it('preserves apostrophes and escapes existing entities in the plain-code fallback', () => {
         const code = `'<tag title="x">&amp;</tag>'`;
         const escaped = `'&lt;tag title=&quot;x&quot;&gt;&amp;amp;&lt;/tag&gt;'`;
-        expect(highlightLine(code, null)).toBe(escaped);
         expect(highlightBlock([code], null)).toEqual([escaped]);
     });
 
@@ -78,44 +77,6 @@ describe('getLanguageFromFileName', () => {
     });
 });
 
-describe('highlightLine', () => {
-    it('returns HTML string for known language', () => {
-        const result = highlightLine('const x = 1;', 'typescript');
-        expect(typeof result).toBe('string');
-        expect(result.length).toBeGreaterThan(0);
-    });
-
-    it('contains hljs span tokens for keyword', () => {
-        const result = highlightLine('const x = 1;', 'typescript');
-        expect(result).toContain('hljs-');
-    });
-
-    it('returns escaped HTML for null language', () => {
-        const result = highlightLine('<div>', null);
-        expect(result).toBe('&lt;div&gt;');
-    });
-
-    it('returns empty string for empty input with null language', () => {
-        expect(highlightLine('', null)).toBe('');
-    });
-
-    it('returns empty string for empty input with known language', () => {
-        expect(highlightLine('', 'typescript')).toBe('');
-    });
-
-    it('escapes HTML entities when language is null', () => {
-        const result = highlightLine('a & b < c > d "e"', null);
-        expect(result).toContain('&amp;');
-        expect(result).toContain('&lt;');
-        expect(result).toContain('&gt;');
-        expect(result).toContain('&quot;');
-    });
-
-    it('does not fail for unknown/invalid language string — falls back to escaping', () => {
-        const result = highlightLine('some code', 'nonexistentlang');
-        expect(typeof result).toBe('string');
-    });
-});
 
 describe('highlightBlock', () => {
     it('contains hljs spans in highlighted lines', () => {

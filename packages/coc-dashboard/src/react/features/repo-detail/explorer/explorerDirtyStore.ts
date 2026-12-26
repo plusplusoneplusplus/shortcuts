@@ -25,11 +25,10 @@ import { tr } from '../../../../i18n';
 export const EXPLORER_UNSAVED_SWITCH_MESSAGE =
     tr('repoDetail.youHaveUnsavedChangesInThe');
 
-// ── Module-level per-workspace dirty registry + pub/sub. ──
+// ── Module-level per-workspace dirty registry. ──
 
 /** workspaceId → set of dirty editor-instance ids. Absent/empty means clean. */
 const dirtyInstances = new Map<string, Set<string>>();
-const listeners = new Map<string, Set<() => void>>();
 
 const dirtyFiles = new Map<string, Map<string, string>>();
 const savingFiles = new Map<symbol, { owner: string; path: string }>();
@@ -121,32 +120,14 @@ export function publishExplorerDeletion(event: ExplorerDeletionEvent): void {
     deletionListeners.forEach(listener => listener(event));
 }
 
-function subscribe(workspaceId: string, listener: () => void): () => void {
-    let set = listeners.get(workspaceId);
-    if (!set) {
-        set = new Set();
-        listeners.set(workspaceId, set);
-    }
-    set.add(listener);
-    return () => {
-        set!.delete(listener);
-        if (set!.size === 0) listeners.delete(workspaceId);
-    };
-}
-
-function notify(workspaceId: string): void {
-    listeners.get(workspaceId)?.forEach(listener => listener());
-}
-
 /**
  * Record whether a single editor instance (identified by a stable per-mount id) currently holds unsaved edits for a
- * workspace. Subscribers are notified only when the workspace's overall dirty state actually flips.
+ * workspace.
  */
 export function setExplorerInstanceDirty(workspaceId: string, instanceId: string, isDirty: boolean): void {
     let set = dirtyInstances.get(workspaceId);
     const had = set?.has(instanceId) ?? false;
     if (isDirty === had) return;
-    const wasDirty = (set?.size ?? 0) > 0;
     if (isDirty) {
         if (!set) {
             set = new Set();
@@ -157,8 +138,6 @@ export function setExplorerInstanceDirty(workspaceId: string, instanceId: string
         set!.delete(instanceId);
         if (set!.size === 0) dirtyInstances.delete(workspaceId);
     }
-    const nowDirty = (dirtyInstances.get(workspaceId)?.size ?? 0) > 0;
-    if (nowDirty !== wasDirty) notify(workspaceId);
 }
 
 /** Whether any editor instance for a workspace currently has unsaved edits. */
@@ -170,21 +149,10 @@ export function isExplorerDirty(workspaceId: string | null | undefined): boolean
 /** Drop all dirty tracking for a workspace (or every workspace when omitted). */
 export function clearExplorerDirty(workspaceId?: string): void {
     if (workspaceId === undefined) {
-        const keys = [...dirtyInstances.keys()];
         dirtyInstances.clear();
-        keys.forEach(notify);
         return;
     }
-    if (dirtyInstances.delete(workspaceId)) notify(workspaceId);
-}
-
-/** Reactive read of a workspace's dirty flag, for UI that wants to show it. */
-export function useIsExplorerDirty(workspaceId: string): boolean {
-    return useSyncExternalStore(
-        useCallback(listener => subscribe(workspaceId, listener), [workspaceId]),
-        () => isExplorerDirty(workspaceId),
-        () => false,
-    );
+    dirtyInstances.delete(workspaceId);
 }
 
 // ── The workspace-switch guard. ──

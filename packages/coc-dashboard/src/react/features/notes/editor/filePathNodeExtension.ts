@@ -19,11 +19,6 @@ export const FILE_PATH_PASTE_RE = new RegExp(
     'g',
 );
 
-/** The last path segment. */
-export function filePathLabel(filePath: string): string {
-    return filePath.split('/').pop() ?? filePath;
-}
-
 export const FilePathNodeExtension = Node.create({
     name: 'filePathRef',
     inline: true,

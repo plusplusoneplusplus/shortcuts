@@ -26,10 +26,6 @@ export function isGloballyOn(enablement: { global: Record<string, boolean> }, id
     return enablement.global[id] ?? true;
 }
 
-export function marketplaceSourceLabel(m: MarketplaceView): string {
-    return m.source;
-}
-
 /** Well-known public marketplaces offered as one-click adds. */
 export const SUGGESTED_MARKETPLACES: ReadonlyArray<{ source: string; label: string; description: string }> = [
     { source: 'anthropics/claude-plugins-official', label: tr('admin.claudeCodePlugins'), description: tr('admin.anthropicsOfficialClaudeCodeMarketplace') },

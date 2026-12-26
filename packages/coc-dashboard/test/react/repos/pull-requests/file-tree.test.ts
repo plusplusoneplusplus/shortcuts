@@ -3,14 +3,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import {
-    buildFileTree,
-    collectFolderPaths,
-    splitPath,
-    type FileTreeFile,
-    type FileTreeFolder,
-    type FileTreeNode,
-} from '../../../../src/react/features/git/diff/reviewFileTree';
+import { buildFileTree, splitPath, type FileTreeFile, type FileTreeFolder, type FileTreeNode } from '../../../../src/react/features/git/diff/reviewFileTree';
 import type { FileChange } from '../../../../src/react/features/git/diff/FileTree';
 
 function file(path: string, additions = 1, deletions = 0): FileChange {
@@ -129,23 +122,3 @@ describe('buildFileTree', () => {
     });
 });
 
-describe('collectFolderPaths', () => {
-    it('returns every folder path in the tree, recursively', () => {
-        const tree = buildFileTree([
-            file('packages/coc/foo.ts'),
-            file('packages/forge/bar.ts'),
-            file('docs/readme.md'),
-        ]);
-        const paths = collectFolderPaths(tree);
-        // `packages` parent + its two children (coc, forge) + `docs`.
-        // Order follows depth-first traversal.
-        expect(paths.sort()).toEqual(
-            ['docs', 'packages', 'packages/coc', 'packages/forge'].sort(),
-        );
-    });
-
-    it('returns an empty array when the tree has no folders', () => {
-        const tree = buildFileTree([file('README.md')]);
-        expect(collectFolderPaths(tree)).toEqual([]);
-    });
-});

@@ -24,12 +24,6 @@ export function shadowLanguageId(base: string | null | undefined): string | null
     return `${SHADOW_LANGUAGE_PREFIX}${base}`;
 }
 
-/** The base language a shadow id was made from, or `null` for anything else. */
-export function baseLanguageId(languageId: string | null | undefined): string | null {
-    if (!languageId || !languageId.startsWith(SHADOW_LANGUAGE_PREFIX)) return null;
-    return languageId.slice(SHADOW_LANGUAGE_PREFIX.length);
-}
-
 /** A base language's Monarch tokenizer and editor configuration, copied as-is. */
 export interface BaseLanguageDefinition {
     conf: unknown;

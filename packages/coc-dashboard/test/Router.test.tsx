@@ -1,18 +1,12 @@
 /**
- * Tests for Router pure-function helpers — tabFromHash, parseProcessDeepLink
- * and friends.
+ * Tests for Router pure-function helpers — tabFromHash and friends.
  *
  * The Router component itself drives complex AppContext + QueueContext mutations;
  * those reducer tests live in context/AppContext.test.tsx and context/QueueContext.test.tsx.
  */
 
 import { describe, it, expect } from 'vitest';
-import {
-    tabFromHash,
-    parseProcessDeepLink,
-    parseSettingsSection,
-    parseAdminSubTab,
-} from '../src/react/layout/Router';
+import { tabFromHash, parseSettingsSection, parseAdminSubTab } from '../src/react/layout/Router';
 
 // ── tabFromHash ───────────────────────────────────────────────────────────────
 
@@ -39,34 +33,6 @@ describe('tabFromHash', () => {
 
     it('returns "admin" for #admin', () => {
         expect(tabFromHash('#admin')).toBe('admin');
-    });
-});
-
-// ── parseProcessDeepLink ──────────────────────────────────────────────────────
-
-describe('parseProcessDeepLink', () => {
-    it('returns process id for #processes/abc123', () => {
-        expect(parseProcessDeepLink('#processes/abc123')).toBe('abc123');
-    });
-
-    it('returns process id for #/processes/abc123', () => {
-        expect(parseProcessDeepLink('#/processes/abc123')).toBe('abc123');
-    });
-
-    it('returns process id for #process/abc123 (legacy)', () => {
-        expect(parseProcessDeepLink('#process/abc123')).toBe('abc123');
-    });
-
-    it('returns process id for #session/abc123 (legacy)', () => {
-        expect(parseProcessDeepLink('#session/abc123')).toBe('abc123');
-    });
-
-    it('returns null for plain #processes (no id)', () => {
-        expect(parseProcessDeepLink('#processes')).toBe(null);
-    });
-
-    it('URL-decodes special characters in the process id', () => {
-        expect(parseProcessDeepLink('#processes/hello%20world')).toBe('hello world');
     });
 });
 

@@ -810,45 +810,6 @@ function mergeToolCall(target: RenderToolCall, incoming: RenderToolCall): void {
     if (incoming.approvalOutcome) target.approvalOutcome = incoming.approvalOutcome;
 }
 
-/**
- * Merge consecutive content chunks into a single chunk to avoid rendering multiple bordered boxes for text that is
- * logically one message. Non-content chunks (e.g. hidden tool calls like report_intent) act as potential separators
- * in the array but should not break the visual flow.
- */
-export function mergeConsecutiveContentChunks(chunks: RenderChunk[]): RenderChunk[] {
-    if (chunks.length === 0) return chunks;
-
-    const result: RenderChunk[] = [];
-    let pendingHtml = '';
-    let pendingKey = '';
-    let pendingParentToolId: string | undefined;
-
-    const flush = () => {
-        if (pendingKey) {
-            result.push({ kind: 'content', key: pendingKey, html: pendingHtml, parentToolId: pendingParentToolId });
-            pendingHtml = '';
-            pendingKey = '';
-            pendingParentToolId = undefined;
-        }
-    };
-
-    for (const chunk of chunks) {
-        if (chunk.kind === 'content' && chunk.html) {
-            if (!pendingKey) {
-                pendingKey = chunk.key;
-                pendingParentToolId = chunk.parentToolId;
-            }
-            pendingHtml += chunk.html;
-        } else {
-            flush();
-            result.push(chunk);
-        }
-    }
-
-    flush();
-    return result;
-}
-
 function removeFromTaskStack(activeTaskStack: string[], toolCallId: string): void {
     const idx = activeTaskStack.lastIndexOf(toolCallId);
     if (idx >= 0) {

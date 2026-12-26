@@ -24,7 +24,6 @@ import {
     getGroupFolderKey,
     getGroupFolderKeyForEntry,
     getGroupFolderTarget,
-    isGroupFolderEntry,
 } from '../../../src/react/features/chat/group-folder-key';
 import { taskMatchesSearch } from '../../../src/react/features/chat/ChatListPane';
 
@@ -85,8 +84,6 @@ describe('getGroupFolderTarget', () => {
     it('is null for a plain chat row and for an unknown group kind', () => {
         expect(getGroupFolderTarget(chat('a'))).toBeNull();
         expect(getGroupFolderTarget({ kind: 'something-else', runId: 'r' })).toBeNull();
-        expect(isGroupFolderEntry(chat('a'))).toBe(false);
-        expect(isGroupFolderEntry(ralphSession('s1', []))).toBe(true);
     });
 
     it('refuses to key a group whose id is missing, rather than inventing one', () => {

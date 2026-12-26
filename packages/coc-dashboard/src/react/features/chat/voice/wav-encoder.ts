@@ -57,11 +57,3 @@ export function encodeWav16(samples: Float32Array, sampleRate = WHISPER_SAMPLE_R
     }
     return buffer;
 }
-
-/** Append dictated text to a draft, separated by one space. */
-export function appendDictation(draft: string, text: string): string {
-    const clean = text.trim();
-    if (!clean) return draft;
-    if (!draft.trim()) return clean;
-    return /\s$/.test(draft) ? draft + clean : `${draft} ${clean}`;
-}

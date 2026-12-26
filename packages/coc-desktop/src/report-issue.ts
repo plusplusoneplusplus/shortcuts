@@ -36,8 +36,6 @@ export const REPORT_ISSUE_TITLE_ID = 'coc-report-title';
 export const REPORT_ISSUE_DESCRIPTION_ID = 'coc-report-description';
 /** DOM id of the live character counter under the Description field. */
 export const REPORT_ISSUE_COUNTER_ID = 'coc-report-counter';
-/** DOM id of the read-only Environment preview. */
-export const REPORT_ISSUE_ENVIRONMENT_ID = 'coc-report-environment';
 /** DOM id of the Submit button. */
 export const REPORT_ISSUE_SUBMIT_ID = 'coc-report-submit';
 /** DOM id of the Cancel button. */

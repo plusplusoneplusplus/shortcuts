@@ -49,11 +49,6 @@ export function getGroupFolderKeyForEntry(entry: any): string | null {
     return target ? getGroupFolderKey(target.type, target.groupId) : null;
 }
 
-/** True when this list entry is a group row that can be filed as a unit. */
-export function isGroupFolderEntry(entry: any): boolean {
-    return getGroupFolderTarget(entry) !== null;
-}
-
 function collectSpawnedNodeIds(node: any, into: string[]): void {
     if (!node) {return;}
     into.push(...getTaskIds(node.task));
