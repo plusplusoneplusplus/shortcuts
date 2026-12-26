@@ -9,7 +9,7 @@
 //! query touches only its own files; helpers several files share stay here.
 
 use std::net::SocketAddr;
-use std::sync::LazyLock;
+use std::sync::{LazyLock, PoisonError, RwLock};
 use std::time::Duration;
 
 use bytes::{Bytes, BytesMut};
@@ -341,12 +341,31 @@ async fn open_lines(
     tokio::time::timeout(limit, call).await.map_err(|_| no_answer(limit))?
 }
 
+/// Set once the server stops. The streams that follow Node end with it, which
+/// is no news, and the log's last line is left to the reason the server
+/// stopped (a start the user must put right says why on that line).
+static STOPPING: RwLock<bool> = RwLock::new(false);
+
+/// The server stops: from now on, a stream that follows Node ends quietly and
+/// is not tried again. Once this answers, no stream logs any more.
+pub fn stop_following() {
+    *STOPPING.write().unwrap_or_else(PoisonError::into_inner) = true;
+}
+
 /// After a stream that follows Node ended with `error`: log it, and wait
 /// `delay` before the next try. Without a Node server (`without_node`) there is
-/// no next try, so this never returns.
+/// no next try, and once the server stops ([`stop_following`]) neither, so
+/// then this never returns.
 pub async fn before_reconnect(what: &str, error: &RpcError, delay: Duration) {
-    eprintln!("[coc-server] {what} from the Node server ended: {error}");
-    if matches!(error, RpcError::Status(StatusCode::NOT_IMPLEMENTED, _)) {
+    let stopping = {
+        // Held while logging, so that nothing logs after `stop_following`.
+        let stopping = STOPPING.read().unwrap_or_else(PoisonError::into_inner);
+        if !*stopping {
+            eprintln!("[coc-server] {what} from the Node server ended: {error}");
+        }
+        *stopping
+    };
+    if stopping || matches!(error, RpcError::Status(StatusCode::NOT_IMPLEMENTED, _)) {
         std::future::pending::<()>().await;
     }
     tokio::time::sleep(delay).await;
