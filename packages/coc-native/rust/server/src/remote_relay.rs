@@ -10,11 +10,10 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use bytes::Bytes;
+use axum::body::Body;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::shared_reference::remote_path_units;
-use http_body_util::{BodyExt, Empty};
-use hyper::body::Incoming;
+use http_body_util::BodyExt;
 use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
 use hyper::{Request, Response, StatusCode, Uri};
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
@@ -56,7 +55,7 @@ type Refusal = (StatusCode, &'static str);
 pub struct RemoteRelay {
     /// The addresses that lead to a server now.
     addresses: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
-    client: Client<HttpsConnector<HttpConnector>, ProxyBody>,
+    client: Client<HttpsConnector<HttpConnector>, Body>,
 }
 
 impl RemoteRelay {
@@ -93,11 +92,7 @@ impl RemoteRelay {
     }
 
     /// Asks the server that the path names; `upgrades` for a WebSocket.
-    pub(crate) async fn answer(
-        &self,
-        req: Request<Incoming>,
-        upgrades: bool,
-    ) -> Response<ProxyBody> {
+    pub(crate) async fn answer(&self, req: Request<Body>, upgrades: bool) -> Response<ProxyBody> {
         let sent = match self.target(req.uri(), req.headers()) {
             Ok(target) => return self.pass_on(target, req, upgrades).await,
             Err(refusal) => refusal,
@@ -127,21 +122,20 @@ impl RemoteRelay {
     async fn pass_on(
         &self,
         target: Uri,
-        mut req: Request<Incoming>,
+        mut req: Request<Body>,
         upgrades: bool,
     ) -> Response<ProxyBody> {
         let asker = upgrades.then(|| hyper::upgrade::on(&mut req));
         let (parts, body) = req.into_parts();
         let last_sent = Arc::new(Mutex::new(Instant::now()));
         let body = if upgrades {
-            Empty::<Bytes>::new().map_err(|never| match never {}).boxed()
+            Body::empty()
         } else {
             let last_sent = Arc::clone(&last_sent);
-            body.map_frame(move |frame| {
+            Body::new(body.map_frame(move |frame| {
                 *last_sent.lock().unwrap_or_else(|e| e.into_inner()) = Instant::now();
                 frame
-            })
-            .boxed()
+            }))
         };
         let mut ask = Request::new(body);
         *ask.method_mut() = parts.method;

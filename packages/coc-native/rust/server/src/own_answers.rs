@@ -1121,7 +1121,7 @@ impl OwnAnswers {
 
     /// Whether `method` and `uri` name an address of the plain HTTP API.
     pub fn has_route(&self, method: &Method, uri: &hyper::Uri) -> bool {
-        self.served.get().is_some_and(|calls| calls.http_route(method, uri).is_some())
+        self.served.get().is_some_and(|calls| calls.has_route(method, uri))
     }
 
     async fn settings(&self, repo_id: &str) -> Result<Value, String> {

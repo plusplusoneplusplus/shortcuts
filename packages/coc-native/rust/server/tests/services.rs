@@ -2,10 +2,11 @@
 //! answered by the front, every other call reaches the (fake) Node server,
 //! and with the default owners everything does.
 
-use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, OnceLock};
 
+use axum::extract::{Path, Query, State};
+use axum::Router;
 use bytes::Bytes;
 use coc_api::v1::{
     CheckClaudeProxyRequest, GetFileRequest, GetFileResponse, ListReposRequest, ListReposResponse,
@@ -18,9 +19,8 @@ use coc_server::rpc::Upstream;
 use coc_server::services::{self, Registry};
 use coc_server::stores::Stores;
 use http_body_util::{BodyExt, Full};
-use hyper::body::Incoming;
 use hyper::header::HeaderValue;
-use hyper::{Request, Response, StatusCode};
+use hyper::{Method, Request, StatusCode, Uri};
 use hyper_util::rt::TokioIo;
 use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tokio::sync::watch;
@@ -40,35 +40,18 @@ async fn fake_node(repos: Vec<Repo>) -> (SocketAddr, Seen) {
     let addr = listener.local_addr().unwrap();
     let seen = Arc::new(Mutex::new(Vec::new()));
     let record = Arc::clone(&seen);
-    let repos = Arc::new(repos);
-    tokio::spawn(async move {
-        loop {
-            let (stream, _) = listener.accept().await.unwrap();
-            let (record, repos) = (Arc::clone(&record), Arc::clone(&repos));
-            tokio::spawn(async move {
-                let service = hyper::service::service_fn(move |req: Request<Incoming>| {
-                    let (record, repos) = (Arc::clone(&record), Arc::clone(&repos));
-                    async move {
-                        let path = req.uri().path().to_owned();
-                        let body = req.into_body().collect().await.unwrap().to_bytes();
-                        record.lock().unwrap().push((path.clone(), body.clone()));
-                        let answer = if path == LIST_REPOS && !repos.is_empty() {
-                            let ids = ListReposRequest::decode(body).unwrap().ids;
-                            let known = repos.iter().filter(|repo| ids.contains(&repo.id));
-                            let repos = known.cloned().collect();
-                            ListReposResponse { repos, ..Default::default() }.encode_to_vec()
-                        } else {
-                            format!("node:{path}").into_bytes()
-                        };
-                        Ok::<_, Infallible>(Response::new(Full::new(Bytes::from(answer))))
-                    }
-                });
-                let _ = hyper::server::conn::http1::Builder::new()
-                    .serve_connection(TokioIo::new(stream), service)
-                    .await;
-            });
+    let app = Router::new().fallback(move |uri: Uri, body: Bytes| async move {
+        let path = uri.path().to_owned();
+        record.lock().unwrap().push((path.clone(), body.clone()));
+        if path == LIST_REPOS && !repos.is_empty() {
+            let ids = ListReposRequest::decode(body).unwrap().ids;
+            let repos = repos.into_iter().filter(|repo| ids.contains(&repo.id)).collect();
+            ListReposResponse { repos, ..Default::default() }.encode_to_vec()
+        } else {
+            format!("node:{path}").into_bytes()
         }
     });
+    tokio::spawn(async move { axum::serve(listener, app).await });
     (addr, seen)
 }
 
@@ -404,4 +387,91 @@ async fn a_repo_folder_needs_the_node_server() {
     assert_eq!(res.status, StatusCode::INTERNAL_SERVER_ERROR);
     assert!(res.body.contains("asking Node for the repo folder failed"), "{}", res.body);
     assert_eq!(paths(&seen), [LIST_REPOS]);
+}
+
+/// A front with the routes of `registry` before a fake Node server.
+async fn front_with(registry: Registry) -> (SocketAddr, Seen) {
+    let (node, seen) = fake_node(Vec::new()).await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (tx, ready) = watch::channel(Readiness::Ready(node));
+    std::mem::forget(tx);
+    let local = Arc::new(OnceLock::from(registry));
+    tokio::spawn(proxy::serve_with(listener, HeaderValue::from_static("s"), ready, local));
+    (addr, seen)
+}
+
+#[tokio::test]
+async fn a_plain_route_takes_only_its_own_requests() {
+    let mut registry = Registry::default();
+    let handler = |State(greeting): State<&'static str>,
+                   Path((a, b)): Path<(String, String)>,
+                   Query(query): Query<Vec<(String, String)>>,
+                   proxy::Whole(body): proxy::Whole| async move {
+        format!("{greeting} {a} {b} {query:?} {}", body.len())
+    };
+    registry.serve(Method::POST, "/api/x/{a}/y/{b}", handler, "hello");
+    assert_eq!(registry.methods(), ["POST /api/x/{a}/y/{b}"]);
+    let tally = registry.tally();
+    let (addr, seen) = front_with(registry).await;
+
+    let origin = ("origin", "http://localhost:4000");
+    let res = post(addr, "/api/x/a%2Fb/y/c?q=1&q=2", &[origin], b"four".to_vec()).await;
+    assert_eq!(res.body, r#"hello a/b c [("q", "1"), ("q", "2")] 4"#);
+    assert_eq!(res.headers["access-control-allow-origin"], "http://localhost:4000");
+    assert_eq!(res.headers["access-control-allow-headers"], "Authorization, Content-Type");
+    // More than axum takes unless told otherwise.
+    let res = post(addr, "/api/x/a/y/c", &[], vec![b' '; 3 << 20]).await;
+    assert_eq!(res.body, "hello a c [] 3145728");
+    let big = vec![b' '; services::MAX_BODY as usize + 1];
+    let res = post(addr, "/api/x/a/y/c", &[], big).await;
+    assert_eq!(res.status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert!(paths(&seen).is_empty());
+    assert_eq!(tally.take()["POST /api/x/{a}/y/{b}"].answered, 3);
+
+    // Another address, a phone, and an upgrade.
+    for path in ["/api/x/a/y/c/", "/api/x/a/y", "/api/x/a/z/c"] {
+        assert_eq!(post(addr, path, &[], Vec::new()).await.body, format!("node:{path}"));
+    }
+    let path = "/api/x/a/y/c";
+    let phone = ("x-coc-phone", "1");
+    assert_eq!(post(addr, path, &[phone], Vec::new()).await.body, format!("node:{path}"));
+    let upgrade = [("connection", "upgrade"), ("upgrade", "other")];
+    assert_eq!(post(addr, path, &upgrade, Vec::new()).await.status, StatusCode::NOT_FOUND);
+    let to_node = paths(&seen);
+    assert_eq!(to_node.len(), 4);
+    assert!(tally.take().is_empty());
+}
+
+#[test]
+fn the_registry_knows_its_plain_routes() {
+    let mut registry = Registry::default();
+    registry.serve(Method::GET, "/api/x/{id}/y", || async { "here" }, ());
+    let has = |method: Method, uri: &str| registry.has_route(&method, &uri.parse().unwrap());
+    assert!(has(Method::GET, "/api/x/1/y?z=/"));
+    for (method, uri) in [
+        (Method::POST, "/api/x/1/y"),
+        (Method::GET, "/api/x/1"),
+        (Method::GET, "/api/x/1/y/"),
+        (Method::GET, "/api/x/1/z"),
+    ] {
+        assert!(!has(method, uri), "{uri}");
+    }
+}
+
+#[tokio::test]
+async fn other_methods_of_a_plain_route_reach_node() {
+    let mut registry = Registry::default();
+    registry.serve(Method::GET, "/api/x", || async { "here" }, ());
+    let (addr, seen) = front_with(registry).await;
+    for (method, here) in
+        [("GET", true), ("HEAD", false), ("POST", false), ("OPTIONS", false), ("DELETE", false)]
+    {
+        let url = format!("http://{addr}/api/x");
+        let method = reqwest::Method::from_bytes(method.as_bytes()).unwrap();
+        let asked = reqwest::Client::new().request(method.clone(), url).send().await.unwrap();
+        assert_eq!(asked.status(), 200);
+        assert_eq!(paths(&seen).is_empty(), here, "{method}");
+        assert_eq!(asked.headers().get("allow"), None, "{method}");
+    }
 }
