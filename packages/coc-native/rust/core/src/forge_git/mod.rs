@@ -68,9 +68,13 @@ pub fn check_commit_id(value: &str) -> Result<(), String> {
     }
 }
 
-/// A clone URL that is not an option and not a transport that runs a program.
-pub fn check_clone_url(value: &str) -> Result<(), String> {
-    check_location("clone URL", value)
+/// Refuse the transports that run a program (`ext::`, `fd::`); `name` says which value it is.
+pub fn check_transport(name: &str, value: &str) -> Result<(), String> {
+    let lower = js_trim(value).to_ascii_lowercase();
+    match lower.starts_with("ext::") || lower.starts_with("fd::") {
+        true => Err(format!("{name} can't use the ext:: or fd:: transport")),
+        false => Ok(()),
+    }
 }
 
 /// A remote name, path or URL: not an option and not a transport that runs a program.
@@ -79,11 +83,7 @@ pub fn check_location(kind: &str, value: &str) -> Result<(), String> {
     if value.starts_with('-') {
         return Err(format!("A {kind} can't start with -"));
     }
-    let lower = value.to_ascii_lowercase();
-    if lower.starts_with("ext::") || lower.starts_with("fd::") {
-        return Err(format!("A {kind} can't use the ext:: or fd:: transport"));
-    }
-    Ok(())
+    check_transport(&format!("A {kind}"), value)
 }
 
 /// `git version` output to `[major, minor]`: the first `digits.digits` in it.
