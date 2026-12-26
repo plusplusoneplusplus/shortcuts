@@ -560,7 +560,7 @@ async fn the_teams_chats_follow_their_region_and_the_settings() {
     let teams = server.stores.teams_connection.as_ref().unwrap();
     server.begin().await;
     teams.change(json!({ "ic3Region": null })).await.unwrap();
-''    let says = |words: &'static str| {
+    let says = |words: &'static str| {
         let chats = chats.clone();
         async move { until(words, || (chats.status().error == words).then_some(())).await }
     };
