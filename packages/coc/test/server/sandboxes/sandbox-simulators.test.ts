@@ -10,7 +10,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { cleanupSandboxSimulators, type SimulatorCommandRunner } from '../../../src/server/sandboxes/sandbox-simulators';
-import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
+import type { SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
+import { SandboxService } from '../../helpers/sandbox-service';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 
 const ID = 'sb5ab8ba61c2d';
