@@ -177,13 +177,27 @@ impl<R: SyncGitRunner, H: SyncHost> Sync<'_, R, H> {
         }
 
         // The copied-out text of every note the pull can change, read before
-        // it does: the common base when the note also changed here. Without
-        // the remote the pull has nothing to change.
-        if let Ok(incoming) = self.git.incoming_paths() {
-            copied.keep_from_mirror(&self.job.sync_repo_dir, &incoming)?;
-        }
+        // it does: the common base when the note also changed here. A pull
+        // that changes a note without its base could lose one side, so there
+        // is no pull without it.
+        let pre_pull = self.git.head_sha().ok();
+        let fetched = match self.git.fetch_incoming() {
+            Ok((fetched, incoming)) => {
+                copied.keep_from_mirror(&self.job.sync_repo_dir, &incoming)?;
+                Some(fetched)
+            }
+            Err(message) if has_remote_changes => {
+                return Err(format!(
+                    "Could not read what changed on the remote, so nothing was taken from it: \
+                     {message}"
+                ));
+            }
+            // The remote has nothing new, or cannot be reached: no pull.
+            Err(_) => None,
+        };
+        let pulled = if fetched.is_some() { self.git.pull() } else { Ok(false) };
 
-        match self.git.pull() {
+        match pulled {
             Ok(false) => {}
             Ok(true) => {
                 self.warn("Merge conflicts detected");
@@ -197,6 +211,18 @@ impl<R: SyncGitRunner, H: SyncHost> Sync<'_, R, H> {
                 return self.run_reconcile("remote history is unrelated to this mirror");
             }
             Err(message) => return Err(message),
+        }
+        // The pull fetches again. If the remote moved since, the pull may
+        // have changed notes whose base was not read: undo it in the mirror
+        // before anything reaches the notes folder, and let the next sync
+        // take it.
+        if let (Some(fetched), Some(pre_pull)) = (fetched, pre_pull) {
+            if self.git.fetched_sha()? != fetched {
+                self.git.reset_hard(&pre_pull)?;
+                return Err("The remote changed while this sync read it, so nothing was taken \
+                            from it; the next sync takes it"
+                    .to_owned());
+            }
         }
 
         let pushed = self.push();

@@ -185,6 +185,9 @@ fn unquote_path(printed: &str) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
+/// Git's empty tree: what a mirror with no commit is compared from.
+const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
 /// The mirror's git operations over a runner.
 pub struct SyncGit<'a, R: SyncGitRunner> {
     pub runner: &'a mut R,
@@ -287,12 +290,28 @@ impl<'a, R: SyncGitRunner> SyncGit<'a, R> {
         self.run(&["ls-files", "--unmerged"]).is_ok_and(|out| !out.is_empty())
     }
 
-    /// Fetch the remote's HEAD and list the paths it differs in from the
-    /// mirror's HEAD: every path a pull of it can change.
-    pub fn incoming_paths(&mut self) -> Result<Vec<String>, String> {
+    /// Fetch the remote's HEAD. Answers the fetched commit and the paths it
+    /// differs in from the mirror's HEAD: every path a pull of that commit
+    /// can change.
+    pub fn fetch_incoming(&mut self) -> Result<(String, Vec<String>), String> {
         self.run(&["fetch", "origin", "HEAD"])?;
-        let names = self.run(&["diff", "--name-only", "-z", "HEAD", "FETCH_HEAD"])?;
-        Ok(names.split('\0').filter(|name| !name.is_empty()).map(str::to_owned).collect())
+        let fetched = self.fetched_sha()?;
+        // A mirror with no commit yet differs in every path.
+        let ours =
+            self.run(&["rev-parse", "--verify", "HEAD"]).unwrap_or_else(|_| EMPTY_TREE.to_owned());
+        let names = self.run(&["diff", "--name-only", "-z", &ours, &fetched])?;
+        let paths = names.split('\0').filter(|name| !name.is_empty()).map(str::to_owned);
+        Ok((fetched, paths.collect()))
+    }
+
+    /// The commit the last fetch or pull took from the remote.
+    pub fn fetched_sha(&mut self) -> Result<String, String> {
+        self.run(&["rev-parse", "FETCH_HEAD"])
+    }
+
+    /// Put the mirror back at `rev`, working tree and all.
+    pub fn reset_hard(&mut self, rev: &str) -> Result<(), String> {
+        self.run(&["reset", "--hard", "-q", rev]).map(|_| ())
     }
 
     /// `git merge-file`: merge into `ours` what changed from `base` to
