@@ -1220,26 +1220,40 @@ async fn a_value_sent_for_a_secret_is_refused_and_kept_nowhere() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn stopping_the_server_settles_a_pending_secret_and_no_card_survives() {
-    let server = setup(&sensitive_on()).await;
+    let mut case = sensitive_on();
+    case["preferences"] = json!({ "approvalRequiredLlmTools": ["get_conversation"] });
+    let server = setup(&case).await;
     server.open("t", &request(json!({}))).await;
     let ask = json!([secret_question(), color_question()]);
     let live = server.live();
     let (_, mut lines) = live.follow();
     let user = async {
-        let first = server.card(&mut lines).await;
-        let second = server.card(&mut lines).await;
-        assert_eq!(open_questions(&server).len(), 2);
+        let mut cards = Vec::new();
+        for _ in 0..3 {
+            cards.push(server.card(&mut lines).await);
+        }
+        assert_eq!(open_questions(&server).len(), 3);
         // The path a stop signal takes.
         Arc::clone(&server.own).stop(None).await;
-        (first, second)
+        let (approval, asked): (Vec<_>, Vec<_>) =
+            cards.into_iter().partition(|card| card["approval"].is_object());
+        // An approval that waits is not answered by the stop.
+        assert_eq!(open_questions(&server), approval);
+        let yes = json!({ "answer": "approve-once", "questionId": approval[0]["questionId"] });
+        let done = server.answer(&approval[0]["batchId"], yes).await;
+        assert!(done.is_some());
+        (asked[0].clone(), approval)
     };
     let limit = std::time::Duration::from_secs(20);
-    let both = async { tokio::join!(server.tool("t", &ask), user) };
-    let (said, (first, _)) = tokio::time::timeout(limit, both).await.expect("the call ends");
+    let all =
+        async { tokio::join!(server.tool("t", &ask), server.call("t", "get_conversation"), user) };
+    let (said, approved, (first, _)) =
+        tokio::time::timeout(limit, all).await.expect("the calls end");
     let said = said.unwrap();
     for one in said.as_array().unwrap() {
         assert_eq!(one["reason"], "cancelled", "{one}");
     }
+    assert_eq!(approved, json!({ "allowed": true }));
     assert!(open_questions(&server).is_empty());
 
     // A late answer is refused, and a new question is cancelled with no card.

@@ -33,7 +33,7 @@ pub struct Cards {
     changes: Arc<OwnChanges>,
     /// The oldest first.
     held: Arc<Mutex<Vec<Held>>>,
-    /// The server is stopping: no card is made any more.
+    /// The server is stopping: no card of questions is made any more.
     stopped: Arc<AtomicBool>,
 }
 
@@ -109,12 +109,7 @@ impl Cards {
         let batch = question.prop("batchId").js_string();
         let (said, answer) = oneshot::channel();
         let (questions, said) = (vec![question], Waiter::Approval(said));
-        let mut held = self.held();
-        if self.stopped.load(Ordering::SeqCst) {
-            // The dropped sender refuses the call.
-            return Ok(Card { chat: chat.to_owned(), batch, said: answer });
-        }
-        held.push(Held {
+        self.held().push(Held {
             turn: turn.to_owned(),
             chat: chat.to_owned(),
             batch: batch.clone(),
@@ -228,15 +223,19 @@ impl Cards {
         }
     }
 
-    /// The server is stopping: every card goes away, the calls that wait for
-    /// them are refused (approvals) or cancelled (questions), and no card is
-    /// made after this.
+    /// The server is stopping: the cards of questions go away and the calls
+    /// that wait for them are cancelled, and no such card is made after this.
+    /// Approval cards are left as they were.
     pub async fn end_all(&self) {
         let chats: Vec<String> = {
             let mut cards = self.held();
             self.stopped.store(true, Ordering::SeqCst);
-            let chats = cards.iter().map(|held| held.chat.clone()).collect();
-            cards.clear();
+            let chats = cards
+                .iter()
+                .filter(|held| matches!(held.said, Waiter::Answers(_)))
+                .map(|held| held.chat.clone())
+                .collect();
+            cards.retain(|held| !matches!(held.said, Waiter::Answers(_)));
             chats
         };
         let mut seen = Vec::new();
