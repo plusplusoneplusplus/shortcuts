@@ -102,19 +102,19 @@ export function PluginsPanel({ addToast }: PluginsPanelProps) {
     const open = (id: string) => setDialog({ kind: 'details', id });
 
     return (
-        <div className="mx-auto max-w-[1100px] text-[#1e1e1e] dark:text-[#cccccc]" data-testid="plugins-panel">
+        <div className="mx-auto max-w-[1100px] text-ink dark:text-ink-dark" data-testid="plugins-panel">
             <div className={cn('mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-b', LINE)}>
                 <div role="tablist" aria-label={tr('admin.pluginsViews')} className="flex flex-1 gap-4">
                     {views.map(v => (
                         <button key={v.id} type="button" role="tab" aria-selected={view === v.id} onClick={() => setView(v.id)} data-testid={`plugins-view-${v.id}`}
-                            className={cn('-mb-px whitespace-nowrap border-b-2 px-0.5 py-2 text-sm', view === v.id ? 'border-[#5b4bdb] font-semibold dark:border-[#8577f5]' : cn('border-transparent', MUTED))}>
+                            className={cn('-mb-px whitespace-nowrap border-b-2 px-0.5 py-2 text-sm', view === v.id ? 'border-accent font-semibold dark:border-accent-dark' : cn('border-transparent', MUTED))}>
                             {v.label}
-                            {v.id === 'installed' && updates > 0 && <span className="ml-1.5 rounded-full bg-[#5b4bdb] px-1.5 text-[11px] font-semibold text-white" title={tr('admin.countUpdatesAvailable', { count: updates })} data-testid="plugins-updates-badge">{updates}</span>}
+                            {v.id === 'installed' && updates > 0 && <span className="ml-1.5 rounded-full bg-accent px-1.5 text-[11px] font-semibold text-white" title={tr('admin.countUpdatesAvailable', { count: updates })} data-testid="plugins-updates-badge">{updates}</span>}
                         </button>
                     ))}
                 </div>
                 <RowMenuButton name={tr('admin.plugins')} buttonTestId="plugins-add" menuTestId="plugins-add-menu" itemTestIdPrefix="plugins-add-"
-                    trigger={{ label: tr('common.add'), className: 'mb-1.5 rounded-md border border-[#d0d0d0] px-3 py-1.5 text-[13px] hover:bg-black/[0.04] dark:border-[#3c3c3c] dark:hover:bg-white/[0.04]', content: tr('admin.add') }}
+                    trigger={{ label: tr('common.add'), className: 'mb-1.5 rounded-md border border-line-strong px-3 py-1.5 text-[13px] hover:bg-black/[0.04] dark:border-line-dark dark:hover:bg-white/[0.04]', content: tr('admin.add') }}
                     items={[{ id: 'install', label: tr('admin.pluginFromARepo') }, { id: 'marketplaces', label: tr('admin.manageMarketplaces'), separatorBefore: true }]}
                     onSelect={id => setDialog({ kind: id === 'install' ? 'install' : 'marketplaces' })} />
             </div>

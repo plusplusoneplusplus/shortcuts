@@ -1020,12 +1020,12 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
     }, [workspaceId, onNoteDeleted, clearSelection, refreshRoot, addToast]);
 
     return (
-        <div className="flex flex-col h-full bg-[#f6f8fa] dark:bg-[#252526]" data-testid="notes-sidebar">
+        <div className="flex flex-col h-full bg-gh-panel dark:bg-panel-dark" data-testid="notes-sidebar">
             {/* Panel header — back / title / refresh / primary "New" button */}
-            <div className="flex items-center min-h-[36px] px-2 py-1 gap-1.5 border-b border-[#d0d7de] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e]">
+            <div className="flex items-center min-h-[36px] px-2 py-1 gap-1.5 border-b border-gh-line dark:border-line-dark bg-white dark:bg-page-dark">
                 <button
                     type="button"
-                    className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-transparent text-[#1f2328] dark:text-[#cccccc] hover:bg-[#f6f8fa] dark:hover:bg-[#2a2d2e] disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-transparent text-gh-ink dark:text-ink-dark hover:bg-gh-panel dark:hover:bg-hover-dark disabled:opacity-40 disabled:cursor-not-allowed"
                     onClick={onGoBack}
                     disabled={!canGoBack}
                     aria-label={tr('notes.previousNote')}
@@ -1038,7 +1038,7 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
                 </button>
                 <button
                     type="button"
-                    className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-transparent text-[#1f2328] dark:text-[#cccccc] hover:bg-[#f6f8fa] dark:hover:bg-[#2a2d2e] disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-transparent text-gh-ink dark:text-ink-dark hover:bg-gh-panel dark:hover:bg-hover-dark disabled:opacity-40 disabled:cursor-not-allowed"
                     onClick={onGoForward}
                     disabled={!canGoForward}
                     aria-label={tr('notes.nextNote')}
@@ -1050,12 +1050,12 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
                     </svg>
                 </button>
                 {/* Static title — roots are labelled by their own section headers below. */}
-                <span className="flex-1 min-w-0 text-[13px] font-semibold text-[#1f2328] dark:text-[#cccccc] truncate">
+                <span className="flex-1 min-w-0 text-[13px] font-semibold text-gh-ink dark:text-ink-dark truncate">
                     {tr('notes.notes')}
                 </span>
                 <button
                     type="button"
-                    className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-transparent text-[#1f2328] dark:text-[#cccccc] hover:bg-[#f6f8fa] dark:hover:bg-[#2a2d2e] disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-transparent text-gh-ink dark:text-ink-dark hover:bg-gh-panel dark:hover:bg-hover-dark disabled:opacity-40 disabled:cursor-not-allowed"
                     onClick={() => void handleRefreshNotes()}
                     disabled={loading}
                     aria-label={tr('notes.refreshNotes')}
@@ -1085,12 +1085,12 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
                     </button>
                     {addDropdownOpen && (
                         <div
-                            className="absolute right-0 top-full mt-1 z-30 min-w-[200px] bg-white dark:bg-[#252526] border border-[#d0d7de] dark:border-[#3c3c3c] rounded-md shadow-[0_8px_24px_rgba(140,149,159,0.2)] py-1"
+                            className="absolute right-0 top-full mt-1 z-30 min-w-[200px] bg-white dark:bg-panel-dark border border-gh-line dark:border-line-dark rounded-md shadow-[0_8px_24px_rgba(140,149,159,0.2)] py-1"
                             data-testid="add-note-dropdown"
                             role="menu"
                         >
                             <button
-                                className="w-full text-left px-3 py-1.5 text-xs text-[#1f2328] dark:text-[#cccccc] hover:bg-[#f6f8fa] dark:hover:bg-[#2a2d2e]"
+                                className="w-full text-left px-3 py-1.5 text-xs text-gh-ink dark:text-ink-dark hover:bg-gh-panel dark:hover:bg-hover-dark"
                                 onClick={handleNewNotebook}
                                 data-testid="add-note-new-notebook"
                                 role="menuitem"
@@ -1100,7 +1100,7 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
                             <button
                                 className={`w-full text-left px-3 py-1.5 text-xs ${
                                     findCurrentNotebook()
-                                        ? 'text-[#1f2328] dark:text-[#cccccc] hover:bg-[#f6f8fa] dark:hover:bg-[#2a2d2e]'
+                                        ? 'text-gh-ink dark:text-ink-dark hover:bg-gh-panel dark:hover:bg-hover-dark'
                                         : 'text-[#8c959f] dark:text-[#555] cursor-not-allowed'
                                 }`}
                                 onClick={handleNewPage}
@@ -1116,10 +1116,10 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
             </div>
 
             {/* Search */}
-            <div className="px-2 py-1.5 border-b border-[#d8dee4] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e]">
+            <div className="px-2 py-1.5 border-b border-[#d8dee4] dark:border-line-dark bg-white dark:bg-page-dark">
                 <div className="relative flex items-center">
                     <svg
-                        className="pointer-events-none absolute left-2 w-3.5 h-3.5 text-[#656d76] dark:text-[#9d9d9d]"
+                        className="pointer-events-none absolute left-2 w-3.5 h-3.5 text-gh-ink-soft dark:text-ink-dark-muted"
                         viewBox="0 0 16 16"
                         aria-hidden="true"
                         fill="none"
@@ -1136,7 +1136,7 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
                         placeholder={tr('notes.searchNotes')}
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        className="w-full h-7 pl-7 pr-2 rounded-md border border-[#d0d7de] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[13px] text-[#1f2328] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb] dark:focus:border-[#8577f5] focus:shadow-[0_0_0_3px_rgba(9,105,218,0.18)]"
+                        className="w-full h-7 pl-7 pr-2 rounded-md border border-gh-line dark:border-line-dark bg-white dark:bg-page-dark text-[13px] text-gh-ink dark:text-ink-dark outline-none focus:border-accent dark:focus:border-accent-dark focus:shadow-[0_0_0_3px_rgba(9,105,218,0.18)]"
                         aria-label={tr('notes.searchNotes')}
                         data-testid="notes-search-input"
                     />
@@ -1145,19 +1145,19 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
 
             {/* Meta row — counts + tracked status */}
             <div
-                className="flex items-center gap-1 px-2 py-1.5 border-b border-[#eaeef2] dark:border-[#3c3c3c] bg-[#f6f8fa] dark:bg-[#252526]"
+                className="flex items-center gap-1 px-2 py-1.5 border-b border-[#eaeef2] dark:border-line-dark bg-gh-panel dark:bg-panel-dark"
                 data-testid="notes-tree-meta"
             >
                 {updatedCount > 0 && (
                     <span
-                        className="inline-flex items-center gap-1 min-h-[18px] px-1.5 rounded-full border border-[#cdc7f8] dark:border-[#3a567e] bg-[#eeecfc] dark:bg-[#0a3b66]/40 text-[#5b4bdb] dark:text-[#79c0ff] text-[12px] whitespace-nowrap"
+                        className="inline-flex items-center gap-1 min-h-[18px] px-1.5 rounded-full border border-[#cdc7f8] dark:border-[#3a567e] bg-accent-tint dark:bg-[#0a3b66]/40 text-accent dark:text-[#79c0ff] text-[12px] whitespace-nowrap"
                         data-testid="notes-updated-pill"
                     >
                         {tr('notes.updatedCountUpdated', { updatedCount })}
                     </span>
                 )}
                 <span
-                    className="inline-flex items-center gap-1 min-h-[18px] px-1.5 rounded-full border border-[#d8dee4] dark:border-[#3c3c3c] bg-white dark:bg-transparent text-[#656d76] dark:text-[#9d9d9d] text-[12px] whitespace-nowrap"
+                    className="inline-flex items-center gap-1 min-h-[18px] px-1.5 rounded-full border border-[#d8dee4] dark:border-line-dark bg-white dark:bg-transparent text-gh-ink-soft dark:text-ink-dark-muted text-[12px] whitespace-nowrap"
                     data-testid="notes-pages-pill"
                 >
                     {totalPages} {totalPages === 1 ? tr('notes.page') : tr('notes.pages')}
@@ -1310,15 +1310,15 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
             {/* Multi-selection footer badge */}
             {multiSelectedPaths.size > 1 && (
                 <div
-                    className="flex items-center gap-1.5 px-2 py-1.5 border-t border-[#d0d7de] dark:border-[#3c3c3c] bg-[#f6f8fa] dark:bg-[#252526]"
+                    className="flex items-center gap-1.5 px-2 py-1.5 border-t border-gh-line dark:border-line-dark bg-gh-panel dark:bg-panel-dark"
                     data-testid="notes-selection-badge"
                 >
-                    <span className="text-[12px] text-[#656d76] dark:text-[#9d9d9d] bg-[#d0d7de]/40 dark:bg-[#3c3c3c]/60 rounded px-1.5 py-0.5">
+                    <span className="text-[12px] text-gh-ink-soft dark:text-ink-dark-muted bg-[#d0d7de]/40 dark:bg-line-dark/60 rounded px-1.5 py-0.5">
                         {tr('notes.sizeSelected', { size: multiSelectedPaths.size })}
                     </span>
                     <button
                         type="button"
-                        className="text-[12px] text-[#656d76] dark:text-[#9d9d9d] hover:text-[#1f2328] dark:hover:text-[#cccccc] leading-none"
+                        className="text-[12px] text-gh-ink-soft dark:text-ink-dark-muted hover:text-gh-ink dark:hover:text-ink-dark leading-none"
                         onClick={clearSelection}
                         aria-label={tr('notes.clearSelection')}
                         data-testid="notes-clear-selection-btn"

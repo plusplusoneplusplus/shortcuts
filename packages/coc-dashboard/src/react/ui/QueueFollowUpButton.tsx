@@ -40,13 +40,13 @@ export function QueueFollowUpButton(props: QueueFollowUpButtonProps) {
             type="button"
             disabled={disabled}
             className={cn(
-                'shrink-0 inline-flex items-center gap-1 rounded-md text-[11px] font-medium -tracking-[0.005em] cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 disabled:opacity-50 disabled:cursor-not-allowed',
+                'shrink-0 inline-flex items-center gap-1 rounded-md text-[11px] font-medium -tracking-[0.005em] cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50 disabled:cursor-not-allowed',
                 iconOnly
                     ? 'h-[24px] w-[26px] [@media(pointer:coarse)]:h-8 [@media(pointer:coarse)]:w-8 justify-center px-0'
                     : mobileTapTarget ? 'h-8 w-8 justify-center px-0 sm:w-auto sm:pl-2.5 sm:pr-2 lg:h-[24px] lg:pl-2 lg:pr-1.5' : 'h-[24px] pl-2 pr-1.5',
                 steering
                     ? 'bg-[#e8912d] text-white hover:bg-[#c97a25] border border-transparent'
-                    : 'bg-white dark:bg-[#1f1f1f] text-[#1e1e1e] dark:text-[#cccccc] border border-[#d0d0d0] dark:border-[#3c3c3c] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2a2a]',
+                    : 'bg-white dark:bg-[#1f1f1f] text-ink dark:text-ink-dark border border-line-strong dark:border-line-dark hover:bg-panel dark:hover:bg-hover-dark-soft',
             )}
             onClick={() => onSend(steering ? 'immediate' : 'enqueue')}
             data-testid={testId}
@@ -73,7 +73,7 @@ export function QueueFollowUpButton(props: QueueFollowUpButtonProps) {
             {showShortcutHint && !steering && !iconOnly && (
                 <span
                     aria-hidden="true"
-                    className="hidden sm:inline-flex items-center pl-1.5 ml-1 border-l border-[#e0e0e0] dark:border-[#3c3c3c] text-[9px] text-[#848484] font-mono"
+                    className="hidden sm:inline-flex items-center pl-1.5 ml-1 border-l border-line dark:border-line-dark text-[9px] text-ink-faint font-mono"
                     data-testid="queue-follow-up-shortcut-hint"
                 >
                     &#x2318;&#x21B5;

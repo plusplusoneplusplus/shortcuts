@@ -102,7 +102,7 @@ function fieldErrorsFor(
 }
 
 const INPUT_CLASS =
-    'w-full text-xs font-mono border border-[#e0e0e0] dark:border-[#3c3c3c] rounded px-2 py-1 bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] placeholder-[#999]';
+    'w-full text-xs font-mono border border-line dark:border-line-dark rounded px-2 py-1 bg-white dark:bg-page-dark text-ink dark:text-ink-dark placeholder-[#999]';
 
 /** Errors for submitted search paths, mapped back to the draft row each came from. */
 function searchPathErrorsFor(
@@ -341,12 +341,12 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
     const pathsChanged = !sameList(pathDraft.map(value => value.trim()).filter(Boolean), searchPaths);
 
     if (loading) {
-        return <div className="text-xs text-[#848484]" data-testid="language-servers-loading">{tr('common.loading')}</div>;
+        return <div className="text-xs text-ink-faint" data-testid="language-servers-loading">{tr('common.loading')}</div>;
     }
 
     return (
         <div data-testid="language-servers-section">
-            <div className="text-[10px] text-[#848484] mb-4">
+            <div className="text-[10px] text-ink-faint mb-4">
                 {tr('languageServers.languageServersStartOnDemandAfter')}
             </div>
 
@@ -354,9 +354,9 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
                 <div key={message} className="text-xs text-[#bf8700] dark:text-[#d29922] mb-2" data-testid="language-servers-warning">{message}</div>
             ))}
 
-            <div className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc] mb-1.5">{tr('languageServers.servers')}</div>
+            <div className="text-xs font-medium text-ink dark:text-ink-dark mb-1.5">{tr('languageServers.servers')}</div>
             {effective.length === 0 ? (
-                <div className="text-xs text-[#848484] mb-2" data-testid="no-language-servers">{tr('languageServers.noLanguageServersConfigured')}</div>
+                <div className="text-xs text-ink-faint mb-2" data-testid="no-language-servers">{tr('languageServers.noLanguageServersConfigured')}</div>
             ) : (
                 <div className="flex flex-col gap-1.5 mb-3">
                     {effective.map(def => {
@@ -369,7 +369,7 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
                         return (
                         <div
                             key={def.id}
-                            className="px-2 py-1.5 text-xs border border-[#e0e0e0] dark:border-[#3c3c3c] rounded bg-white dark:bg-[#1e1e1e]"
+                            className="px-2 py-1.5 text-xs border border-line dark:border-line-dark rounded bg-white dark:bg-page-dark"
                             data-testid="language-server-row"
                             data-server-id={def.id}
                         >
@@ -383,14 +383,14 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
                                     data-testid="language-server-toggle"
                                 />
                                 <span className={`flex-1 min-w-0${off ? ' opacity-50' : ''}`}>
-                                    <span className="text-[#1e1e1e] dark:text-[#cccccc]">{def.displayName}</span>
-                                    <span className="block truncate font-mono text-[10px] text-[#848484]">
+                                    <span className="text-ink dark:text-ink-dark">{def.displayName}</span>
+                                    <span className="block truncate font-mono text-[10px] text-ink-faint">
                                         {[def.command, ...def.args].join(' ')} · {def.filePatterns.join(' ')}
                                     </span>
                                 </span>
                                 <button
                                     type="button"
-                                    className={hasFailure ? 'text-[#cc3333] dark:text-[#f48771]' : 'text-[#848484]'}
+                                    className={hasFailure ? 'text-[#cc3333] dark:text-danger-dark' : 'text-ink-faint'}
                                     onClick={() => hasFailure && setExpandedServer(expanded ? null : def.id)}
                                     data-testid="language-server-runtime-status"
                                     aria-expanded={hasFailure ? expanded : undefined}
@@ -398,10 +398,10 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
                                     {off ? tr('common.off') : runtimeSummary(serverRuntimes)}
                                 </button>
                                 {def.builtIn && (
-                                    <span className="text-[10px] bg-[#f0f0f0] dark:bg-[#3c3c3c] text-[#848484] rounded px-1" data-testid="built-in-badge">{tr('languageServers.preset')}</span>
+                                    <span className="text-[10px] bg-hover-soft dark:bg-line-dark text-ink-faint rounded px-1" data-testid="built-in-badge">{tr('languageServers.preset')}</span>
                                 )}
                                 <button
-                                    className="tap-target text-[#5b4bdb] hover:underline px-1"
+                                    className="tap-target text-accent hover:underline px-1"
                                     disabled={saving}
                                     onClick={() => startEdit(def)}
                                     data-testid="edit-server-btn"
@@ -417,17 +417,17 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
                                 )}
                             </div>
                             {expanded && hasFailure && (
-                                <div className="mt-2 border-t border-[#e0e0e0] dark:border-[#3c3c3c] pt-2" data-testid="language-server-runtime-details">
+                                <div className="mt-2 border-t border-line dark:border-line-dark pt-2" data-testid="language-server-runtime-details">
                                     {serverRuntimes.filter(runtime =>
                                         runtime.status === 'unavailable' || runtime.status === 'failed' || runtime.status === 'timeout'
                                     ).map(runtime => (
                                         <div key={runtime.sessionId} className="mb-2 last:mb-0">
                                             <div className="font-medium">{runtime.projectRoot}</div>
-                                            {runtime.lastAttemptAt && <div className="text-[10px] text-[#848484]">{tr('languageServers.lastAttemptValue', { value: new Date(runtime.lastAttemptAt).toLocaleString() })}</div>}
-                                            {runtime.runtime && <div className="text-[10px] text-[#848484]">{runtime.runtime}</div>}
+                                            {runtime.lastAttemptAt && <div className="text-[10px] text-ink-faint">{tr('languageServers.lastAttemptValue', { value: new Date(runtime.lastAttemptAt).toLocaleString() })}</div>}
+                                            {runtime.runtime && <div className="text-[10px] text-ink-faint">{runtime.runtime}</div>}
                                             {runtime.detail && <div className="my-1">{runtime.detail}</div>}
                                             {runtime.status === 'unavailable' && (
-                                                <div className="text-[10px] text-[#848484] mb-1" data-testid="language-server-search-path-hint">
+                                                <div className="text-[10px] text-ink-faint mb-1" data-testid="language-server-search-path-hint">
                                                     {tr('languageServers.installedInAFolderThisServer')}
                                                 </div>
                                             )}
@@ -435,7 +435,7 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
                                                 <div className="mb-1">
                                                     <button
                                                         type="button"
-                                                        className="px-2 py-0.5 rounded border border-[#5b4bdb] text-[#5b4bdb] hover:bg-[#5b4bdb] hover:text-white disabled:opacity-50"
+                                                        className="px-2 py-0.5 rounded border border-accent text-accent hover:bg-accent hover:text-white disabled:opacity-50"
                                                         disabled={installing !== null}
                                                         onClick={() => { void installServer(def.id); }}
                                                         data-testid="language-server-install"
@@ -450,7 +450,7 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
                                                     <code className="rounded bg-black/5 dark:bg-white/10 px-1.5 py-0.5">{runtime.recoveryCommand}</code>
                                                     <button
                                                         type="button"
-                                                        className="text-[#5b4bdb] hover:underline"
+                                                        className="text-accent hover:underline"
                                                         onClick={() => { void copyText(runtime.recoveryCommand!); }}
                                                         data-testid="language-server-copy-command"
                                                     >{tr('languageServers.copyCommand')}</button>
@@ -458,7 +458,7 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
                                             )}
                                             <button
                                                 type="button"
-                                                className="text-[#5b4bdb] hover:underline disabled:opacity-50"
+                                                className="text-accent hover:underline disabled:opacity-50"
                                                 disabled={retrying.has(runtime.sessionId) || runtime.status === 'starting' || runtime.status === 'reconnecting'}
                                                 onClick={() => { void retryRuntime(runtime); }}
                                                 data-testid="language-server-retry"
@@ -474,13 +474,13 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
 
             {draft === null ? (
                 <button
-                    className="text-xs px-2 py-1 rounded border border-[#5b4bdb] text-[#5b4bdb] hover:bg-[#5b4bdb] hover:text-white"
+                    className="text-xs px-2 py-1 rounded border border-accent text-accent hover:bg-accent hover:text-white"
                     disabled={saving}
                     onClick={startCreate}
                     data-testid="add-server-btn"
                 >{tr('languageServers.addServer')}</button>
             ) : (
-                <div className="flex flex-col gap-2 p-2 border border-[#e0e0e0] dark:border-[#3c3c3c] rounded" data-testid="server-editor">
+                <div className="flex flex-col gap-2 p-2 border border-line dark:border-line-dark rounded" data-testid="server-editor">
                     {([
                         ['id', 'ID', 'my-language-server'],
                         ['displayName', tr('languageServers.displayName'), tr('languageServers.myLanguageServer')],
@@ -491,7 +491,7 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
                         ['rootMarkers', tr('languageServers.rootMarkersCommaSeparated'), 'mylang.json'],
                     ] as const).map(([field, label, placeholder]) => (
                         <div key={field}>
-                            <div className="text-[10px] text-[#848484] mb-0.5">{label}</div>
+                            <div className="text-[10px] text-ink-faint mb-0.5">{label}</div>
                             <input
                                 type="text"
                                 className={INPUT_CLASS}
@@ -509,13 +509,13 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
                     ))}
                     <div className="flex items-center gap-2">
                         <button
-                            className="text-xs px-2 py-1 rounded border border-[#5b4bdb] text-[#5b4bdb] hover:bg-[#5b4bdb] hover:text-white"
+                            className="text-xs px-2 py-1 rounded border border-accent text-accent hover:bg-accent hover:text-white"
                             disabled={saving}
                             onClick={submitDraft}
                             data-testid="save-server-btn"
                         >{tr('common.save')}</button>
                         <button
-                            className="text-xs px-2 py-1 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] text-[#848484]"
+                            className="text-xs px-2 py-1 rounded border border-line dark:border-line-dark text-ink-faint"
                             disabled={saving}
                             onClick={() => { setDraft(null); setFieldErrors({}); }}
                             data-testid="cancel-server-btn"
@@ -529,10 +529,10 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
             )}
 
             <section className="mt-4" aria-labelledby="language-server-search-paths-heading" data-testid="language-server-search-paths">
-                <div id="language-server-search-paths-heading" className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc] mb-0.5">
+                <div id="language-server-search-paths-heading" className="text-xs font-medium text-ink dark:text-ink-dark mb-0.5">
                     {tr('languageServers.executableSearchPaths')}
                 </div>
-                <div id="language-server-search-paths-help" className="text-[10px] text-[#848484] mb-1.5">
+                <div id="language-server-search-paths-help" className="text-[10px] text-ink-faint mb-1.5">
                     {tr('languageServers.foldersSearchedBeforeThisServersOwn')}
                 </div>
                 <div className="flex flex-col gap-1 mb-1.5">
@@ -583,14 +583,14 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
                 <div className="flex items-center gap-2">
                     <button
                         type="button"
-                        className="text-xs px-2 py-1 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] text-[#5b4bdb]"
+                        className="text-xs px-2 py-1 rounded border border-line dark:border-line-dark text-accent"
                         disabled={savingPaths}
                         onClick={() => setPathDraft([...pathDraft, ''])}
                         data-testid="search-path-add"
                     >{tr('languageServers.addPath')}</button>
                     <button
                         type="button"
-                        className="text-xs px-2 py-1 rounded border border-[#5b4bdb] text-[#5b4bdb] hover:bg-[#5b4bdb] hover:text-white disabled:opacity-50"
+                        className="text-xs px-2 py-1 rounded border border-accent text-accent hover:bg-accent hover:text-white disabled:opacity-50"
                         disabled={savingPaths || !pathsChanged}
                         onClick={() => { void savePaths(); }}
                         data-testid="search-path-save"
@@ -599,7 +599,7 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
                 <div role="status" aria-live="polite" className="text-xs mt-1.5">
                     {pathMessage && (
                         <span
-                            className={pathMessage.tone === 'ok' ? 'text-[#848484]' : 'text-[#cc3333]'}
+                            className={pathMessage.tone === 'ok' ? 'text-ink-faint' : 'text-[#cc3333]'}
                             data-testid="search-path-message"
                         >{pathMessage.text}</span>
                     )}

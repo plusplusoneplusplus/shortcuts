@@ -55,8 +55,8 @@ export function TokenGeneratorCard() {
                             aria-pressed={kind === option.id}
                             className={`px-2 py-1 rounded text-[11px] border ${
                                 kind === option.id
-                                    ? 'border-[#5b4bdb] text-[#5b4bdb]'
-                                    : 'border-[#e0e0e0] dark:border-[#3c3c3c] text-[#656d76] dark:text-[#999]'
+                                    ? 'border-accent text-accent'
+                                    : 'border-line dark:border-line-dark text-gh-ink-soft dark:text-ink-dark-faint'
                             }`}
                         >
                             {option.label}

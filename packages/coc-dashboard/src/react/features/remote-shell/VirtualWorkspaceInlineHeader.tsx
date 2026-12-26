@@ -25,10 +25,10 @@ export function VirtualWorkspaceInlineHeader({ config }: VirtualWorkspaceInlineH
 
     return (
         <div
-            className="flex items-center min-w-0 px-3 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f8f8f8] dark:bg-[#2d2d2d] flex-shrink-0"
+            className="flex items-center min-w-0 px-3 border-b border-line dark:border-line-dark bg-[#f8f8f8] dark:bg-raised-dark flex-shrink-0"
             data-testid={`${prefix}-header`}
         >
-            <span className="text-sm font-semibold text-[#333] dark:text-[#ccc] mr-2 flex-shrink-0">
+            <span className="text-sm font-semibold text-[#333] dark:text-ink-dark mr-2 flex-shrink-0">
                 {config.icon} {config.label}
             </span>
             {/* Tab strip — scrolls horizontally rather than squeezing the row. */}
@@ -44,22 +44,22 @@ export function VirtualWorkspaceInlineHeader({ config }: VirtualWorkspaceInlineH
                         className={cn(
                             'touch-target text-xs font-medium transition-colors relative whitespace-nowrap shrink-0 px-3 py-2',
                             activeTab === t.key
-                                ? 'text-[#5b4bdb] dark:text-[#8577f5]'
-                                : 'text-[#616161] dark:text-[#999] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',
+                                ? 'text-accent dark:text-accent-dark'
+                                : 'text-ink-soft dark:text-ink-dark-faint hover:text-ink dark:hover:text-ink-dark',
                         )}
                         onClick={() => switchTab(t.key)}
                         data-testid={`${prefix}-tab-${t.key}`}
                     >
                         {t.label}
                         {activeTab === t.key && (
-                            <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#5b4bdb] dark:bg-[#8577f5]" />
+                            <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-accent dark:bg-accent-dark" />
                         )}
                     </button>
                 ))}
             </div>
             {/* Vertical splitter */}
             <div
-                className="w-px self-stretch bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-2 my-1 flex-shrink-0"
+                className="w-px self-stretch bg-line dark:bg-line-dark mx-2 my-1 flex-shrink-0"
                 data-testid={`${prefix}-header-splitter`}
             />
             {/* Action buttons — collapsed behind `⋯` on mobile. */}
@@ -77,7 +77,7 @@ export function VirtualWorkspaceInlineHeader({ config }: VirtualWorkspaceInlineH
                         return (
                             <button
                                 key={action.key}
-                                className="text-xs px-2.5 py-1 rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#3c3c3c] hover:bg-[#e8e8e8] dark:hover:bg-[#4a4a4a] text-[#333] dark:text-[#ccc] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                className="text-xs px-2.5 py-1 rounded border border-[#c8c8c8] dark:border-line-dark-strong bg-white dark:bg-line-dark hover:bg-hover dark:hover:bg-[#4a4a4a] text-[#333] dark:text-ink-dark disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                                 onClick={() => runAction(action)}
                                 disabled={running}
                                 data-testid={action.testId}
@@ -90,7 +90,7 @@ export function VirtualWorkspaceInlineHeader({ config }: VirtualWorkspaceInlineH
                 )}
                 {statusMsg && (
                     <span
-                        className="text-xs text-[#666] dark:text-[#999] ml-1 whitespace-nowrap truncate max-w-[35vw] md:max-w-none"
+                        className="text-xs text-[#666] dark:text-ink-dark-faint ml-1 whitespace-nowrap truncate max-w-[35vw] md:max-w-none"
                         data-testid={`${prefix}-status`}
                     >
                         {statusMsg}

@@ -54,7 +54,7 @@ export function VirtualWorkspaceMobileTabBar({ config, pinnedTabs }: VirtualWork
             data-testid={`${prefix}-name-back`}
         >
             <span aria-hidden className="text-[10px] flex-shrink-0">{config.icon}</span>
-            <h1 className="text-[10px] font-semibold text-[#1e1e1e] dark:text-[#cccccc] truncate group-active:opacity-70 min-w-0">{config.label}</h1>
+            <h1 className="text-[10px] font-semibold text-ink dark:text-ink-dark truncate group-active:opacity-70 min-w-0">{config.label}</h1>
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-3 h-3 flex-shrink-0 text-[#999999] dark:text-[#666666]">
                 <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
             </svg>
@@ -73,7 +73,7 @@ export function VirtualWorkspaceMobileTabBar({ config, pinnedTabs }: VirtualWork
             />
             {statusMsg && (
                 <div
-                    className="px-3 py-1 text-[11px] text-[#666] dark:text-[#999] border-b border-[#e0e0e0] dark:border-[#3c3c3c] truncate"
+                    className="px-3 py-1 text-[11px] text-[#666] dark:text-ink-dark-faint border-b border-line dark:border-line-dark truncate"
                     data-testid={`${prefix}-status`}
                 >
                     {statusMsg}

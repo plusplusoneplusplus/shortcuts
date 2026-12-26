@@ -329,16 +329,16 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                 onDrop={event => dropRepoOnTarget(event, ws.id, 'horizontal')}
                 onDragEnd={cancelRepoDrag}
             >
-                {showBefore && <span className="absolute -left-0.5 top-1 bottom-1 w-0.5 rounded bg-[#5b4bdb] dark:bg-[#8577f5]" aria-hidden />}
+                {showBefore && <span className="absolute -left-0.5 top-1 bottom-1 w-0.5 rounded bg-accent dark:bg-accent-dark" aria-hidden />}
                 <button
                     data-testid="repo-tab"
                     data-repo-id={ws.id}
                     className={
                         'relative flex items-center gap-1.5 px-2.5 h-7 rounded text-xs whitespace-nowrap shrink-0 transition-colors ' +
-                        (customizeRepoTabs ? 'outline outline-1 outline-dashed outline-[#c0c0c0] dark:outline-[#555] ' : '') +
+                        (customizeRepoTabs ? 'outline outline-1 outline-dashed outline-[#c0c0c0] dark:outline-line-dark-strong ' : '') +
                         (isSelected
-                            ? 'bg-[#5b4bdb] text-white'
-                            : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.05] dark:hover:bg-white/[0.08]')
+                            ? 'bg-accent text-white'
+                            : 'text-ink dark:text-ink-dark hover:bg-black/[0.05] dark:hover:bg-white/[0.08]')
                     }
                     aria-pressed={isSelected}
                     aria-label={customizeRepoTabs ? tr('repoDetail.accessibleLabelDragToReorder', { accessibleLabel }) : accessibleLabel}
@@ -356,7 +356,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                     }}
                 >
                     <span
-                        className={`text-[10px] leading-none text-[#616161] dark:text-[#999] ${customizeRepoTabs ? 'inline' : 'hidden group-hover:inline group-focus-within:inline'}`}
+                        className={`text-[10px] leading-none text-ink-soft dark:text-ink-dark-faint ${customizeRepoTabs ? 'inline' : 'hidden group-hover:inline group-focus-within:inline'}`}
                         aria-hidden
                     >
                         ⠿
@@ -380,7 +380,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                             'inline-flex items-center justify-center w-4 h-4 rounded transition-colors ' +
                             (isSelected
                                 ? 'text-white/80 hover:text-white hover:bg-white/20 inline'
-                                : 'text-[#616161] dark:text-[#999] hover:bg-black/[0.08] dark:hover:bg-white/[0.12] hidden group-hover:inline-flex group-focus-within:inline-flex')
+                                : 'text-ink-soft dark:text-ink-dark-faint hover:bg-black/[0.08] dark:hover:bg-white/[0.12] hidden group-hover:inline-flex group-focus-within:inline-flex')
                         }
                         onClick={event => {
                             event.stopPropagation();
@@ -410,7 +410,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                         </span>
                     )}
                 </button>
-                {showAfter && <span className="absolute -right-0.5 top-1 bottom-1 w-0.5 rounded bg-[#5b4bdb] dark:bg-[#8577f5]" aria-hidden />}
+                {showAfter && <span className="absolute -right-0.5 top-1 bottom-1 w-0.5 rounded bg-accent dark:bg-accent-dark" aria-hidden />}
             </div>
         );
     };
@@ -481,8 +481,8 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                     className={
                         'relative flex items-center justify-center h-7 px-2.5 rounded-full text-xs font-medium transition-colors cursor-pointer ' +
                         (selectedIsHidden
-                            ? 'bg-[#5b4bdb]/15 dark:bg-[#8577f5]/20 text-[#5b4bdb] dark:text-[#8577f5] border-l-2 border-[#5b4bdb] dark:border-[#8577f5] '
-                            : 'bg-gray-200 dark:bg-gray-700 text-[#1e1e1e] dark:text-[#cccccc] ') +
+                            ? 'bg-accent/15 dark:bg-accent-dark/20 text-accent dark:text-accent-dark border-l-2 border-accent dark:border-accent-dark '
+                            : 'bg-gray-200 dark:bg-gray-700 text-ink dark:text-ink-dark ') +
                         'hover:bg-gray-300 dark:hover:bg-gray-600'
                     }
                     aria-label={hasOverflow ? tr('repoDetail.overflowCountMoreRepositoriesClickToSee', { overflowCount }) : tr('repoDetail.customizeRepositoryOrder')}
@@ -500,7 +500,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                 {overflowOpen && (
                     <div
                         data-testid="overflow-dropdown"
-                        className="absolute right-0 top-full mt-1 z-50 min-w-[240px] max-w-[360px] bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c] rounded shadow-lg py-1"
+                        className="absolute right-0 top-full mt-1 z-50 min-w-[240px] max-w-[360px] bg-white dark:bg-panel-dark border border-line dark:border-line-dark rounded shadow-lg py-1"
                         role="menu"
                         onKeyDown={handleOverflowKeyDown}
                     >
@@ -511,7 +511,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                                 data-testid="overflow-filter-input"
                                 type="text"
                                 placeholder={tr('repoDetail.filterRepos')}
-                                className="w-full h-7 px-2 text-xs rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb]"
+                                className="w-full h-7 px-2 text-xs rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark text-ink dark:text-ink-dark outline-none focus:border-accent"
                                 value={overflowFilter}
                                 onChange={e => { setOverflowFilter(e.target.value); setOverflowHighlight(-1); }}
                             />
@@ -520,7 +520,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                             <button
                                 type="button"
                                 data-testid="overflow-customize-order"
-                                className="text-xs text-[#5b4bdb] dark:text-[#8577f5] hover:underline"
+                                className="text-xs text-accent dark:text-accent-dark hover:underline"
                                 onClick={() => setCustomizeRepoTabs(true)}
                             >
                                 {tr('repoDetail.customizeOrder')}
@@ -529,7 +529,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                                 <button
                                     type="button"
                                     data-testid="overflow-reset-order"
-                                    className="text-xs text-[#5b4bdb] dark:text-[#8577f5] hover:underline"
+                                    className="text-xs text-accent dark:text-accent-dark hover:underline"
                                     onClick={() => void resetRepoTabOrder()}
                                 >
                                     {tr('repoDetail.resetOrder')}
@@ -548,7 +548,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                                 filteredReposForDropdown.map(({ group, repos: groupRepos }, gIdx) => (
                                     <div key={group.normalizedUrl ?? `overflow-group-${gIdx}`}>
                                         {gIdx > 0 && (
-                                            <hr className="my-1 border-[#e0e0e0] dark:border-[#3c3c3c]" data-testid="overflow-group-divider" />
+                                            <hr className="my-1 border-line dark:border-line-dark" data-testid="overflow-group-divider" />
                                         )}
                                         {groupRepos.map(repo => {
                                             const ws = repo.workspace;
@@ -566,15 +566,15 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                                             const rowClassName =
                                                 'w-full flex items-center gap-2 h-8 px-3 text-xs text-left transition-colors ' +
                                                 (isHighlighted
-                                                    ? 'bg-[#5b4bdb]/10 dark:bg-[#8577f5]/10 '
+                                                    ? 'bg-accent/10 dark:bg-accent-dark/10 '
                                                     : isSelected
-                                                        ? 'bg-[#5b4bdb]/5 '
+                                                        ? 'bg-accent/5 '
                                                         : '') +
-                                                'hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 text-[#1e1e1e] dark:text-[#cccccc]';
+                                                'hover:bg-accent/10 dark:hover:bg-accent-dark/10 text-ink dark:text-ink-dark';
                                             const rowContent = (
                                                 <>
                                                     {customizeRepoTabs && (
-                                                        <span className="text-[10px] text-[#616161] dark:text-[#999] cursor-grab active:cursor-grabbing" aria-hidden>⠿</span>
+                                                        <span className="text-[10px] text-ink-soft dark:text-ink-dark-faint cursor-grab active:cursor-grabbing" aria-hidden>⠿</span>
                                                     )}
                                                     <RepoQueueStatusIndicator
                                                         status={queueStatus}
@@ -584,7 +584,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                                                     />
                                                     <span className="flex-1 truncate">{getRepoDisplayName(ws)}</span>
                                                     {isSelected && (
-                                                        <span className="text-[#5b4bdb] dark:text-[#8577f5]" data-testid="overflow-selected-check">✓</span>
+                                                        <span className="text-accent dark:text-accent-dark" data-testid="overflow-selected-check">✓</span>
                                                     )}
                                                     {unseenCount > 0 && (
                                                         <span
@@ -599,7 +599,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                                             if (customizeRepoTabs) {
                                                 return (
                                                     <div key={ws.id} className="relative">
-                                                        {showBefore && <div className="h-0.5 bg-[#5b4bdb] dark:bg-[#8577f5] rounded mx-2" aria-hidden />}
+                                                        {showBefore && <div className="h-0.5 bg-accent dark:bg-accent-dark rounded mx-2" aria-hidden />}
                                                         <div
                                                             data-testid="overflow-repo-item"
                                                             data-repo-id={ws.id}
@@ -618,7 +618,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                                                             <button
                                                                 type="button"
                                                                 data-testid="overflow-move-to-top"
-                                                                className="text-[10px] text-[#5b4bdb] dark:text-[#8577f5] hover:underline disabled:opacity-40"
+                                                                className="text-[10px] text-accent dark:text-accent-dark hover:underline disabled:opacity-40"
                                                                 disabled={orderIndex <= 0}
                                                                 onClick={() => moveRepoToIndex(ws.id, 0)}
                                                             >
@@ -628,7 +628,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                                                                 type="button"
                                                                 data-testid="overflow-move-up"
                                                                 aria-label={tr('repoDetail.moveWsUp', { ws: getRepoDisplayName(ws) })}
-                                                                className="text-[10px] text-[#5b4bdb] dark:text-[#8577f5] hover:underline disabled:opacity-40"
+                                                                className="text-[10px] text-accent dark:text-accent-dark hover:underline disabled:opacity-40"
                                                                 disabled={orderIndex <= 0}
                                                                 onClick={() => moveRepoToIndex(ws.id, orderIndex - 1)}
                                                             >
@@ -638,14 +638,14 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                                                                 type="button"
                                                                 data-testid="overflow-move-down"
                                                                 aria-label={tr('repoDetail.moveWsDown', { ws: getRepoDisplayName(ws) })}
-                                                                className="text-[10px] text-[#5b4bdb] dark:text-[#8577f5] hover:underline disabled:opacity-40"
+                                                                className="text-[10px] text-accent dark:text-accent-dark hover:underline disabled:opacity-40"
                                                                 disabled={orderIndex < 0 || orderIndex >= allRepoIds.length - 1}
                                                                 onClick={() => moveRepoToIndex(ws.id, orderIndex + 1)}
                                                             >
                                                                 {tr('repoDetail.down')}
                                                             </button>
                                                         </div>
-                                                        {showAfter && <div className="h-0.5 bg-[#5b4bdb] dark:bg-[#8577f5] rounded mx-2" aria-hidden />}
+                                                        {showAfter && <div className="h-0.5 bg-accent dark:bg-accent-dark rounded mx-2" aria-hidden />}
                                                     </div>
                                                 );
                                             }
@@ -681,7 +681,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
         <div ref={dropdownRef} className="relative flex-shrink-0 px-1">
             <button
                 data-testid="repo-tab-add-btn"
-                className="h-7 w-7 rounded flex items-center justify-center text-base hover:bg-black/[0.05] dark:hover:bg-white/[0.08] text-[#1e1e1e] dark:text-[#cccccc]"
+                className="h-7 w-7 rounded flex items-center justify-center text-base hover:bg-black/[0.05] dark:hover:bg-white/[0.08] text-ink dark:text-ink-dark"
                 aria-label={tr('repoDetail.addRepository')}
                 aria-haspopup="true"
                 aria-expanded={dropdownOpen}
@@ -693,12 +693,12 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
             {dropdownOpen && (
                 <div
                     data-testid="repo-tab-add-dropdown"
-                    className="absolute right-0 top-full mt-1 z-50 min-w-[190px] bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c] rounded shadow-lg py-1"
+                    className="absolute right-0 top-full mt-1 z-50 min-w-[190px] bg-white dark:bg-panel-dark border border-line dark:border-line-dark rounded shadow-lg py-1"
                     role="menu"
                 >
                     <button
                         data-testid="repo-tab-add-folder-option"
-                        className="w-full text-left px-3 py-1.5 text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 cursor-pointer"
+                        className="w-full text-left px-3 py-1.5 text-xs text-ink dark:text-ink-dark hover:bg-accent/10 dark:hover:bg-accent-dark/10 cursor-pointer"
                         role="menuitem"
                         onClick={() => { setDropdownOpen(false); setAddFolderOpen(true); }}
                     >
@@ -706,7 +706,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                     </button>
                     <button
                         data-testid="repo-tab-add-repo-option"
-                        className="w-full text-left px-3 py-1.5 text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 cursor-pointer"
+                        className="w-full text-left px-3 py-1.5 text-xs text-ink dark:text-ink-dark hover:bg-accent/10 dark:hover:bg-accent-dark/10 cursor-pointer"
                         role="menuitem"
                         onClick={() => { setDropdownOpen(false); setAddOpen(true); }}
                     >
@@ -714,7 +714,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                     </button>
                     <button
                         data-testid="repo-tab-clone-repo-option"
-                        className="w-full text-left px-3 py-1.5 text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 cursor-pointer"
+                        className="w-full text-left px-3 py-1.5 text-xs text-ink dark:text-ink-dark hover:bg-accent/10 dark:hover:bg-accent-dark/10 cursor-pointer"
                         role="menuitem"
                         onClick={() => { setDropdownOpen(false); setCloneOpen(true); }}
                     >
@@ -727,11 +727,11 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
         {customizeRepoTabs && (
             <div
                 data-testid="repo-tab-customize-banner"
-                className="fixed top-12 left-1/2 -translate-x-1/2 z-[9000] flex items-center gap-2 rounded-full border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] shadow px-3 py-1 text-xs text-[#1e1e1e] dark:text-[#cccccc]"
+                className="fixed top-12 left-1/2 -translate-x-1/2 z-[9000] flex items-center gap-2 rounded-full border border-line-strong dark:border-line-dark bg-white dark:bg-panel-dark shadow px-3 py-1 text-xs text-ink dark:text-ink-dark"
             >
                 <span>{tr('repoDetail.dragReposToReorderUseThe')}</span>
-                <button className="text-[#5b4bdb] dark:text-[#8577f5] hover:underline" onClick={() => void resetRepoTabOrder()}>{tr('repoDetail.resetOrder')}</button>
-                <button className="text-[#5b4bdb] dark:text-[#8577f5] hover:underline" onClick={() => setCustomizeRepoTabs(false)}>{tr('common.done')}</button>
+                <button className="text-accent dark:text-accent-dark hover:underline" onClick={() => void resetRepoTabOrder()}>{tr('repoDetail.resetOrder')}</button>
+                <button className="text-accent dark:text-accent-dark hover:underline" onClick={() => setCustomizeRepoTabs(false)}>{tr('common.done')}</button>
             </div>
         )}
         <AddRepoDialog
@@ -764,13 +764,13 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                 <div
                         ref={contextMenuRef}
                         data-testid="repo-tab-context-menu"
-                        className="fixed z-[10001] min-w-[160px] bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c] rounded shadow-lg py-1"
+                        className="fixed z-[10001] min-w-[160px] bg-white dark:bg-panel-dark border border-line dark:border-line-dark rounded shadow-lg py-1"
                         role="menu"
                         style={{ left: contextMenu.x, top: contextMenu.y }}
                     >
                         <button
                                 data-testid="repo-tab-context-queue-task"
-                                className="w-full text-left px-3 py-1.5 text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 cursor-pointer"
+                                className="w-full text-left px-3 py-1.5 text-xs text-ink dark:text-ink-dark hover:bg-accent/10 dark:hover:bg-accent-dark/10 cursor-pointer"
                                 role="menuitem"
                                 onClick={() => {
                                     queueDispatch({ type: 'OPEN_DIALOG', workspaceId: ws.id });
@@ -781,7 +781,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                             </button>
                         <button
                                 data-testid="repo-tab-context-ask"
-                                className="w-full text-left px-3 py-1.5 text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 cursor-pointer"
+                                className="w-full text-left px-3 py-1.5 text-xs text-ink dark:text-ink-dark hover:bg-accent/10 dark:hover:bg-accent-dark/10 cursor-pointer"
                                 role="menuitem"
                                 onClick={() => {
                                     queueDispatch({ type: 'OPEN_DIALOG', workspaceId: ws.id, mode: 'ask' });
@@ -792,7 +792,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                             </button>
                         <button
                             data-testid="repo-tab-context-run-script"
-                            className="w-full text-left px-3 py-1.5 text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 cursor-pointer"
+                            className="w-full text-left px-3 py-1.5 text-xs text-ink dark:text-ink-dark hover:bg-accent/10 dark:hover:bg-accent-dark/10 cursor-pointer"
                             role="menuitem"
                             onClick={() => {
                                 queueDispatch({ type: 'OPEN_SCRIPT_DIALOG', workspaceId: ws.id });
@@ -803,7 +803,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                         </button>
                         <button
                             data-testid="repo-tab-context-open-window"
-                            className="w-full text-left px-3 py-1.5 text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 cursor-pointer"
+                            className="w-full text-left px-3 py-1.5 text-xs text-ink dark:text-ink-dark hover:bg-accent/10 dark:hover:bg-accent-dark/10 cursor-pointer"
                             role="menuitem"
                             onClick={() => {
                                 setContextMenu(null);
@@ -814,7 +814,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                         </button>
                         <button
                                 data-testid="repo-tab-context-generate-plan"
-                                className="w-full text-left px-3 py-1.5 text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 cursor-pointer"
+                                className="w-full text-left px-3 py-1.5 text-xs text-ink dark:text-ink-dark hover:bg-accent/10 dark:hover:bg-accent-dark/10 cursor-pointer"
                                 role="menuitem"
                                 onClick={() => {
                                     setGenerateDialog({ open: true, minimized: false, wsId: ws.id, targetFolder: undefined });
@@ -823,10 +823,10 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                             >
                                 {tr('repoDetail.generatePlan2')}
                             </button>
-                        <hr className="my-1 border-[#e0e0e0] dark:border-[#3c3c3c]" />
+                        <hr className="my-1 border-line dark:border-line-dark" />
                         <button
                             data-testid="repo-tab-context-customize-order"
-                            className="w-full text-left px-3 py-1.5 text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 cursor-pointer"
+                            className="w-full text-left px-3 py-1.5 text-xs text-ink dark:text-ink-dark hover:bg-accent/10 dark:hover:bg-accent-dark/10 cursor-pointer"
                             role="menuitem"
                             onClick={() => { enterCustomizeRepoTabs(); setContextMenu(null); }}
                         >
@@ -834,7 +834,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                         </button>
                         <button
                             data-testid="repo-tab-context-edit"
-                            className="w-full text-left px-3 py-1.5 text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 cursor-pointer"
+                            className="w-full text-left px-3 py-1.5 text-xs text-ink dark:text-ink-dark hover:bg-accent/10 dark:hover:bg-accent-dark/10 cursor-pointer"
                             role="menuitem"
                             onClick={() => {
                                 setEditRepoId(contextMenu.repoId);
@@ -854,10 +854,10 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                         >
                             {tr('common.remove')}
                         </button>
-                        <hr className="my-1 border-[#e0e0e0] dark:border-[#3c3c3c]" />
+                        <hr className="my-1 border-line dark:border-line-dark" />
                         <button
                             data-testid="repo-tab-context-copy-info"
-                            className="w-full text-left px-3 py-1.5 text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 cursor-pointer"
+                            className="w-full text-left px-3 py-1.5 text-xs text-ink dark:text-ink-dark hover:bg-accent/10 dark:hover:bg-accent-dark/10 cursor-pointer"
                             role="menuitem"
                             onClick={() => {
                                 copyText(`${getRepoDisplayName(ws)}: ${ws.rootPath ?? ''}${ws.description ? '\n' + ws.description : ''}`);

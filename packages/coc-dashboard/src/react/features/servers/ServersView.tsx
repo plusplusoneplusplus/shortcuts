@@ -104,14 +104,14 @@ function SrvStatusDot({ status }: { status: UnifiedHealth['status'] }) {
     const cls = status === 'online'
         ? 'bg-[#16c060] shadow-[0_0_0_2.5px_rgba(22,192,96,0.18)]'
         : status === 'offline'
-            ? 'bg-[#f14c4c] shadow-[0_0_0_2.5px_rgba(241,76,76,0.18)]'
+            ? 'bg-danger-bright shadow-[0_0_0_2.5px_rgba(241,76,76,0.18)]'
             : 'bg-[#e5a92b] animate-pulse shadow-[0_0_0_2.5px_rgba(229,169,43,0.18)]';
     return <span className={`inline-block w-2.5 h-2.5 rounded-full flex-shrink-0 ${cls}`} />;
 }
 
 function KindBadge({ kind }: { kind: ServerKind }) {
     const cfg: Record<ServerKind, { label: string; cls: string }> = {
-        local:     { label: tr('servers.local'),  cls: 'bg-[#5b4bdb]/10 text-[#5b4bdb] dark:bg-[#8577f5]/10 dark:text-[#8577f5]' },
+        local:     { label: tr('servers.local'),  cls: 'bg-accent/10 text-accent dark:bg-accent-dark/10 dark:text-accent-dark' },
         url:       { label: tr('servers.url2'),    cls: 'bg-[#16c060]/10 text-[#16a060] dark:text-[#16c060]' },
         devtunnel: { label: tr('servers.tunnel'), cls: 'bg-[#c586c0]/10 text-[#9a4e9a] dark:text-[#c586c0]' },
         ssh:       { label: tr('servers.ssh'),    cls: 'bg-[#16a3b8]/10 text-[#0e7c8c] dark:text-[#3bc9db]' },
@@ -136,8 +136,8 @@ function ActionBtn({
             onClick={onClick}
             className={`inline-flex items-center gap-1.5 h-7 px-3 rounded text-xs font-medium border transition-colors disabled:opacity-40 ${
                 danger
-                    ? 'bg-[#f3f3f3] border-[#e0e0e0] text-[#1e1e1e] hover:text-[#f14c4c] hover:border-[#f14c4c] dark:bg-[#252526] dark:border-[#3c3c3c] dark:text-[#cccccc] dark:hover:text-[#f48771] dark:hover:border-[#f48771]'
-                    : 'bg-[#f3f3f3] border-[#e0e0e0] text-[#1e1e1e] hover:bg-[#e8e8e8] dark:bg-[#252526] dark:border-[#3c3c3c] dark:text-[#cccccc] dark:hover:bg-[#2d2d30] dark:hover:text-[#e8e8e8]'
+                    ? 'bg-panel border-line text-ink hover:text-danger-bright hover:border-danger-bright dark:bg-panel-dark dark:border-line-dark dark:text-ink-dark dark:hover:text-danger-dark dark:hover:border-danger-dark'
+                    : 'bg-panel border-line text-ink hover:bg-hover dark:bg-panel-dark dark:border-line-dark dark:text-ink-dark dark:hover:bg-[#2d2d30] dark:hover:text-[#e8e8e8]'
             }`}
         >
             {children}
@@ -175,13 +175,13 @@ function HeaderBar({
     ];
 
     return (
-        <div className="servers-header flex items-center justify-between px-4 py-2.5 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526] gap-3 flex-shrink-0">
+        <div className="servers-header flex items-center justify-between px-4 py-2.5 border-b border-line dark:border-line-dark bg-panel dark:bg-panel-dark gap-3 flex-shrink-0">
             <div className="servers-header-filters flex items-center gap-4 min-w-0 shrink">
                 {/* Title */}
-                <div className="flex items-center gap-2 font-semibold text-[#1e1e1e] dark:text-[#cccccc] text-sm whitespace-nowrap flex-shrink-0">
+                <div className="flex items-center gap-2 font-semibold text-ink dark:text-ink-dark text-sm whitespace-nowrap flex-shrink-0">
                     <Svg d={ICON.servers} size={16} />
                     <span>{tr('servers.servers')}</span>
-                    <span className="inline-flex items-center justify-center min-w-[20px] h-[18px] px-1.5 rounded-full bg-[#e8e8e8] dark:bg-[#2d2d30] text-[#848484] dark:text-[#9d9d9d] text-[11px] font-semibold font-mono">
+                    <span className="inline-flex items-center justify-center min-w-[20px] h-[18px] px-1.5 rounded-full bg-hover dark:bg-[#2d2d30] text-ink-faint dark:text-ink-dark-muted text-[11px] font-semibold font-mono">
                         {totalCount}
                     </span>
                 </div>
@@ -192,15 +192,15 @@ function HeaderBar({
                             onClick={() => onFilter(id)}
                             className={`tap-target inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs font-medium transition-colors ${
                                 filter === id
-                                    ? 'bg-[#e8e8e8] dark:bg-[#2d2d30] text-[#1e1e1e] dark:text-[#e8e8e8]'
-                                    : 'text-[#848484] dark:text-[#9d9d9d] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.04]'
+                                    ? 'bg-hover dark:bg-[#2d2d30] text-ink dark:text-[#e8e8e8]'
+                                    : 'text-ink-faint dark:text-ink-dark-muted hover:text-ink dark:hover:text-ink-dark hover:bg-black/[0.04] dark:hover:bg-white/[0.04]'
                             }`}
                         >
                             {label}
                             {n != null && (
                                 <span className={`font-mono text-[10px] px-1 rounded ${
                                     filter === id
-                                        ? 'text-[#1e1e1e] dark:text-[#cccccc]'
+                                        ? 'text-ink dark:text-ink-dark'
                                         : 'text-[#999] dark:text-[#6e6e6e] bg-black/[0.04] dark:bg-white/[0.04]'
                                 }`}>
                                     {n}
@@ -212,23 +212,23 @@ function HeaderBar({
             </div>
 
             <div className="servers-header-controls flex items-center gap-2 flex-shrink-0">
-                <div className="servers-search flex items-center gap-1.5 h-7 px-2.5 bg-white dark:bg-[#1e1e1e] border border-[#e0e0e0] dark:border-[#3c3c3c] rounded text-[#848484] dark:text-[#9d9d9d] focus-within:border-[#5b4bdb] dark:focus-within:border-[#8577f5] transition-colors w-44">
+                <div className="servers-search flex items-center gap-1.5 h-7 px-2.5 bg-white dark:bg-page-dark border border-line dark:border-line-dark rounded text-ink-faint dark:text-ink-dark-muted focus-within:border-accent dark:focus-within:border-accent-dark transition-colors w-44">
                     <Svg d={ICON.search} size={12} />
                     <input
                         placeholder={tr('servers.search')}
                         value={search}
                         onChange={e => onSearch(e.target.value)}
-                        className="tap-target flex-1 bg-transparent border-none outline-none text-[#1e1e1e] dark:text-[#e8e8e8] placeholder:text-[#999] dark:placeholder:text-[#6e6e6e] text-xs min-w-0"
+                        className="tap-target flex-1 bg-transparent border-none outline-none text-ink dark:text-[#e8e8e8] placeholder:text-[#999] dark:placeholder:text-[#6e6e6e] text-xs min-w-0"
                     />
                     {search && (
-                        <button onClick={() => onSearch('')} className="text-[#999] dark:text-[#6e6e6e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]">
+                        <button onClick={() => onSearch('')} className="text-[#999] dark:text-[#6e6e6e] hover:text-ink dark:hover:text-ink-dark">
                             <Svg d={ICON.cross} size={11} />
                         </button>
                     )}
                 </div>
 
                 {/* View toggle */}
-                <div className="flex bg-white dark:bg-[#1e1e1e] border border-[#e0e0e0] dark:border-[#3c3c3c] rounded overflow-hidden">
+                <div className="flex bg-white dark:bg-page-dark border border-line dark:border-line-dark rounded overflow-hidden">
                     {([['split', ICON.viewSplit], ['grid', ICON.viewGrid], ['list', ICON.viewList]] as [ViewMode, string][]).map(([v, icon]) => (
                         <button
                             key={v}
@@ -236,8 +236,8 @@ function HeaderBar({
                             onClick={() => onView(v)}
                             className={`tap-target w-7 h-[26px] flex items-center justify-center transition-colors ${
                                 view === v
-                                    ? 'bg-[#e8e8e8] dark:bg-[#2d2d30] text-[#1e1e1e] dark:text-[#e8e8e8]'
-                                    : 'text-[#848484] dark:text-[#9d9d9d] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.04]'
+                                    ? 'bg-hover dark:bg-[#2d2d30] text-ink dark:text-[#e8e8e8]'
+                                    : 'text-ink-faint dark:text-ink-dark-muted hover:text-ink dark:hover:text-ink-dark hover:bg-black/[0.04] dark:hover:bg-white/[0.04]'
                             }`}
                         >
                             <Svg d={icon} size={14} />
@@ -248,7 +248,7 @@ function HeaderBar({
                 <button
                     data-testid="servers-view-add-btn"
                     onClick={onAdd}
-                    className="tap-target inline-flex items-center gap-1.5 h-7 px-3 rounded text-xs font-semibold bg-[#5b4bdb] dark:bg-[#8577f5] text-white hover:bg-[#006bbf] dark:hover:bg-[#2c84ee] transition-colors whitespace-nowrap"
+                    className="tap-target inline-flex items-center gap-1.5 h-7 px-3 rounded text-xs font-semibold bg-accent dark:bg-accent-dark text-white hover:bg-[#006bbf] dark:hover:bg-[#2c84ee] transition-colors whitespace-nowrap"
                 >
                     <Svg d={ICON.plus} size={13} />
                     {tr('servers.addServer2')}
@@ -266,7 +266,7 @@ function SummaryStrip({ online, offline, total, procs, tunnels, sshTunnels, sand
 }) {
     const hasSandboxes = sandboxes.servers > 0;
     return (
-        <div data-testid="summary-strip" className="servers-summary grid grid-cols-6 border-b border-[#e0e0e0] dark:border-[#3c3c3c] flex-shrink-0 gap-px bg-[#e0e0e0] dark:bg-[#3c3c3c]">
+        <div data-testid="summary-strip" className="servers-summary grid grid-cols-6 border-b border-line dark:border-line-dark flex-shrink-0 gap-px bg-line dark:bg-line-dark">
             {[
                 { label: tr('servers.online'),       value: online,     sub: `/${total}`, color: '#16c060' },
                 { label: tr('servers.offline'),      value: offline,    sub: `/${total}`, color: offline > 0 ? '#f14c4c' : undefined },
@@ -280,12 +280,12 @@ function SummaryStrip({ online, offline, total, procs, tunnels, sshTunnels, sand
                     color: hasSandboxes && sandboxes.max > 0 && sandboxes.active >= sandboxes.max ? SANDBOX_FULL_COLOR : undefined,
                 },
             ].map(t => (
-                <div key={t.label} data-testid={`summary-${t.label.toLowerCase().replace(/\s+/g, '-')}`} className="bg-white dark:bg-[#1e1e1e] px-4 py-3">
+                <div key={t.label} data-testid={`summary-${t.label.toLowerCase().replace(/\s+/g, '-')}`} className="bg-white dark:bg-page-dark px-4 py-3">
                     <div className="text-[10px] font-semibold uppercase tracking-widest text-[#999] dark:text-[#6e6e6e] mb-1.5">
                         {t.label}
                     </div>
                     <div
-                        className="text-2xl font-semibold font-mono leading-none text-[#1e1e1e] dark:text-[#cccccc]"
+                        className="text-2xl font-semibold font-mono leading-none text-ink dark:text-ink-dark"
                         style={t.color ? { color: t.color } : undefined}
                     >
                         {t.value}
@@ -318,8 +318,8 @@ function QuickAction({ title, onClick, danger, disabled, testId, children }: {
             data-testid={testId}
             className={`tap-target w-6 h-6 flex items-center justify-center rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                 danger
-                    ? 'text-[#848484] dark:text-[#9d9d9d] hover:text-[#f14c4c] dark:hover:text-[#f48771] hover:bg-[#f14c4c]/10'
-                    : 'text-[#848484] dark:text-[#9d9d9d] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.06]'
+                    ? 'text-ink-faint dark:text-ink-dark-muted hover:text-danger-bright dark:hover:text-danger-dark hover:bg-danger-bright/10'
+                    : 'text-ink-faint dark:text-ink-dark-muted hover:text-ink dark:hover:text-ink-dark hover:bg-black/[0.06] dark:hover:bg-white/[0.06]'
             }`}
         >
             {children}
@@ -355,24 +355,24 @@ function ServerRow({
             }`}
         >
             {selected && (
-                <div className="absolute left-0 top-2 bottom-2 w-0.5 rounded-r bg-[#5b4bdb] dark:bg-[#8577f5]" />
+                <div className="absolute left-0 top-2 bottom-2 w-0.5 rounded-r bg-accent dark:bg-accent-dark" />
             )}
 
             <SrvStatusDot status={status} />
 
             <button type="button" aria-label={tr('servers.viewLabelDetails', { label: server.label })} className="server-row-title tap-target flex items-center gap-2 min-w-0 text-left">
-                <span className="min-w-0 break-words font-semibold text-[13px] text-[#1e1e1e] dark:text-[#e8e8e8]">{server.label}</span>
+                <span className="min-w-0 break-words font-semibold text-[13px] text-ink dark:text-[#e8e8e8]">{server.label}</span>
                 <KindBadge kind={kind} />
                 {isLocal && (
-                    <span className="text-[10px] font-medium text-[#5b4bdb] dark:text-[#8577f5] bg-[#5b4bdb]/10 dark:bg-[#8577f5]/10 px-1.5 py-px rounded uppercase tracking-wide flex-shrink-0">
+                    <span className="text-[10px] font-medium text-accent dark:text-accent-dark bg-accent/10 dark:bg-accent-dark/10 px-1.5 py-px rounded uppercase tracking-wide flex-shrink-0">
                         {tr('servers.youreHere')}
                     </span>
                 )}
             </button>
-            <div className="server-row-meta flex flex-wrap items-center gap-x-1.5 text-[11.5px] text-[#848484] dark:text-[#9d9d9d] font-mono min-w-0">
+            <div className="server-row-meta flex flex-wrap items-center gap-x-1.5 text-[11.5px] text-ink-faint dark:text-ink-dark-muted font-mono min-w-0">
                 {restarting && <span className="text-[#e5a92b] whitespace-nowrap" data-testid="server-row-restarting">{tr('servers.restarting3')}</span>}
                 {health.serverName && (
-                    <span className="min-w-0 max-w-full break-words text-[#424242] dark:text-[#cccccc]">{health.serverName}</span>
+                    <span className="min-w-0 max-w-full break-words text-[#424242] dark:text-ink-dark">{health.serverName}</span>
                 )}
                 {status === 'online' && (
                     <>
@@ -392,8 +392,8 @@ function ServerRow({
                 )}
                 {status === 'offline' && (
                     <>
-                        <span className="text-[#f14c4c] whitespace-nowrap">{tr('servers.offline2')}</span>
-                        {health.lastChecked ? <span className="text-[#f14c4c] whitespace-nowrap">{tr('servers.lastCheckedLastChecked2', { lastChecked: timeAgo(health.lastChecked) })}</span> : null}
+                        <span className="text-danger-bright whitespace-nowrap">{tr('servers.offline2')}</span>
+                        {health.lastChecked ? <span className="text-danger-bright whitespace-nowrap">{tr('servers.lastCheckedLastChecked2', { lastChecked: timeAgo(health.lastChecked) })}</span> : null}
                     </>
                 )}
                 {status === 'checking' && <span className="text-[#e5a92b] whitespace-nowrap">{tr('servers.probing')}</span>}
@@ -469,7 +469,7 @@ function UsageBar({ used, limit }: { used: number; limit: number }) {
     const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
     const full = limit > 0 && used >= limit;
     return (
-        <div className="h-1.5 rounded-full bg-[#e0e0e0] dark:bg-[#3c3c3c] overflow-hidden">
+        <div className="h-1.5 rounded-full bg-line dark:bg-line-dark overflow-hidden">
             <div
                 className="h-full rounded-full"
                 style={{ width: `${pct}%`, background: full ? SANDBOX_FULL_COLOR : '#5b4bdb' }}
@@ -488,10 +488,10 @@ function SandboxSection({ usage }: { usage?: SandboxUsage }) {
     return (
         <section
             data-testid="server-detail-sandboxes"
-            className="servers-sandbox bg-[#f3f3f3] dark:bg-[#252526] border border-[#ebebeb] dark:border-[#333334] rounded-md overflow-hidden"
+            className="servers-sandbox bg-panel dark:bg-panel-dark border border-[#ebebeb] dark:border-[#333334] rounded-md overflow-hidden"
         >
             <header className="flex items-center justify-between px-3.5 py-2.5 border-b border-[#ebebeb] dark:border-[#333334]">
-                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#848484] dark:text-[#9d9d9d]">{tr('servers.sandboxes')}</h3>
+                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-ink-faint dark:text-ink-dark-muted">{tr('servers.sandboxes')}</h3>
                 {status && (
                     <span className="text-[11px] font-mono font-semibold" style={{ color: stateColor }} data-testid="server-detail-sandboxes-state">
                         {status.state === SandboxCapacityState.OK && isSandboxFull(status) ? tr('servers.full') : SANDBOX_STATE_LABEL[status.state]}
@@ -531,9 +531,9 @@ function SandboxSection({ usage }: { usage?: SandboxUsage }) {
                                 {repos.map(r => (
                                     <div key={r.repo} data-testid="server-detail-sandbox-repo">
                                         <div className="flex items-center justify-between gap-2 text-xs font-mono mb-1">
-                                            <span className="truncate text-[#424242] dark:text-[#cccccc]" title={r.repo}>{shortRepoName(r.repo)}</span>
+                                            <span className="truncate text-[#424242] dark:text-ink-dark" title={r.repo}>{shortRepoName(r.repo)}</span>
                                             <span
-                                                className="flex-shrink-0 text-[#848484] dark:text-[#9d9d9d]"
+                                                className="flex-shrink-0 text-ink-faint dark:text-ink-dark-muted"
                                                 style={r.limit > 0 && r.active >= r.limit ? { color: SANDBOX_FULL_COLOR } : undefined}
                                             >
                                                 {r.active}/{r.limit}
@@ -555,10 +555,10 @@ function SandboxSection({ usage }: { usage?: SandboxUsage }) {
 
 function StatTile({ label, value, tone }: { label: string; value: string | number; tone?: string }) {
     return (
-        <div className="min-w-0 bg-white dark:bg-[#1e1e1e] border border-[#ebebeb] dark:border-[#333334] rounded px-2.5 py-2">
+        <div className="min-w-0 bg-white dark:bg-page-dark border border-[#ebebeb] dark:border-[#333334] rounded px-2.5 py-2">
             <div className="text-[10px] uppercase tracking-wide text-[#999] dark:text-[#6e6e6e] mb-1">{label}</div>
             <div
-                className="break-words text-base font-semibold font-mono text-[#1e1e1e] dark:text-[#e8e8e8]"
+                className="break-words text-base font-semibold font-mono text-ink dark:text-[#e8e8e8]"
                 style={tone ? { color: tone } : undefined}
             >
                 {String(value)}
@@ -595,15 +595,15 @@ function ConnectionRows({ health }: { health: UnifiedHealth }) {
             {rows.map(([k, v]) => (
                 <div
                     key={k}
-                    className="grid grid-cols-[90px_minmax(0,1fr)_auto] items-center gap-2 px-3.5 py-2 bg-white dark:bg-[#252526]"
+                    className="grid grid-cols-[90px_minmax(0,1fr)_auto] items-center gap-2 px-3.5 py-2 bg-white dark:bg-panel-dark"
                 >
                     <span className="text-[10px] uppercase tracking-wide text-[#999] dark:text-[#6e6e6e] font-semibold">{k}</span>
-                    <span className="min-w-0 font-mono text-xs text-[#424242] dark:text-[#cccccc] break-words" title={v}>{v}</span>
+                    <span className="min-w-0 font-mono text-xs text-[#424242] dark:text-ink-dark break-words" title={v}>{v}</span>
                     <button
                         type="button"
                         onClick={() => { try { void copyText(v); } catch { /* best-effort */ } }}
                         title={tr('common.copy')}
-                        className="w-5 h-5 flex items-center justify-center rounded text-[#999] dark:text-[#6e6e6e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.06] transition-colors"
+                        className="w-5 h-5 flex items-center justify-center rounded text-[#999] dark:text-[#6e6e6e] hover:text-ink dark:hover:text-ink-dark hover:bg-black/[0.06] dark:hover:bg-white/[0.06] transition-colors"
                     >
                         <Svg d={ICON.copy} size={11} />
                     </button>
@@ -633,9 +633,9 @@ function DetailPanel({
     const endpoint = getEndpoint(health);
 
     return (
-        <div className="server-detail overflow-y-auto bg-white dark:bg-[#1e1e1e] h-full">
+        <div className="server-detail overflow-y-auto bg-white dark:bg-page-dark h-full">
             <div className="servers-detail-content p-6 max-w-3xl">
-                {onBack && <button type="button" onClick={onBack} className="mb-4 text-xs font-medium text-[#5b4bdb] dark:text-[#8577f5]">{tr('servers.backToServers')}</button>}
+                {onBack && <button type="button" onClick={onBack} className="mb-4 text-xs font-medium text-accent dark:text-accent-dark">{tr('servers.backToServers')}</button>}
                 <div data-testid="server-detail-head" className="flex items-start justify-between gap-4 pb-5 border-b border-[#ebebeb] dark:border-[#333334] mb-5 flex-wrap">
                     <div className="min-w-0 flex-[1_1_240px]">
                         <div className="flex items-center gap-2.5 mb-1.5 min-w-0">
@@ -643,13 +643,13 @@ function DetailPanel({
                             <h2
                                 data-testid="server-detail-title"
                                 title={server.label}
-                                className="min-w-0 break-words text-[22px] font-semibold tracking-tight text-[#1e1e1e] dark:text-[#e8e8e8]"
+                                className="min-w-0 break-words text-[22px] font-semibold tracking-tight text-ink dark:text-[#e8e8e8]"
                             >
                                 {server.label}
                             </h2>
                             <KindBadge kind={kind} />
                         </div>
-                        <div className="flex items-center gap-2 text-xs font-mono text-[#848484] dark:text-[#9d9d9d] flex-wrap min-w-0 break-words">
+                        <div className="flex items-center gap-2 text-xs font-mono text-ink-faint dark:text-ink-dark-muted flex-wrap min-w-0 break-words">
                             {health.serverName && <span className="min-w-0">{health.serverName}</span>}
                             {health.serverName && version && <span className="text-[#999] dark:text-[#6e6e6e]">·</span>}
                             {version && <span className="min-w-0">v{version}</span>}
@@ -667,7 +667,7 @@ function DetailPanel({
                                 href={endpoint}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="tap-target inline-flex items-center gap-1.5 h-7 px-3 rounded text-xs font-semibold bg-[#5b4bdb] dark:bg-[#8577f5] text-white hover:bg-[#006bbf] dark:hover:bg-[#2c84ee] transition-colors"
+                                className="tap-target inline-flex items-center gap-1.5 h-7 px-3 rounded text-xs font-semibold bg-accent dark:bg-accent-dark text-white hover:bg-[#006bbf] dark:hover:bg-[#2c84ee] transition-colors"
                             >
                                 <Svg d={ICON.external} size={12} />
                                 {tr('servers.openDashboard2')}
@@ -709,11 +709,11 @@ function DetailPanel({
 
                 {/* Banners */}
                 {status === 'offline' && (
-                    <div className="flex items-start gap-3 px-4 py-3 rounded-md border border-[#f14c4c]/30 bg-[#f14c4c]/[0.08] text-[#f14c4c] dark:text-[#f48771] text-xs mb-4">
+                    <div className="flex items-start gap-3 px-4 py-3 rounded-md border border-danger-bright/30 bg-danger-bright/[0.08] text-danger-bright dark:text-danger-dark text-xs mb-4">
                         <Svg d={ICON.cross} size={14} />
                         <div className="flex-1">
                             <div className="font-semibold">{tr('servers.serverUnreachable')}</div>
-                            <div className="text-[#848484] dark:text-[#9d9d9d] mt-0.5">
+                            <div className="text-ink-faint dark:text-ink-dark-muted mt-0.5">
                                 {error || tr('servers.healthProbeFailed')}
                                 {lastChecked ? ` ${tr('servers.lastCheckedLastChecked3', { lastChecked: timeAgo(lastChecked) })}` : ''}
                             </div>
@@ -730,7 +730,7 @@ function DetailPanel({
                         <span className="inline-block w-3 h-3 rounded-full border-[1.5px] border-current border-t-transparent animate-spin flex-shrink-0" />
                         <div>
                             <div className="font-semibold">{tr('servers.probingHost')}</div>
-                            <div className="text-[#848484] dark:text-[#9d9d9d] mt-0.5">
+                            <div className="text-ink-faint dark:text-ink-dark-muted mt-0.5">
                                 {tr('servers.establishingConnectionToVerifyReachability')}
                             </div>
                         </div>
@@ -739,9 +739,9 @@ function DetailPanel({
 
                 {/* Stats + Connection */}
                 <div className="servers-detail-grid grid grid-cols-1 gap-4">
-                    <section className="bg-[#f3f3f3] dark:bg-[#252526] border border-[#ebebeb] dark:border-[#333334] rounded-md overflow-hidden">
+                    <section className="bg-panel dark:bg-panel-dark border border-[#ebebeb] dark:border-[#333334] rounded-md overflow-hidden">
                         <header className="flex items-center justify-between px-3.5 py-2.5 border-b border-[#ebebeb] dark:border-[#333334]">
-                            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#848484] dark:text-[#9d9d9d]">{tr('servers.stats')}</h3>
+                            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-ink-faint dark:text-ink-dark-muted">{tr('servers.stats')}</h3>
                             <span
                                 className="text-[11px] font-mono font-semibold"
                                 style={{
@@ -761,9 +761,9 @@ function DetailPanel({
                         </div>
                     </section>
 
-                    <section className="bg-[#f3f3f3] dark:bg-[#252526] border border-[#ebebeb] dark:border-[#333334] rounded-md overflow-hidden">
+                    <section className="bg-panel dark:bg-panel-dark border border-[#ebebeb] dark:border-[#333334] rounded-md overflow-hidden">
                         <header className="px-3.5 py-2.5 border-b border-[#ebebeb] dark:border-[#333334]">
-                            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#848484] dark:text-[#9d9d9d]">{tr('servers.connection')}</h3>
+                            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-ink-faint dark:text-ink-dark-muted">{tr('servers.connection')}</h3>
                         </header>
                         <div className="divide-y divide-[#ebebeb] dark:divide-[#333334]">
                             <ConnectionRows health={health} />
@@ -1114,7 +1114,7 @@ export function ServersView() {
     );
 
     return (
-        <div ref={containerRef} className="servers-view flex flex-col h-full min-w-0 bg-white dark:bg-[#1e1e1e] overflow-hidden" data-testid="servers-view">
+        <div ref={containerRef} className="servers-view flex flex-col h-full min-w-0 bg-white dark:bg-page-dark overflow-hidden" data-testid="servers-view">
             <HeaderBar
                 totalCount={counts.total}
                 onlineCount={counts.online}
@@ -1140,7 +1140,7 @@ export function ServersView() {
 
             {loadError && (
                 <div
-                    className="mx-4 mt-3 px-3 py-2 rounded border border-[#f14c4c]/40 bg-[#f14c4c]/10 text-xs text-[#f14c4c] flex-shrink-0"
+                    className="mx-4 mt-3 px-3 py-2 rounded border border-danger-bright/40 bg-danger-bright/10 text-xs text-danger-bright flex-shrink-0"
                     data-testid="servers-view-load-error"
                 >
                     {loadError}
@@ -1151,7 +1151,7 @@ export function ServersView() {
                 {narrow && showNarrowDetail && detail}
                 {/* ── Grid view ── */}
                 {view === 'grid' && !(narrow && showNarrowDetail) && (
-                    <div className="servers-card-grid h-full overflow-y-auto p-4 grid grid-cols-1 gap-3 content-start bg-white dark:bg-[#1e1e1e]">
+                    <div className="servers-card-grid h-full overflow-y-auto p-4 grid grid-cols-1 gap-3 content-start bg-white dark:bg-page-dark">
                         {filtered.map(h => (
                             <div key={h.server.id}
                                 onClick={e => {
@@ -1171,7 +1171,7 @@ export function ServersView() {
                                     onRestart={h.isLocal ? undefined : requestRestart}
                                     restarting={isRestarting(h.server.id)}
                                 />
-                                {narrow && <button type="button" className="mt-1 text-xs text-[#5b4bdb] dark:text-[#8577f5]" onClick={() => { setSelectedId(h.server.id); setShowNarrowDetail(true); }}>{tr('servers.viewLabelDetails', { label: h.server.label })}</button>}
+                                {narrow && <button type="button" className="mt-1 text-xs text-accent dark:text-accent-dark" onClick={() => { setSelectedId(h.server.id); setShowNarrowDetail(true); }}>{tr('servers.viewLabelDetails', { label: h.server.label })}</button>}
                             </div>
                         ))}
                     </div>
@@ -1180,7 +1180,7 @@ export function ServersView() {
                 {/* ── Split view ── */}
                 {view === 'split' && !(narrow && showNarrowDetail) && (
                     <div className={`h-full grid ${narrow ? 'grid-cols-1' : 'grid-cols-[minmax(300px,380px)_minmax(0,1fr)]'}`}>
-                        <div className="border-r border-[#e0e0e0] dark:border-[#3c3c3c] overflow-y-auto bg-white dark:bg-[#1e1e1e]">
+                        <div className="border-r border-line dark:border-line-dark overflow-y-auto bg-white dark:bg-page-dark">
                             {filtered.length === 0 && (
                                 <div className="p-6 text-center text-xs text-[#999] dark:text-[#6e6e6e]">
                                     {tr('servers.noServersMatchTheCurrentFilter')}
@@ -1194,7 +1194,7 @@ export function ServersView() {
 
                 {/* ── List view ── */}
                 {view === 'list' && !(narrow && showNarrowDetail) && (
-                    <div className="h-full overflow-y-auto bg-white dark:bg-[#1e1e1e] p-3">
+                    <div className="h-full overflow-y-auto bg-white dark:bg-page-dark p-3">
                         {filtered.map(h => (
                             <div key={h.server.id} className="border border-[#ebebeb] dark:border-[#333334] rounded-md mb-1.5 overflow-hidden">
                                 <ServerRow {...rowProps(h)} />
@@ -1244,13 +1244,13 @@ export function ServersView() {
             >
                 <div className="flex flex-col gap-3" data-testid="restart-confirm-body">
                     <p><Tr k="servers.restartLabel" vars={{ label: restartTarget?.server.label ?? tr('servers.thisServer2') }} tags={{ b: <strong /> }} /></p>
-                    <p className="text-[#848484] dark:text-[#9d9d9d]">
+                    <p className="text-ink-faint dark:text-ink-dark-muted">
                         {tr('servers.thisRestartsTheRemoteServerProcess')}
                     </p>
                     {restartError && (
                         <div
                             data-testid="restart-confirm-error"
-                            className="px-3 py-2 rounded border border-[#f14c4c]/40 bg-[#f14c4c]/10 text-xs text-[#f14c4c]"
+                            className="px-3 py-2 rounded border border-danger-bright/40 bg-danger-bright/10 text-xs text-danger-bright"
                         >
                             {restartError}
                         </div>

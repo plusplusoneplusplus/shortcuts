@@ -20,7 +20,7 @@ import { startLiveRead } from '../../api/liveRead';
 import { tr } from '../../../i18n';
 import { copyText } from '../../utils/format';
 
-const MUTED_TEXT = 'text-[#616161] dark:text-[#a0a0a0]';
+const MUTED_TEXT = 'text-ink-soft dark:text-ink-dark-soft';
 const TYPING_THROTTLE_MS = 3000;
 const SEARCH_DEBOUNCE_MS = 250;
 /** How often an open, visible channel re-reads its newest posts. */
@@ -61,7 +61,7 @@ function Avatar({ name, network }: { name: string; network?: ChatNetwork }) {
         );
     }
     return (
-        <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#e8e8e8] text-[11px] font-semibold text-[#444] dark:bg-[#3c3c3c] dark:text-[#ddd]">
+        <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-hover text-[11px] font-semibold text-[#444] dark:bg-line-dark dark:text-[#ddd]">
             {initials(name)}
         </span>
     );
@@ -73,8 +73,8 @@ function ConversationRow({ conversation, active, showNetwork }: { conversation: 
     const preview = last ? `${last.fromMe ? 'You: ' : ''}${last.deleted ? tr('messages.thisMessageWasDeleted') : last.text || tr('messages.attachment')}` : '';
     return (
         <a href={messagesChatHash(conversation.id)} data-testid="messages-conversation"
-            className={cn('flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-[#1e1e1e] no-underline hover:bg-[#f0f0f0] dark:text-[#cccccc] dark:hover:bg-[#2a2a2a]',
-                active && 'bg-[#e8e8e8] dark:bg-[#323232]')}>
+            className={cn('flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-ink no-underline hover:bg-hover-soft dark:text-ink-dark dark:hover:bg-hover-dark-soft',
+                active && 'bg-hover dark:bg-[#323232]')}>
             <Avatar name={title} network={showNetwork ? networkOf(conversation.id) : undefined} />
             <span className="flex min-w-0 flex-1 flex-col">
                 <span className="flex items-center gap-1.5">
@@ -83,8 +83,8 @@ function ConversationRow({ conversation, active, showNetwork }: { conversation: 
                     <span className={cn('shrink-0 text-[11px]', MUTED_TEXT)}>{formatChatTime(conversationTime(conversation))}</span>
                 </span>
                 <span className="flex items-center gap-1.5">
-                    <span className={cn('min-w-0 flex-1 truncate text-[12px]', conversation.unread ? 'text-[#1e1e1e] dark:text-[#e0e0e0]' : MUTED_TEXT)}>{preview}</span>
-                    {conversation.unread && <span data-testid="messages-unread-dot" aria-label={tr('messages.unread')} className="h-2 w-2 shrink-0 rounded-full bg-[#5b4bdb]" />}
+                    <span className={cn('min-w-0 flex-1 truncate text-[12px]', conversation.unread ? 'text-ink dark:text-[#e0e0e0]' : MUTED_TEXT)}>{preview}</span>
+                    {conversation.unread && <span data-testid="messages-unread-dot" aria-label={tr('messages.unread')} className="h-2 w-2 shrink-0 rounded-full bg-accent" />}
                 </span>
             </span>
         </a>
@@ -101,7 +101,7 @@ function InlineImage({ store, attachmentId, name }: { store: MessagingStore; att
         return () => { live = false; };
     }, [store, attachmentId]);
     if (failed) {return <span data-testid="messages-image-failed" className={cn('text-[12px]', MUTED_TEXT)}>{tr('messages.imageCouldNotBeLoaded')}</span>;}
-    if (!url) {return <span data-testid="messages-image-loading" className="block h-24 w-32 animate-pulse rounded-lg bg-[#e8e8e8] dark:bg-[#333]" />;}
+    if (!url) {return <span data-testid="messages-image-loading" className="block h-24 w-32 animate-pulse rounded-lg bg-hover dark:bg-[#333]" />;}
     return (
         <a href={url} target="_blank" rel="noreferrer" className="block">
             <img data-testid="messages-image" src={url} alt={name || tr('messages.image')} className="max-h-64 max-w-full rounded-lg" />
@@ -112,7 +112,7 @@ function InlineImage({ store, attachmentId, name }: { store: MessagingStore; att
 /** The quoted message above a reply: who wrote it and the start of its text. */
 function QuoteBlock({ quoted, testId = 'messages-quote' }: { quoted: ChatMessage | undefined; testId?: string }) {
     return (
-        <div data-testid={testId} className="mb-1 max-w-full border-l-2 border-[#5b4bdb] pl-2 text-[12px]">
+        <div data-testid={testId} className="mb-1 max-w-full border-l-2 border-accent pl-2 text-[12px]">
             {quoted ? <>
                 <div className="font-semibold">{quoted.fromMe ? tr('messages.you') : quoted.senderName || tr('messages.someone')}</div>
                 <div className={cn('line-clamp-2', MUTED_TEXT)}>{quoted.deleted ? tr('messages.thisMessageWasDeleted') : quoted.text || tr('messages.attachment')}</div>
@@ -134,7 +134,7 @@ function EditBox({ message, store, onDone }: { message: ChatMessage; store: Mess
                 className="w-full resize-none rounded-lg border border-[#c0c0c0] bg-transparent p-2 text-[13px] dark:border-[#4a4a4a]" />
             <div className="flex justify-end gap-2 text-[12px]">
                 <button type="button" onClick={onDone} className="rounded px-2 py-1 hover:bg-[#eee] dark:hover:bg-[#333]">{tr('common.cancel')}</button>
-                <button type="button" onClick={() => void save()} className="rounded bg-[#5b4bdb] px-2 py-1 font-semibold text-white">{tr('common.save')}</button>
+                <button type="button" onClick={() => void save()} className="rounded bg-accent px-2 py-1 font-semibold text-white">{tr('common.save')}</button>
             </div>
         </div>
     );
@@ -151,7 +151,7 @@ function MessageContent({ message, store }: { message: ChatMessage; store: Messa
                 {message.attachments.map((a, i) => a.kind === 'image' && a.id
                     ? <InlineImage key={a.id} store={store} attachmentId={a.id} name={a.name} />
                     : a.link
-                        ? <a key={i} data-testid="messages-file" href={a.link} target="_blank" rel="noreferrer" className="text-[12px] text-[#5b4bdb] underline">📎 {a.name || tr('messages.file')}</a>
+                        ? <a key={i} data-testid="messages-file" href={a.link} target="_blank" rel="noreferrer" className="text-[12px] text-accent underline">📎 {a.name || tr('messages.file')}</a>
                         : <span key={i} data-testid="messages-file" className={cn('text-[12px]', MUTED_TEXT)}>📎 {a.name || tr('messages.file')}</span>)}
             </div>
         )}
@@ -162,9 +162,9 @@ function MessageContent({ message, store }: { message: ChatMessage; store: Messa
 function MessageActions({ message, store, onEdit, onReply, className }: {
     message: ChatMessage; store: MessagingStore; onEdit: () => void; onReply?: () => void; className: string;
 }) {
-    const button = 'rounded px-1.5 py-0.5 hover:bg-[#f0f0f0] dark:hover:bg-[#333]';
+    const button = 'rounded px-1.5 py-0.5 hover:bg-hover-soft dark:hover:bg-[#333]';
     return (
-        <div className={cn('absolute -top-2 hidden gap-0.5 rounded-md border border-[#e0e0e0] bg-white p-0.5 text-[12px] shadow-sm group-hover:flex dark:border-[#3c3c3c] dark:bg-[#252526]', className)}>
+        <div className={cn('absolute -top-2 hidden gap-0.5 rounded-md border border-line bg-white p-0.5 text-[12px] shadow-sm group-hover:flex dark:border-line-dark dark:bg-panel-dark', className)}>
             <button type="button" title={tr('messages.like')} aria-label={tr('messages.like')} onClick={() => void store.react(message.id, 'like')} className={button}>👍</button>
             {onReply && <button type="button" data-testid="messages-reply" title={tr('messages.reply')} onClick={onReply} className={button}>{tr('messages.reply')}</button>}
             <button type="button" title={tr('common.copy')} aria-label={tr('common.copy')} onClick={() => void copyText(message.text)} className={button}>{tr('common.copy')}</button>
@@ -196,7 +196,7 @@ function MessageRow({ message, store, showSender, quoted, onReply }: {
                     <EditBox message={message} store={store} onDone={() => setEditing(false)} />
                 ) : (
                     <div className={cn('whitespace-pre-wrap break-words rounded-2xl px-3 py-1.5 text-[13px]',
-                        message.fromMe ? 'bg-[#e1effa] text-[#1e1e1e] dark:bg-[#1f3a52] dark:text-[#e8e8e8]' : 'bg-[#f3f3f3] text-[#1e1e1e] dark:bg-[#2b2b2b] dark:text-[#e0e0e0]')}>
+                        message.fromMe ? 'bg-[#e1effa] text-ink dark:bg-[#1f3a52] dark:text-[#e8e8e8]' : 'bg-panel text-ink dark:bg-[#2b2b2b] dark:text-[#e0e0e0]')}>
                         {message.replyToId && <QuoteBlock quoted={quoted} />}
                         <MessageContent message={message} store={store} />
                     </div>
@@ -351,11 +351,11 @@ function Composer({ onSend, onTyping, disabled, placeholder = tr('messages.typeA
                 </div>
             )}
             {matches.length > 0 && (
-                <div role="listbox" data-testid="messages-mention-picker" className="absolute bottom-full left-0 z-10 mb-1 w-[240px] rounded-lg border border-[#e0e0e0] bg-white p-1 text-[13px] shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526]">
+                <div role="listbox" data-testid="messages-mention-picker" className="absolute bottom-full left-0 z-10 mb-1 w-[240px] rounded-lg border border-line bg-white p-1 text-[13px] shadow-lg dark:border-line-dark dark:bg-panel-dark">
                     {matches.map((person, i) => (
                         <button key={person.userId} type="button" role="option" aria-selected={i === pick} data-testid="messages-mention-option"
                             onMouseDown={e => { e.preventDefault(); choose(person); }}
-                            className={cn('flex w-full items-center gap-2 rounded px-2 py-1 text-left', i === pick && 'bg-[#f0f0f0] dark:bg-[#333]')}>
+                            className={cn('flex w-full items-center gap-2 rounded px-2 py-1 text-left', i === pick && 'bg-hover-soft dark:bg-[#333]')}>
                             <Avatar name={person.displayName} /><span className="truncate">{person.displayName}</span>
                         </button>
                     ))}
@@ -367,7 +367,7 @@ function Composer({ onSend, onTyping, disabled, placeholder = tr('messages.typeA
                 </div>
             )}
             {attachError && <div data-testid="messages-attach-error" className="text-[12px] text-[#c42b1c]">{attachError}</div>}
-            <div className="flex items-end gap-2 rounded-xl border border-[#c8c8c8] px-3 py-2 focus-within:border-[#5b4bdb] dark:border-[#4a4a4a]">
+            <div className="flex items-end gap-2 rounded-xl border border-[#c8c8c8] px-3 py-2 focus-within:border-accent dark:border-[#4a4a4a]">
                 {allowImages && <>
                     <button type="button" data-testid="messages-attach" title={tr('messages.attachImages')} aria-label={tr('messages.attachImages')} disabled={disabled}
                         onClick={() => fileInput.current?.click()} className="rounded px-1 text-[15px] disabled:opacity-40">📎</button>
@@ -387,7 +387,7 @@ function Composer({ onSend, onTyping, disabled, placeholder = tr('messages.typeA
                     onPaste={onPaste}
                     className="max-h-40 min-h-[22px] flex-1 resize-none bg-transparent text-[13px] outline-none" />
                 <button type="button" data-testid={sendTestId} disabled={disabled || sending || !canSend} onClick={() => void send()}
-                    className="rounded-lg bg-[#5b4bdb] px-3 py-1 text-[12px] font-semibold text-white disabled:opacity-40">{tr('messages.send')}</button>
+                    className="rounded-lg bg-accent px-3 py-1 text-[12px] font-semibold text-white disabled:opacity-40">{tr('messages.send')}</button>
             </div>
         </div>
     );
@@ -398,11 +398,11 @@ function NotificationSettings({ store, groups, doNotDisturb }: { store: Messagin
     return (
         <div className="relative">
             <button type="button" data-testid="messages-notify-settings" aria-expanded={open} onClick={() => setOpen(o => !o)}
-                title={tr('messages.notificationSettings')} className="rounded-md px-1.5 py-0.5 text-[13px] hover:bg-[#f0f0f0] dark:hover:bg-[#2a2a2a]">
+                title={tr('messages.notificationSettings')} className="rounded-md px-1.5 py-0.5 text-[13px] hover:bg-hover-soft dark:hover:bg-hover-dark-soft">
                 {doNotDisturb ? '🔕' : '🔔'}
             </button>
             {open && (
-                <div className="absolute right-0 z-10 mt-1 flex w-[230px] flex-col gap-2 rounded-lg border border-[#e0e0e0] bg-white p-3 text-[12px] shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526]">
+                <div className="absolute right-0 z-10 mt-1 flex w-[230px] flex-col gap-2 rounded-lg border border-line bg-white p-3 text-[12px] shadow-lg dark:border-line-dark dark:bg-panel-dark">
                     <div className="font-semibold">{tr('messages.desktopNotifications')}</div>
                     <div className={MUTED_TEXT}>{tr('messages.directMessagesAlwaysNotify')}</div>
                     <label className="flex flex-col gap-1">
@@ -458,7 +458,7 @@ function SearchHitRow({ hit, conversation }: { hit: MessageSearchHit; conversati
     const sentAt = hit.sentAt ? Number(hit.sentAt.seconds) * 1000 : 0;
     return (
         <a href={messagesChatHash(hit.conversationId)} data-testid="messages-search-hit"
-            className="flex flex-col gap-0.5 rounded-lg px-2.5 py-2 text-[13px] text-[#1e1e1e] no-underline hover:bg-[#f0f0f0] dark:text-[#cccccc] dark:hover:bg-[#2a2a2a]">
+            className="flex flex-col gap-0.5 rounded-lg px-2.5 py-2 text-[13px] text-ink no-underline hover:bg-hover-soft dark:text-ink-dark dark:hover:bg-hover-dark-soft">
             <span className="flex items-center gap-1.5">
                 <span className="min-w-0 flex-1 truncate font-medium">{conversation ? conversationTitle(conversation) : tr('common.chat')}</span>
                 <span className={cn('shrink-0 text-[11px]', MUTED_TEXT)}>{formatChatTime(sentAt)}</span>
@@ -478,7 +478,7 @@ function SearchBox({ store }: { store: MessagingStore }) {
         <div className="px-3 pb-2">
             <input type="search" data-testid="messages-search" value={text} placeholder={tr('messages.searchMessages')} aria-label={tr('messages.searchMessages')}
                 onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') {setText('');} }}
-                className="w-full rounded-md border border-[#d0d0d0] bg-transparent px-2.5 py-1 text-[13px] outline-none focus:border-[#5b4bdb] dark:border-[#4a4a4a]" />
+                className="w-full rounded-md border border-line-strong bg-transparent px-2.5 py-1 text-[13px] outline-none focus:border-accent dark:border-[#4a4a4a]" />
         </div>
     );
 }
@@ -500,13 +500,13 @@ function ChannelLink({ channel, openId, className }: { channel: Channel; openId:
     const id = channelConversationId(channel.teamId, channel.id);
     return (
         <a href={messagesChatHash(id)} data-testid="messages-channel"
-            className={cn('flex items-center gap-1.5 rounded-lg py-1 pr-2.5 text-[13px] text-[#1e1e1e] no-underline hover:bg-[#f0f0f0] dark:text-[#cccccc] dark:hover:bg-[#2a2a2a]',
-                className, id === openId && 'bg-[#e8e8e8] dark:bg-[#323232]', channel.archived && 'opacity-60')}>
+            className={cn('flex items-center gap-1.5 rounded-lg py-1 pr-2.5 text-[13px] text-ink no-underline hover:bg-hover-soft dark:text-ink-dark dark:hover:bg-hover-dark-soft',
+                className, id === openId && 'bg-hover dark:bg-[#323232]', channel.archived && 'opacity-60')}>
             <span aria-hidden className={MUTED_TEXT}>#</span>
             <span className={cn('min-w-0 flex-1 truncate', channel.unread && 'font-bold')}>{channel.name}</span>
             {channel.restricted && <span title={tr('messages.privateOrSharedChannel')} className={cn('text-[11px]', MUTED_TEXT)}>🔒</span>}
             {channel.archived && <span className={cn('text-[11px]', MUTED_TEXT)}>{tr('messages.archived')}</span>}
-            {channel.unread && <span data-testid="messages-channel-unread" aria-label={tr('messages.unread')} className="h-2 w-2 shrink-0 rounded-full bg-[#5b4bdb]" />}
+            {channel.unread && <span data-testid="messages-channel-unread" aria-label={tr('messages.unread')} className="h-2 w-2 shrink-0 rounded-full bg-accent" />}
         </a>
     );
 }
@@ -526,7 +526,7 @@ function TeamsSection({ teams, openId, loaded, state, error }: {
             {note ? <div className={cn('px-2 py-2 text-[12px]', MUTED_TEXT)}>{note}</div> : teams.map(team => (
                 <div key={team.id} data-testid="messages-team">
                     <button type="button" onClick={() => setCollapsed(c => ({ ...c, [team.id]: !c[team.id] }))} aria-expanded={!collapsed[team.id]}
-                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] font-medium text-[#1e1e1e] hover:bg-[#f0f0f0] dark:text-[#cccccc] dark:hover:bg-[#2a2a2a]">
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] font-medium text-ink hover:bg-hover-soft dark:text-ink-dark dark:hover:bg-hover-dark-soft">
                         <span aria-hidden className={cn('w-3 text-[10px]', MUTED_TEXT)}>{collapsed[team.id] ? '▸' : '▾'}</span>
                         <span className="min-w-0 flex-1 truncate" title={team.description || undefined}>{team.name}</span>
                     </button>
@@ -585,13 +585,13 @@ function PostCard({ post, allReplies, store, extras }: {
     const replies = allReplies ?? post.latestReplies;
     const hiddenCount = post.replyCount - replies.length;
     return (
-        <div data-testid="messages-post" className="mx-4 my-2 rounded-xl border border-[#e0e0e0] p-3 dark:border-[#3c3c3c]">
+        <div data-testid="messages-post" className="mx-4 my-2 rounded-xl border border-line p-3 dark:border-line-dark">
             <PostMessage message={message} store={store} />
             {(replies.length > 0 || hiddenCount > 0) && (
-                <div className="mt-2 border-l-2 border-[#e8e8e8] pl-3 dark:border-[#3c3c3c]">
+                <div className="mt-2 border-l-2 border-[#e8e8e8] pl-3 dark:border-line-dark">
                     {hiddenCount > 0 && (
                         <button type="button" data-testid="messages-show-replies" onClick={() => void store.showReplies(message.id)}
-                            className="py-1 text-[12px] font-medium text-[#5b4bdb] hover:underline">
+                            className="py-1 text-[12px] font-medium text-accent hover:underline">
                             {tr('messages.showCountMoreReplies', { count: hiddenCount })}
                         </button>
                     )}
@@ -609,7 +609,7 @@ function PostCard({ post, allReplies, store, extras }: {
                         }} />
                 ) : (
                     <button type="button" data-testid="messages-reply-button" onClick={() => setReplying(true)}
-                        className="rounded-md px-2 py-1 text-[12px] hover:bg-[#f0f0f0] dark:hover:bg-[#2a2a2a]">{tr('messages.reply2')}</button>
+                        className="rounded-md px-2 py-1 text-[12px] hover:bg-hover-soft dark:hover:bg-hover-dark-soft">{tr('messages.reply2')}</button>
                 )}
             </div>
         </div>
@@ -633,20 +633,20 @@ function ChannelPane({ channel, s, store, isMobile }: { channel: ChannelRef; s: 
     }, [store, live, channel.teamId, channel.channelId]);
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="messages-channel-view">
-            <div className="flex items-center gap-2 border-b border-[#e0e0e0] px-4 py-2.5 dark:border-[#3c3c3c]">
+            <div className="flex items-center gap-2 border-b border-line px-4 py-2.5 dark:border-line-dark">
                 {isMobile && <a href={MESSAGES_HASH} className="text-[13px] no-underline">{tr('messages.chats')}</a>}
                 <span className="min-w-0 flex-1 truncate" data-testid="messages-chat-title">
                     <span className="text-[15px] font-semibold"># {info?.name ?? tr('messages.channel')}</span>
                     {team && <span className={cn('text-[12px]', MUTED_TEXT)}> · {team.name}</span>}
                 </span>
                 <button type="button" data-testid="messages-channel-refresh" onClick={() => void store.refreshChannel()} title={tr('common.refresh')}
-                    className="rounded-md px-2 py-1 text-[12px] hover:bg-[#f0f0f0] dark:hover:bg-[#2a2a2a]">{tr('common.refresh')}</button>
+                    className="rounded-md px-2 py-1 text-[12px] hover:bg-hover-soft dark:hover:bg-hover-dark-soft">{tr('common.refresh')}</button>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto py-2" data-testid="messages-posts">
                 {s.postsNextPage && (
                     <div className="flex justify-center py-1">
                         <button type="button" data-testid="messages-older-posts" disabled={s.postsLoading} onClick={() => void store.loadOlderPosts()}
-                            className="rounded-md px-2 py-1 text-[12px] text-[#5b4bdb] hover:underline disabled:opacity-50">{tr('messages.loadOlderPosts')}</button>
+                            className="rounded-md px-2 py-1 text-[12px] text-accent hover:underline disabled:opacity-50">{tr('messages.loadOlderPosts')}</button>
                     </div>
                 )}
                 {s.postsLoading && s.posts.length === 0 && <div className={cn('px-4 py-3 text-[13px]', MUTED_TEXT)}>{tr('messages.loadingPosts')}</div>}
@@ -657,7 +657,7 @@ function ChannelPane({ channel, s, store, isMobile }: { channel: ChannelRef; s: 
                 <div ref={bottom} />
             </div>
             {s.actionError && <div data-testid="messages-error" className="px-4 pb-1 text-[12px] text-[#c42b1c]">{s.actionError}</div>}
-            <div className="border-t border-[#e0e0e0] p-3 dark:border-[#3c3c3c]">
+            <div className="border-t border-line p-3 dark:border-line-dark">
                 <Composer {...extras} onSend={(text, content) => store.sendToChannel(text, '', content)} disabled={!!info?.archived} placeholder={info?.archived ? tr('messages.thisChannelIsArchived') : tr('messages.startANewPost')}
                     testId="messages-post-composer" sendTestId="messages-post-send" />
             </div>
@@ -701,7 +701,7 @@ export function MessagesView({ chatId, store = getMessagingStore(), isMobile = f
     const conversations = s.conversations.filter(c => shows(networkOf(c.id)));
 
     const list = (
-        <div className={cn('flex min-h-0 flex-col border-r border-[#e0e0e0] dark:border-[#3c3c3c]', isMobile ? 'w-full' : 'w-[300px] shrink-0')}>
+        <div className={cn('flex min-h-0 flex-col border-r border-line dark:border-line-dark', isMobile ? 'w-full' : 'w-[300px] shrink-0')}>
             <div className="flex items-center justify-between px-4 pt-4 pb-2">
                 <h1 className="m-0 text-[18px] font-bold">{tr('messages.messages')}</h1>
                 <span className="flex items-center gap-1.5">
@@ -714,8 +714,8 @@ export function MessagesView({ chatId, store = getMessagingStore(), isMobile = f
                     {[null, ...networks].map(network => (
                         <button key={network ?? 'all'} type="button" data-testid="messages-filter" aria-pressed={filter === network} onClick={() => setFilter(network)}
                             className={cn('rounded-full border px-2.5 py-0.5 text-[12px]', filter === network
-                                ? 'border-[#5b4bdb] bg-[#5b4bdb] font-semibold text-white'
-                                : 'border-[#d0d0d0] hover:bg-[#f0f0f0] dark:border-[#4a4a4a] dark:hover:bg-[#2a2a2a]')}>
+                                ? 'border-accent bg-accent font-semibold text-white'
+                                : 'border-line-strong hover:bg-hover-soft dark:border-[#4a4a4a] dark:hover:bg-hover-dark-soft')}>
                             {network ? CHAT_NETWORKS[network].name : tr('messages.allNetworks')}
                         </button>
                     ))}
@@ -749,12 +749,12 @@ export function MessagesView({ chatId, store = getMessagingStore(), isMobile = f
         <ChannelPane channel={channel} s={s} store={store} isMobile={isMobile} />
     ) : chatId ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="messages-chat">
-            <div className="flex items-center gap-2 border-b border-[#e0e0e0] px-4 py-2.5 dark:border-[#3c3c3c]">
+            <div className="flex items-center gap-2 border-b border-line px-4 py-2.5 dark:border-line-dark">
                 {isMobile && <a href={MESSAGES_HASH} className="text-[13px] no-underline">{tr('messages.chats')}</a>}
                 <span className="min-w-0 flex-1 truncate text-[15px] font-semibold" data-testid="messages-chat-title">{open ? conversationTitle(open) : tr('common.chat')}</span>
                 {open && (
                     <button type="button" data-testid="messages-mute" onClick={() => void store.setMuted(open.id, !open.muted)}
-                        className="rounded-md px-2 py-1 text-[12px] hover:bg-[#f0f0f0] dark:hover:bg-[#2a2a2a]">{open.muted ? tr('messages.unmute') : tr('messages.mute')}</button>
+                        className="rounded-md px-2 py-1 text-[12px] hover:bg-hover-soft dark:hover:bg-hover-dark-soft">{open.muted ? tr('messages.unmute') : tr('messages.mute')}</button>
                 )}
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto py-2" data-testid="messages-history">
@@ -773,7 +773,7 @@ export function MessagesView({ chatId, store = getMessagingStore(), isMobile = f
                 <div ref={bottom} />
             </div>
             {s.actionError && <div data-testid="messages-error" className="px-4 pb-1 text-[12px] text-[#c42b1c]">{s.actionError}</div>}
-            <div className="border-t border-[#e0e0e0] p-3 dark:border-[#3c3c3c]">
+            <div className="border-t border-line p-3 dark:border-line-dark">
                 <Composer onSend={async (text, extras) => { const ok = await store.send(text, extras); if (ok) {setReplyTo(undefined);} return ok; }}
                     onTyping={() => store.typingNow()} disabled={s.messagesLoading}
                     people={people} allowImages replyTo={replyTo} onCancelReply={() => setReplyTo(undefined)} />

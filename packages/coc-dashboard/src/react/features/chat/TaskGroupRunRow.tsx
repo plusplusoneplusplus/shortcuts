@@ -149,7 +149,7 @@ export function TaskGroupRunRow({
                 isSelected && `ring-1 ${display.selectedRingClassName}`,
                 // Dimmed accent bar for a partially-selected group (some children selected). Uses the standard
                 // light/dark selection accent at reduced opacity so it reads as a weaker cousin of the full ring.
-                showPartial && 'border-l-2 border-l-[#5b4bdb]/50 dark:border-l-[#8577f5]/50',
+                showPartial && 'border-l-2 border-l-accent/50 dark:border-l-accent-dark/50',
             )}
             data-pinned={isPinned ? 'true' : undefined}
         >
@@ -159,7 +159,7 @@ export function TaskGroupRunRow({
                     'grid items-center gap-2 px-3 py-1',
                     'grid-cols-[10px_20px_minmax(0,1fr)_auto]',
                     'text-[12.5px] h-[26px]',
-                    'border-b border-[#e0e0e0]/60 dark:border-[#3c3c3c]/60',
+                    'border-b border-line/60 dark:border-line-dark/60',
                     'hover:bg-[#f5f5f5] dark:hover:bg-[#2a2a2b]',
                     isPinned && 'border-l-2 border-l-amber-400 dark:border-l-amber-500',
                 )}
@@ -201,7 +201,7 @@ export function TaskGroupRunRow({
                         type="button"
                         className={cn(
                             'shrink-0 inline-flex items-center justify-center w-4 h-4 -ml-1 rounded',
-                            'text-[#848484] dark:text-[#a0a0a0] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]',
+                            'text-ink-faint dark:text-ink-dark-soft hover:bg-black/[0.06] dark:hover:bg-white/[0.08]',
                             'transition-transform',
                             isExpanded && 'rotate-90',
                         )}
@@ -216,19 +216,19 @@ export function TaskGroupRunRow({
                     </button>
                     {group.hasUnseen && (
                         <span
-                            className="shrink-0 w-1.5 h-1.5 rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]"
+                            className="shrink-0 w-1.5 h-1.5 rounded-full bg-accent dark:bg-accent-dark"
                             data-testid={`${display.testIdPrefix}-unseen-dot`}
                             aria-label={tr('chat.unseenActivity')}
                         />
                     )}
                     <span
-                        className={cn('chat-title truncate text-[#1e1e1e] dark:text-[#cccccc]', group.hasUnseen && 'font-semibold')}
+                        className={cn('chat-title truncate text-ink dark:text-ink-dark', group.hasUnseen && 'font-semibold')}
                         title={display.titleTooltip}
                         aria-label={display.titleAriaLabel}
                         data-testid={display.titleTestId}
                     >
                         {display.label}
-                        <span className="ml-1.5 font-normal text-[#848484] dark:text-[#9d9d9d]">
+                        <span className="ml-1.5 font-normal text-ink-faint dark:text-ink-dark-muted">
                             {display.title}
                         </span>
                     </span>
@@ -243,14 +243,14 @@ export function TaskGroupRunRow({
                     )}
                     {childCount > 0 && (
                         <span
-                            className="shrink-0 text-[10px] font-mono tabular-nums text-[#848484] dark:text-[#9d9d9d]"
+                            className="shrink-0 text-[10px] font-mono tabular-nums text-ink-faint dark:text-ink-dark-muted"
                             data-testid={`${display.testIdPrefix}-child-count`}
                         >
                             {childCount}
                         </span>
                     )}
                 </span>
-                <span className="flex items-center gap-1 text-[#848484] dark:text-[#999]">
+                <span className="flex items-center gap-1 text-ink-faint dark:text-ink-dark-faint">
                     <span className="chat-row-when text-[10.5px] font-mono tabular-nums whitespace-nowrap group-hover:hidden">
                         {timestamp}
                     </span>
@@ -259,7 +259,7 @@ export function TaskGroupRunRow({
                             {onTogglePin && (
                                 <button
                                     type="button"
-                                    className="h-5 w-5 grid place-items-center rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#ececec] dark:hover:bg-[#2f2f30]"
+                                    className="h-5 w-5 grid place-items-center rounded text-ink-faint hover:text-ink dark:hover:text-ink-dark hover:bg-[#ececec] dark:hover:bg-[#2f2f30]"
                                     title={isPinned ? tr('chat.unpin') : tr('chat.pin')}
                                     aria-label={isPinned ? tr('chat.unpinGroupNounGroup', { groupNoun: display.groupNoun }) : tr('chat.pinGroupNounGroup', { groupNoun: display.groupNoun })}
                                     data-testid={`${display.testIdPrefix}-pin`}
@@ -273,7 +273,7 @@ export function TaskGroupRunRow({
                             {onMoreActions && (
                                 <button
                                     type="button"
-                                    className="h-5 w-5 grid place-items-center rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#ececec] dark:hover:bg-[#2f2f30]"
+                                    className="h-5 w-5 grid place-items-center rounded text-ink-faint hover:text-ink dark:hover:text-ink-dark hover:bg-[#ececec] dark:hover:bg-[#2f2f30]"
                                     title={tr('common.more')}
                                     aria-label={tr('chat.moreGroupNounGroupActions', { groupNoun: display.groupNoun })}
                                     data-testid={`${display.testIdPrefix}-more`}
@@ -293,12 +293,12 @@ export function TaskGroupRunRow({
 
             {isExpanded && (
                 <div
-                    className="flex flex-col ml-3 pl-2 border-l border-[#e0e0e0] dark:border-[#3c3c3c]"
+                    className="flex flex-col ml-3 pl-2 border-l border-line dark:border-line-dark"
                     data-testid={`${display.testIdPrefix}-children`}
                 >
                     {group.children.length === 0 ? (
                         display.emptyChildrenText !== undefined && (
-                            <div className="px-3 py-1.5 text-[11px] text-[#848484] dark:text-[#a0a0a0]" data-testid={`${display.testIdPrefix}-no-children`}>
+                            <div className="px-3 py-1.5 text-[11px] text-ink-faint dark:text-ink-dark-soft" data-testid={`${display.testIdPrefix}-no-children`}>
                                 {display.emptyChildrenText}
                             </div>
                         )

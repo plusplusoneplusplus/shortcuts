@@ -173,13 +173,13 @@ export function CopilotExtensionCanvasView({
     }, [enabled, onRegisterReload, reload, status]);
 
     if (!enabled) {
-        return <div className="p-6 text-center text-xs text-[#848484]">{tr('canvas.openInTheCoCDesktopApp')}</div>;
+        return <div className="p-6 text-center text-xs text-ink-faint">{tr('canvas.openInTheCoCDesktopApp')}</div>;
     }
     return (
         <div className="flex h-full min-h-[200px] flex-col" data-testid="copilot-extension-canvas">
             <div className="relative min-h-0 flex-1">
                 {status !== 'loaded' && (
-                    <div role={status === 'failed' ? undefined : 'status'} className="absolute inset-0 flex items-center justify-center p-6 text-center text-xs text-[#848484]">
+                    <div role={status === 'failed' ? undefined : 'status'} className="absolute inset-0 flex items-center justify-center p-6 text-center text-xs text-ink-faint">
                         {status === 'failed' ? (
                             <div>
                                 <div role="alert">{error}</div>

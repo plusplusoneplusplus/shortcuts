@@ -82,7 +82,7 @@ export function QuickReplyPopover({ rect, quote, onSend, onCancel, autoDictate }
             data-testid="quick-reply-popover"
             // Keep this pointer-down from counting as an outside click.
             onMouseDown={e => e.stopPropagation()}
-            className="fixed z-[10004] flex flex-col gap-2 px-3 py-2.5 rounded-xl border shadow-xl bg-white border-[#e0e0e0] dark:bg-[#252526] dark:border-[#3c3c3c]"
+            className="fixed z-[10004] flex flex-col gap-2 px-3 py-2.5 rounded-xl border shadow-xl bg-white border-line dark:bg-panel-dark dark:border-line-dark"
             style={{
                 top: pos.top,
                 left: pos.left,
@@ -94,7 +94,7 @@ export function QuickReplyPopover({ rect, quote, onSend, onCancel, autoDictate }
         >
             <blockquote
                 data-testid="quick-reply-quote"
-                className="m-0 pl-2.5 border-l-2 border-[#d0d0d0] dark:border-[#555] text-[12.5px] leading-snug text-[#6b6b6b] dark:text-[#9d9d9d] line-clamp-3 whitespace-pre-wrap break-words"
+                className="m-0 pl-2.5 border-l-2 border-line-strong dark:border-line-dark-strong text-[12.5px] leading-snug text-[#6b6b6b] dark:text-ink-dark-muted line-clamp-3 whitespace-pre-wrap break-words"
                 title={quote}
             >
                 {quote}
@@ -117,7 +117,7 @@ export function QuickReplyPopover({ rect, quote, onSend, onCancel, autoDictate }
                     placeholder={tr('chat.writeAReply')}
                     aria-label={tr('chat.writeAReply')}
                     data-testid="quick-reply-input"
-                    className="flex-1 min-w-0 resize-none bg-transparent outline-none text-[13px] leading-5 py-0.5 text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#9a9a9a] dark:placeholder:text-[#6b6b6b]"
+                    className="flex-1 min-w-0 resize-none bg-transparent outline-none text-[13px] leading-5 py-0.5 text-ink dark:text-ink-dark placeholder:text-[#9a9a9a] dark:placeholder:text-[#6b6b6b]"
                 />
                 <VoiceDictationButton
                     testIdPrefix="quick-reply"
@@ -136,7 +136,7 @@ export function QuickReplyPopover({ rect, quote, onSend, onCancel, autoDictate }
                     onMouseDown={e => e.preventDefault()}
                     onClick={send}
                     disabled={!value.trim()}
-                    className="shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-full text-[#5a5a5a] dark:text-[#999] hover:bg-[#f3f3f3] dark:hover:bg-[#2d2d2e] disabled:opacity-40 disabled:hover:bg-transparent transition-colors"
+                    className="shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-full text-[#5a5a5a] dark:text-ink-dark-faint hover:bg-panel dark:hover:bg-[#2d2d2e] disabled:opacity-40 disabled:hover:bg-transparent transition-colors"
                     title={tr('chat.sendReplyEnter')}
                     aria-label={tr('chat.sendReply')}
                 >

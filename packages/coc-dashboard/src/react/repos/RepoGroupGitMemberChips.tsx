@@ -69,10 +69,10 @@ export function RepoGroupGitMemberChips({ members, selectedId, onSelect, onHover
                         onFocus={() => { if (!active) onHover?.(memberId); }}
                         className={cn(
                             'flex h-6 min-w-0 max-w-[12rem] cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs leading-none',
-                            'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B4BDB]/50 dark:focus-visible:ring-[#8577F5]/60',
+                            'focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 dark:focus-visible:ring-accent-dark/60',
                             active
-                                ? 'border-[#5B4BDB] bg-[#5B4BDB] text-white dark:border-[#8577F5] dark:bg-[#8577F5] dark:text-[#16132e]'
-                                : 'border-[#d8d8dc] bg-white text-[#1f1f1f] hover:border-[#5B4BDB]/60 hover:bg-[#f3f1fd] dark:border-[#3c3c44] dark:bg-[#1e1e1e] dark:text-[#cccccc] dark:hover:border-[#8577F5]/60 dark:hover:bg-[#26233d]',
+                                ? 'border-accent bg-accent text-white dark:border-accent-dark dark:bg-accent-dark dark:text-[#16132e]'
+                                : 'border-[#d8d8dc] bg-white text-[#1f1f1f] hover:border-accent/60 hover:bg-[#f3f1fd] dark:border-[#3c3c44] dark:bg-page-dark dark:text-ink-dark dark:hover:border-accent-dark/60 dark:hover:bg-[#26233d]',
                         )}
                     >
                         <span className="min-w-0 truncate font-medium">{label}</span>

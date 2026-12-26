@@ -42,6 +42,42 @@ export default {
           900: '#2f2780',
           950: '#1d1852',
         },
+        // Named colors, used as text-ink, dark:border-line-dark and so on. The
+        // name says what the color is for; `-dark` ones are for dark mode.
+        accent: { DEFAULT: '#5b4bdb', strong: '#4a3bcc', tint: '#eeecfc', dark: '#8577f5' },
+        ink: {
+          DEFAULT: '#1e1e1e',
+          soft: '#616161',
+          faint: '#848484',
+          dark: { DEFAULT: '#cccccc', soft: '#a0a0a0', muted: '#9d9d9d', faint: '#999999' },
+        },
+        line: {
+          DEFAULT: '#e0e0e0',
+          strong: '#d0d0d0',
+          dark: { DEFAULT: '#3c3c3c', strong: '#555555' },
+        },
+        'page-dark': '#1e1e1e',
+        panel: { DEFAULT: '#f3f3f3', dark: '#252526' },
+        'raised-dark': '#2d2d2d',
+        hover: {
+          DEFAULT: '#e8e8e8',
+          soft: '#f0f0f0',
+          dark: { DEFAULT: '#2a2d2e', soft: '#2a2a2a' },
+        },
+        danger: { DEFAULT: '#d32f2f', bright: '#f14c4c', dark: '#f48771' },
+        success: { DEFAULT: '#16825d', dark: '#3fb950' },
+        // GitHub's own colors, for pull requests and the Git views.
+        gh: {
+          ink: {
+            DEFAULT: '#1f2328',
+            strong: '#57606a',
+            soft: '#656d76',
+            dark: { soft: '#8b949e' },
+          },
+          line: '#d0d7de',
+          panel: '#f6f8fa',
+          danger: '#cf222e',
+        },
       },
       screens: {
         'sm': '640px',

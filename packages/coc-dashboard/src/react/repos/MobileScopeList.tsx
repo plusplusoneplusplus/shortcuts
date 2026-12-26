@@ -159,7 +159,7 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
                         'repo-item flex-1 min-w-0 flex items-center gap-2 px-2 min-h-[44px] rounded-md text-left '
                         + (isOffline
                             ? 'opacity-50 grayscale cursor-not-allowed'
-                            : selected ? 'bg-[#eeecfc] dark:bg-[#8577f5]/15' : '')
+                            : selected ? 'bg-accent-tint dark:bg-accent-dark/15' : '')
                     }
                 >
                     <span
@@ -169,7 +169,7 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
                     />
                     <span className="flex-1 min-w-0">
                         <span className="flex items-center gap-1.5 min-w-0">
-                            <span className={'min-w-0 text-[12.5px] font-semibold truncate ' + (selected && !isOffline ? 'text-[#5b4bdb] dark:text-[#79c0ff]' : 'text-[#1e1e1e] dark:text-[#cccccc]')}>
+                            <span className={'min-w-0 text-[12.5px] font-semibold truncate ' + (selected && !isOffline ? 'text-accent dark:text-[#79c0ff]' : 'text-ink dark:text-ink-dark')}>
                                 {clone.workspace.name}
                             </span>
                             {serverLabel && (
@@ -198,7 +198,7 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
                                 </span>
                             )}
                         </span>
-                        <span className="block font-mono text-[10.5px] text-[#848484] dark:text-[#777] truncate mt-0.5">
+                        <span className="block font-mono text-[10.5px] text-ink-faint dark:text-[#777] truncate mt-0.5">
                             {truncatePath(clone.workspace.rootPath || '', 32)}
                         </span>
                     </span>
@@ -210,7 +210,7 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
                         e.stopPropagation();
                         openRepoMenu(clone, e.currentTarget);
                     }}
-                    className="flex-shrink-0 inline-flex items-center justify-center w-9 h-9 rounded text-[#848484] dark:text-[#777]"
+                    className="flex-shrink-0 inline-flex items-center justify-center w-9 h-9 rounded text-ink-faint dark:text-[#777]"
                 >
                     <KebabGlyph />
                 </button>
@@ -232,7 +232,7 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
                     e.stopPropagation();
                     openRepoMenu(row.soleClone!, e.currentTarget);
                 }}
-                className="flex-shrink-0 inline-flex items-center justify-center w-9 h-9 rounded text-[#848484] dark:text-[#777]"
+                className="flex-shrink-0 inline-flex items-center justify-center w-9 h-9 rounded text-ink-faint dark:text-[#777]"
             >
                 <KebabGlyph />
             </button>
@@ -257,7 +257,7 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
                             {row.wsl && <WslBadge distro={row.wsl.distro} />}
                             {multi && <CloneCountBadge count={row.summary.cloneCount} />}
                             {row.summary.unseen > 0 && <UnseenBadge count={row.summary.unseen} />}
-                            {multi && <span className="text-[10px] text-[#848484]" aria-hidden>{expanded ? '▾' : '▸'}</span>}
+                            {multi && <span className="text-[10px] text-ink-faint" aria-hidden>{expanded ? '▾' : '▸'}</span>}
                         </>
                     }
                 />
@@ -275,9 +275,9 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
     return (
         <div className="flex flex-col h-full" data-testid="mobile-scope-list">
             {/* Header — title, search, and the `+` sheet holding every add action. */}
-            <div className="flex items-center gap-2 px-3 py-1.5 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
-                <span className="text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc] flex-shrink-0">{tr('repos.workspaces')}</span>
-                <div className="flex items-center gap-1.5 flex-1 min-w-0 px-2 py-1 rounded-md border border-[#d0d7de] dark:border-[#3c3c3c] bg-[#f6f8fa] dark:bg-[#252526]">
+            <div className="flex items-center gap-2 px-3 py-1.5 border-b border-line dark:border-line-dark">
+                <span className="text-xs font-semibold text-ink dark:text-ink-dark flex-shrink-0">{tr('repos.workspaces')}</span>
+                <div className="flex items-center gap-1.5 flex-1 min-w-0 px-2 py-1 rounded-md border border-gh-line dark:border-line-dark bg-gh-panel dark:bg-panel-dark">
                     <ScopeSearchIcon />
                     <input
                         data-testid="scope-list-search"
@@ -285,14 +285,14 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
                         onChange={e => setQuery(e.target.value)}
                         placeholder={tr('common.search')}
                         aria-label={tr('repos.searchWorkspacesAndProjects')}
-                        className="tap-target min-w-0 flex-1 bg-transparent outline-none text-[12px] text-[#1f2328] dark:text-[#cccccc] placeholder:text-[#848484]"
+                        className="tap-target min-w-0 flex-1 bg-transparent outline-none text-[12px] text-gh-ink dark:text-ink-dark placeholder:text-ink-faint"
                     />
                 </div>
                 <button
                     data-testid="scope-list-add-btn"
                     aria-label={tr('common.add')}
                     onClick={() => setAddSheetOpen(true)}
-                    className="flex-shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-md bg-[#5b4bdb] text-white"
+                    className="flex-shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-md bg-accent text-white"
                 >
                     <PlusIcon />
                 </button>
@@ -316,7 +316,7 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
                 )}
             </div>
 
-            <div className="px-3 py-1.5 text-[10px] text-[#848484] border-t border-[#e0e0e0] dark:border-[#3c3c3c]" data-testid="scope-list-footer">
+            <div className="px-3 py-1.5 text-[10px] text-ink-faint border-t border-line dark:border-line-dark" data-testid="scope-list-footer">
                 {footerText}
             </div>
 
@@ -326,19 +326,19 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
                         <button
                             key={action.key}
                             data-testid={action.testId}
-                            className="w-full flex items-center gap-2 text-left px-4 min-h-[44px] text-sm text-[#1e1e1e] dark:text-[#cccccc]"
+                            className="w-full flex items-center gap-2 text-left px-4 min-h-[44px] text-sm text-ink dark:text-ink-dark"
                             onClick={() => { setAddSheetOpen(false); action.onClick(); }}
                         >
                             <FooterActionIcon icon={action.icon} />
                             {action.label}
                         </button>
                     ))}
-                    <div className="h-px bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-4 my-1" />
+                    <div className="h-px bg-line dark:bg-line-dark mx-4 my-1" />
                     {/* Reordering targets the desktop tab strip; it is noise in the
                         header at this width, so it lives in the sheet. */}
                     <button
                         data-testid="customize-repo-tabs-button"
-                        className="w-full text-left px-4 min-h-[44px] flex items-center text-sm text-[#1e1e1e] dark:text-[#cccccc]"
+                        className="w-full text-left px-4 min-h-[44px] flex items-center text-sm text-ink dark:text-ink-dark"
                         onClick={() => { setAddSheetOpen(false); openRepoTabCustomizeMode(); }}
                     >
                         {tr('repos.reorderRepoTabs')}

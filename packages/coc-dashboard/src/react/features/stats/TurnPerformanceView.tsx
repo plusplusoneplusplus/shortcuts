@@ -45,8 +45,8 @@ function excludedSummary(excluded: { nonCompleted: number; noFirstToken: number;
 }
 
 const thClass =
-    'px-3 py-2 text-left font-semibold text-xs text-[#616161] dark:text-[#a0a0a0] ' +
-    'uppercase border-b border-[#e0e0e0] dark:border-[#3c3c3c] whitespace-nowrap';
+    'px-3 py-2 text-left font-semibold text-xs text-ink-soft dark:text-ink-dark-soft ' +
+    'uppercase border-b border-line dark:border-line-dark whitespace-nowrap';
 
 const tdClass = 'px-3 py-1.5 align-top whitespace-nowrap';
 
@@ -60,10 +60,10 @@ export function TurnPerformanceView() {
     const groups = data?.groups ?? null;
 
     return (
-        <div className="border-t border-[#e0e0e0] dark:border-[#3c3c3c]">
+        <div className="border-t border-line dark:border-line-dark">
             {/* Controls bar */}
-            <div className="flex items-center gap-3 px-4 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c] flex-wrap">
-                <span className="text-xs font-semibold uppercase text-[#616161] dark:text-[#a0a0a0]">
+            <div className="flex items-center gap-3 px-4 py-2 border-b border-line dark:border-line-dark flex-wrap">
+                <span className="text-xs font-semibold uppercase text-ink-soft dark:text-ink-dark-soft">
                     {tr('models.performance')}
                 </span>
 
@@ -71,7 +71,7 @@ export function TurnPerformanceView() {
                     aria-label={tr('models.performanceDimension')}
                     value={groupBy}
                     onChange={e => setGroupBy(e.target.value as TurnPerformanceGroupBy)}
-                    className="tap-target text-xs bg-[#ffffff] dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] border border-[#d4d4d4] dark:border-[#3c3c3c] rounded px-2 py-1 cursor-pointer"
+                    className="tap-target text-xs bg-[#ffffff] dark:bg-page-dark text-ink dark:text-ink-dark border border-[#d4d4d4] dark:border-line-dark rounded px-2 py-1 cursor-pointer"
                 >
                     {DIMENSION_OPTIONS.map(o => (
                         <option key={o.value} value={o.value}>
@@ -84,7 +84,7 @@ export function TurnPerformanceView() {
                     aria-label={tr('models.performanceDayRange')}
                     value={days ?? ''}
                     onChange={e => setDays(e.target.value === '' ? undefined : Number(e.target.value))}
-                    className="tap-target text-xs bg-[#ffffff] dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] border border-[#d4d4d4] dark:border-[#3c3c3c] rounded px-2 py-1 cursor-pointer"
+                    className="tap-target text-xs bg-[#ffffff] dark:bg-page-dark text-ink dark:text-ink-dark border border-[#d4d4d4] dark:border-line-dark rounded px-2 py-1 cursor-pointer"
                 >
                     {DAY_OPTIONS.map(o => (
                         <option key={o.label} value={o.value ?? ''}>
@@ -93,7 +93,7 @@ export function TurnPerformanceView() {
                     ))}
                 </select>
 
-                <label className="flex items-center gap-1.5 text-xs text-[#1e1e1e] dark:text-[#cccccc] cursor-pointer">
+                <label className="flex items-center gap-1.5 text-xs text-ink dark:text-ink-dark cursor-pointer">
                     <input
                         type="checkbox"
                         checked={firstTurnOnly}
@@ -105,35 +105,35 @@ export function TurnPerformanceView() {
                 <button
                     onClick={reload}
                     disabled={loading}
-                    className="tap-target text-xs px-2 py-1 rounded border border-[#d4d4d4] dark:border-[#3c3c3c] bg-[#ffffff] dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f0f0f0] dark:hover:bg-[#2d2d2d] disabled:opacity-50"
+                    className="tap-target text-xs px-2 py-1 rounded border border-[#d4d4d4] dark:border-line-dark bg-[#ffffff] dark:bg-page-dark text-ink dark:text-ink-dark hover:bg-hover-soft dark:hover:bg-raised-dark disabled:opacity-50"
                 >
                     {tr('models.refreshPerformance')}
                 </button>
 
                 {data && (
-                    <span className="text-xs text-[#616161] dark:text-[#a0a0a0] ml-auto">
+                    <span className="text-xs text-ink-soft dark:text-ink-dark-soft ml-auto">
                         {tr('models.totalEventsTurnsValue', { totalEvents: data.totalEvents, value: excludedSummary(data.excludedEvents) ? ` · ${excludedSummary(data.excludedEvents)}` : '' })}
                     </span>
                 )}
             </div>
 
             {loading && (
-                <div className="flex items-center justify-center py-8 text-[#616161] dark:text-[#a0a0a0] text-sm">
+                <div className="flex items-center justify-center py-8 text-ink-soft dark:text-ink-dark-soft text-sm">
                     {tr('models.loadingPerformance')}
                 </div>
             )}
 
             {!loading && error && (
                 <div className="flex flex-col items-center justify-center gap-3 py-8">
-                    <p className="text-[#d32f2f] dark:text-[#f48771] text-sm">{error}</p>
-                    <button onClick={reload} className="text-xs underline text-[#5b4bdb] dark:text-[#8577f5]">
+                    <p className="text-danger dark:text-danger-dark text-sm">{error}</p>
+                    <button onClick={reload} className="text-xs underline text-accent dark:text-accent-dark">
                         {tr('common.retry')}
                     </button>
                 </div>
             )}
 
             {!loading && !error && groups && groups.length === 0 && (
-                <p className="p-6 text-sm text-[#616161] dark:text-[#a0a0a0]">
+                <p className="p-6 text-sm text-ink-soft dark:text-ink-dark-soft">
                     {tr('models.noTurnMetricsRecordedYetMetrics')}
                 </p>
             )}
@@ -156,9 +156,9 @@ export function TurnPerformanceView() {
                         {groups.map((group, i) => (
                             <tr
                                 key={JSON.stringify(group.key)}
-                                className={`border-b border-[#e0e0e0] dark:border-[#3c3c3c] ${i % 2 === 0 ? '' : 'bg-[#f0f0f0] dark:bg-[#2d2d2d]'}`}
+                                className={`border-b border-line dark:border-line-dark ${i % 2 === 0 ? '' : 'bg-hover-soft dark:bg-raised-dark'}`}
                             >
-                                <td className={`${tdClass} text-[#1e1e1e] dark:text-[#cccccc] truncate max-w-[240px]`} title={groupLabel(group)}>
+                                <td className={`${tdClass} text-ink dark:text-ink-dark truncate max-w-[240px]`} title={groupLabel(group)}>
                                     {groupLabel(group)}
                                 </td>
                                 <td className={tdClass}>{group.turnCount}</td>

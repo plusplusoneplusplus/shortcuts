@@ -60,7 +60,7 @@ interface RalphSessionRowProps {
  *  palette so ralph rows visually align with plan-file group rows. */
 const PHASE_DOT_CLASSES: Record<RalphSession['phase'], string> = {
     grilling: 'bg-amber-500',
-    executing: 'bg-[#5b4bdb] dark:bg-[#8577f5] animate-pulse shadow-[0_0_0_3px_rgba(91,75,219,0.22)]',
+    executing: 'bg-accent dark:bg-accent-dark animate-pulse shadow-[0_0_0_3px_rgba(91,75,219,0.22)]',
     'awaiting-input': 'bg-amber-500 dark:bg-amber-400 shadow-[0_0_0_3px_rgba(245,158,11,0.28)]',
     complete: 'bg-[#bbbbbb] dark:bg-[#5c5c5c]',
     failed: 'bg-[#e5534b] dark:bg-[#f85149]',
@@ -135,7 +135,7 @@ export function RalphSessionRow({
                 badgeTitle: tr('chat.ralphIterativeGoalDrivenSession'),
                 groupNoun: tr('chat.ralphSession'),
                 badgeClassName: 'text-purple-600 dark:text-purple-400 border-purple-500/70 dark:border-purple-500/60 bg-purple-50/60 dark:bg-purple-500/10',
-                selectedRingClassName: 'ring-[#5b4bdb]/40',
+                selectedRingClassName: 'ring-accent/40',
                 statusDotClassName: PHASE_DOT_CLASSES[session.phase],
                 statusLabel: session.phase,
                 statusAriaLabel: `phase: ${PHASE_DOT_LABEL[session.phase]}`,

@@ -7,7 +7,7 @@ import { browseWorkspaceFolders } from '../../repos/repositoryService';
 import { joinBrowserPath, type BrowserResponse } from '../../repos/useRepositoryFolderBrowser';
 import { tr } from '../../../i18n';
 
-const ENTRY = 'block w-full truncate rounded px-1.5 py-0.5 text-left hover:bg-[#e8e8e8] dark:hover:bg-[#333]';
+const ENTRY = 'block w-full truncate rounded px-1.5 py-0.5 text-left hover:bg-hover dark:hover:bg-[#333]';
 
 export function FolderField({ path, onPath, label, placeholder, baseUrl, testId }: {
     path: string;
@@ -35,13 +35,13 @@ export function FolderField({ path, onPath, label, placeholder, baseUrl, testId 
             <div className="flex gap-2">
                 <input autoFocus value={path} onChange={e => onPath(e.target.value)} aria-label={label} placeholder={placeholder}
                     spellCheck={false} data-testid={`${testId}-path`}
-                    className="min-w-0 flex-1 rounded-lg border border-[#d4d4d4] bg-[#fafafa] px-2.5 py-1.5 font-mono text-[12px] dark:border-[#3c3c3c] dark:bg-[#1e1e1e]" />
+                    className="min-w-0 flex-1 rounded-lg border border-[#d4d4d4] bg-[#fafafa] px-2.5 py-1.5 font-mono text-[12px] dark:border-line-dark dark:bg-page-dark" />
                 <Button variant="secondary" className="flex-none" onClick={() => void browse(path.trim() || '~')} data-testid={`${testId}-browse`}>{tr('projects.browseFolders')}</Button>
             </div>
             {listing && (
-                <div className="max-h-44 overflow-y-auto rounded-lg border border-[#e0e0e0] p-1.5 text-[12px] dark:border-[#3c3c3c]" data-testid={`${testId}-browser`}>
+                <div className="max-h-44 overflow-y-auto rounded-lg border border-line p-1.5 text-[12px] dark:border-line-dark" data-testid={`${testId}-browser`}>
                     {(listing.drives ?? []).length > 1 && listing.drives!.map(drive => (
-                        <button key={drive} type="button" className="mr-1 rounded border border-[#d0d0d0] px-1 dark:border-[#444]" onClick={() => void browse(drive)}>{drive}</button>
+                        <button key={drive} type="button" className="mr-1 rounded border border-line-strong px-1 dark:border-[#444]" onClick={() => void browse(drive)}>{drive}</button>
                     ))}
                     {listing.parent && <button type="button" className={ENTRY} onClick={() => void browse(listing.parent!)}>..</button>}
                     {(listing.entries ?? []).map(e => (

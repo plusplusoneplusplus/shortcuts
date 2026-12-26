@@ -98,7 +98,7 @@ export function UnifiedHtmlPageTab({
                     enabled={active && visible}
                 />
                 <span
-                    className="min-w-0 flex-1 truncate pl-1 pr-3 text-[#616161] dark:text-[#9d9d9d]"
+                    className="min-w-0 flex-1 truncate pl-1 pr-3 text-ink-soft dark:text-ink-dark-muted"
                     title={filePath}
                     data-testid="html-page-path"
                 >

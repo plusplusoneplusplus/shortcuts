@@ -30,7 +30,7 @@ export function CopyButton({ text, label, testId }: CopyButtonProps) {
             onClick={onClick}
             aria-label={label}
             data-testid={testId}
-            className="flex-shrink-0 px-1.5 py-0.5 rounded text-[10px] border border-[#e0e0e0] dark:border-[#3c3c3c] text-[#656d76] dark:text-[#999] hover:text-[#5b4bdb] hover:border-[#5b4bdb]"
+            className="flex-shrink-0 px-1.5 py-0.5 rounded text-[10px] border border-line dark:border-line-dark text-gh-ink-soft dark:text-ink-dark-faint hover:text-accent hover:border-accent"
         >
             {copied ? tr('common.copied') : tr('common.copy')}
         </button>

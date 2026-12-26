@@ -37,7 +37,7 @@ export function ReposView() {
 
     if (loading && repos.length === 0) {
         return (
-            <div id="view-repos" className={`flex items-center justify-center ${heightClass} text-sm text-[#848484]`}>
+            <div id="view-repos" className={`flex items-center justify-center ${heightClass} text-sm text-ink-faint`}>
                 {tr('repos.loadingRepositories')}
             </div>
         );
@@ -49,7 +49,7 @@ export function ReposView() {
     // — they never appear in the repos list.
     if (loading && state.selectedRepoId && !(myWorkEnabled && state.selectedRepoId === MY_WORK_WORKSPACE_ID) && !isRepoGroupWorkspaceId(state.selectedRepoId) && !findRepoBySelectionId(repos, state.selectedRepoId)) {
         return (
-            <div id="view-repos" className={`flex items-center justify-center ${heightClass} text-sm text-[#848484]`}>
+            <div id="view-repos" className={`flex items-center justify-center ${heightClass} text-sm text-ink-faint`}>
                 {tr('repos.loadingRepositories')}
             </div>
         );
@@ -69,16 +69,16 @@ export function ReposView() {
         <div id="view-repos" className={`flex ${heightClass} overflow-hidden`}>
             {isMyWork ? (
                 // ── My Work: notes-based workspace with sync/summary toolbar ──
-                <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-white dark:bg-[#1e1e1e] overflow-hidden">
+                <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-white dark:bg-page-dark overflow-hidden">
                     <MyWorkView />
                 </main>
             ) : isRepoGroup && !remoteGroupAvailable ? (
-                <main className="flex-1 flex items-center justify-center text-sm text-[#848484]">
+                <main className="flex-1 flex items-center justify-center text-sm text-ink-faint">
                     {loading ? tr('repos.loadingProject') : tr('repos.thisRemoteProjectIsUnavailable')}
                 </main>
             ) : isRepoGroup ? (
                 // ── Repo group: chat + notes across the member repos ──
-                <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-white dark:bg-[#1e1e1e] overflow-hidden">
+                <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-white dark:bg-page-dark overflow-hidden">
                     <RepoGroupView
                         key={state.selectedRepoId!}
                         workspaceId={getWorkspaceIdFromSelectionId(state.selectedRepoId!)}
@@ -87,31 +87,31 @@ export function ReposView() {
                 </main>
             ) : state.selectedRepoId && !selectedRepo && (!isMobile || /\/(chats|activity)\//.test(window.location.hash)) ? (
                 // A workspace the list does not carry (a sandbox's hidden one): show its chat, or say why not.
-                <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-white dark:bg-[#1e1e1e] overflow-hidden">
+                <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-white dark:bg-page-dark overflow-hidden">
                     <UnlistedWorkspaceChat key={state.selectedRepoId} selectionId={state.selectedRepoId} />
                 </main>
             ) : isMobile ? (
                 // ── Mobile: master-detail ──
                 hasSelection && selectedRepo ? (
                     <div className="flex-1 min-w-0 min-h-0 flex flex-col">
-                        <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-white dark:bg-[#1e1e1e] overflow-hidden">
+                        <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-white dark:bg-page-dark overflow-hidden">
                             <RepoDetail key={getRepoSelectionId(selectedRepo)} repo={selectedRepo} repos={repos} onRefresh={fetchRepos} />
                         </main>
                     </div>
                 ) : (
-                    <div className="flex-1 min-w-0 min-h-0 flex flex-col bg-[#f3f3f3] dark:bg-[#252526] overflow-hidden">
+                    <div className="flex-1 min-w-0 min-h-0 flex flex-col bg-panel dark:bg-panel-dark overflow-hidden">
                         <MobileScopeList repos={repos} />
                     </div>
                 )
             ) : (
                 // ── Tablet / Desktop: full-width content, repo selected via top-bar tabs ──
-                <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-white dark:bg-[#1e1e1e] overflow-hidden">
+                <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-white dark:bg-page-dark overflow-hidden">
                     {selectedRepo ? (
                         // Desktop uses a chromeless body because the remote chip and
                         // clone tabs live in the global TopBar.
                         <RepoDetail chromeless key={getRepoSelectionId(selectedRepo)} repo={selectedRepo} repos={repos} onRefresh={fetchRepos} />
                     ) : (
-                        <div id="repo-detail-empty" data-testid="repo-detail-empty" className="flex-1 flex items-center justify-center text-sm text-[#848484]">
+                        <div id="repo-detail-empty" data-testid="repo-detail-empty" className="flex-1 flex items-center justify-center text-sm text-ink-faint">
                             {tr('repos.selectARepositoryToViewDetails')}
                         </div>
                     )}

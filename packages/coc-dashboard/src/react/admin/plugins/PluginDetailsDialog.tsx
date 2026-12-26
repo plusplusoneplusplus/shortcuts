@@ -61,7 +61,7 @@ export function PluginDetailsDialog({ api, entry, installed, on, run, onChanged,
         <Dialog open onClose={onClose} title={title} trapFocus className="max-w-[600px]" footer={
             <div className="flex w-full flex-wrap items-center justify-end gap-2" data-testid="plugin-details-actions">
                 {installed && <>
-                    <Button variant="ghost" size="md" className="mr-auto text-[#b42318] dark:text-[#f08080]" disabled={busy} onClick={() => onRemove(installed)} data-testid="plugin-remove">{tr('admin.remove')}</Button>
+                    <Button variant="ghost" size="md" className="mr-auto !text-[#b42318] dark:!text-[#f08080]" disabled={busy} onClick={() => onRemove(installed)} data-testid="plugin-remove">{tr('admin.remove')}</Button>
                     {update && <Button loading={busy} onClick={() => { void act(() => api.update(id), tr('admin.updatedName', { name: title })); }} data-testid="plugin-details-update">{update}</Button>}
                 </>}
                 {readable && <>
@@ -76,7 +76,7 @@ export function PluginDetailsDialog({ api, entry, installed, on, run, onChanged,
                     <PluginIcon name={plugin.name} large />
                     <div className="min-w-0 flex-1">
                         <div className={cn('text-[13px]', MUTED)}>{facts.join(' · ')}</div>
-                        {plugin.homepage && <a className="text-[13px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]" href={plugin.homepage} target="_blank" rel="noopener noreferrer" data-testid="plugin-homepage">{tr('admin.viewSourceOrWebsite')}</a>}
+                        {plugin.homepage && <a className="text-[13px] text-accent hover:underline dark:text-accent-dark" href={plugin.homepage} target="_blank" rel="noopener noreferrer" data-testid="plugin-homepage">{tr('admin.viewSourceOrWebsite')}</a>}
                     </div>
                     {installed && <Switch checked={on} label={tr('admin.titleOnForAllChats', { title })} data-testid="plugin-details-toggle"
                         onChange={next => { void run(() => api.setEnabled(id, 'global', next ? null : false), tr(next ? 'admin.nameTurnedOn' : 'admin.nameTurnedOff', { name: title })); }} />}

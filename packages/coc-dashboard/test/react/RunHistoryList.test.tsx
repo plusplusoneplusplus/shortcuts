@@ -78,7 +78,7 @@ describe('RunHistoryList — flex layout', () => {
         expect(isoDate).toBeTruthy();
         expect(isoDate.textContent).toBe('2026-03-24 02:14:22');
         // ISO date is now muted (not monospace) per the redesign.
-        expect(isoDate.className).toMatch(/text-\[#656d76\]|text-\[#848484\]/);
+        expect(isoDate.className).toMatch(/text-gh-ink-soft|text-ink-faint/);
     });
 
     it('shows the reason a run failed', async () => {

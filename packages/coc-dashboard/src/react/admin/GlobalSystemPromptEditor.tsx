@@ -103,7 +103,7 @@ export function GlobalSystemPromptEditor({ onError }: GlobalSystemPromptEditorPr
     if (loading) {
         return (
             <section className="ar-card" data-testid="global-system-prompt-loading">
-                <div className="ar-card-body flex items-center gap-2 text-sm text-[#848484]">
+                <div className="ar-card-body flex items-center gap-2 text-sm text-ink-faint">
                     <Spinner size="sm" />{' '}{tr('admin.loadingGlobalPrompt')}
                 </div>
             </section>

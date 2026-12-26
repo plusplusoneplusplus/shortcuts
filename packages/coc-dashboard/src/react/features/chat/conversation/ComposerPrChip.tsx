@@ -52,8 +52,8 @@ export interface ComposerPrChipProps {
 
 const ROW_CLASS =
     'composer-pr-row flex min-w-0 flex-nowrap whitespace-nowrap items-center gap-2 px-3 py-1.5 text-xs ' +
-    'bg-[#f6f8fa] dark:bg-[#161b22] ' +
-    'border-b border-[#d0d7de] dark:border-[#3c3c3c]';
+    'bg-gh-panel dark:bg-[#161b22] ' +
+    'border-b border-gh-line dark:border-line-dark';
 
 function GitGlyph() {
     return (
@@ -73,7 +73,7 @@ function GitGlyph() {
 
 function PinGlyph() {
     return (
-        <span className="composer-pr-decoration shrink-0 text-[#57606a] dark:text-[#8b949e]" aria-hidden="true" title={tr('chat.pinnedToThisChat')}>
+        <span className="composer-pr-decoration shrink-0 text-gh-ink-strong dark:text-gh-ink-dark-soft" aria-hidden="true" title={tr('chat.pinnedToThisChat')}>
             <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M5.8 2.5h4.4M6.6 2.5l-.5 4.3L4 8.7h8L9.9 6.8l-.5-4.3" />
                 <path d="M8 8.7v4.8" />
@@ -88,7 +88,7 @@ function RefreshButton({ itemKey, onRefresh, refreshing }: { itemKey: string; on
             type="button"
             onClick={() => onRefresh(itemKey)}
             disabled={refreshing}
-            className="shrink-0 inline-flex h-[22px] w-[22px] items-center justify-center rounded-md border-none bg-transparent text-[#57606a] hover:bg-black/[0.05] hover:text-[#5b4bdb] dark:text-[#8b949e] dark:hover:bg-white/[0.08] dark:hover:text-[#8577f5] cursor-pointer leading-none disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent"
+            className="shrink-0 inline-flex h-[22px] w-[22px] items-center justify-center rounded-md border-none bg-transparent text-gh-ink-strong hover:bg-black/[0.05] hover:text-accent dark:text-gh-ink-dark-soft dark:hover:bg-white/[0.08] dark:hover:text-accent-dark cursor-pointer leading-none disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent"
             aria-label={tr('chat.refreshPullRequestStatus')}
             title={refreshing ? tr('chat.refreshing') : tr('chat.refreshStatus')}
             data-testid={`composer-pr-chip-refresh-${itemKey}`}
@@ -118,7 +118,7 @@ function DismissButton({ itemKey, onDismiss }: { itemKey: string; onDismiss: (ke
         <button
             type="button"
             onClick={() => onDismiss(itemKey)}
-            className="shrink-0 inline-flex h-[22px] w-[22px] items-center justify-center rounded-md border-none bg-transparent text-[#57606a] hover:bg-black/[0.05] hover:text-[#cf222e] dark:text-[#8b949e] dark:hover:bg-white/[0.08] dark:hover:text-[#f85149] cursor-pointer leading-none"
+            className="shrink-0 inline-flex h-[22px] w-[22px] items-center justify-center rounded-md border-none bg-transparent text-gh-ink-strong hover:bg-black/[0.05] hover:text-gh-danger dark:text-gh-ink-dark-soft dark:hover:bg-white/[0.08] dark:hover:text-[#f85149] cursor-pointer leading-none"
             aria-label={tr('chat.dismissPullRequest')}
             title={tr('common.dismiss')}
             data-testid={`composer-pr-chip-dismiss-${itemKey}`}
@@ -154,7 +154,7 @@ function AuthorLabel({ alias }: { alias: string }) {
     if (!alias) return null;
     return (
         <span
-            className="composer-pr-author min-w-0 max-w-[12rem] shrink-[10] truncate text-[#57606a] dark:text-[#8b949e]"
+            className="composer-pr-author min-w-0 max-w-[12rem] shrink-[10] truncate text-gh-ink-strong dark:text-gh-ink-dark-soft"
             data-testid="composer-pr-chip-author"
             title={alias}
         >
@@ -190,10 +190,10 @@ function ReviewersBadge({ item }: { item: PrStatusCardItem }) {
     const summary = summarizeReviewerApprovals(reviewers);
     const tone =
         summary.blockedCount > 0
-            ? 'bg-[#ffebe9] text-[#cf222e] dark:bg-[#f85149]/20 dark:text-[#f85149]'
+            ? 'bg-[#ffebe9] text-gh-danger dark:bg-[#f85149]/20 dark:text-[#f85149]'
             : summary.waitingCount > 0
                 ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-200'
-                : 'bg-[#dafbe1] text-[#1a7f37] dark:bg-[#238636]/25 dark:text-[#3fb950]';
+                : 'bg-[#dafbe1] text-[#1a7f37] dark:bg-[#238636]/25 dark:text-success-dark';
     const titleParts = [
         tr('chat.approvedOfTotalReviewersApproved', { approved: summary.approvedCount, total: summary.total }),
         summary.waitingCount > 0 ? tr('chat.waitingCountWaiting', { waitingCount: summary.waitingCount }) : '',
@@ -260,12 +260,12 @@ function ChecksBadge({ item, autoFix, autoMerge }: { item: PrStatusCardItem; aut
 
     const tone =
         s.failing > 0
-            ? 'bg-[#ffebe9] text-[#cf222e] dark:bg-[#f85149]/20 dark:text-[#f85149]'
+            ? 'bg-[#ffebe9] text-gh-danger dark:bg-[#f85149]/20 dark:text-[#f85149]'
             : s.warning > 0
                 ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-200'
                 : s.pending > 0
-                    ? 'bg-[#eeecfc] text-[#5b4bdb] dark:bg-[#8577f5]/25 dark:text-[#8577f5]'
-                    : 'bg-[#dafbe1] text-[#1a7f37] dark:bg-[#238636]/25 dark:text-[#3fb950]';
+                    ? 'bg-accent-tint text-accent dark:bg-accent-dark/25 dark:text-accent-dark'
+                    : 'bg-[#dafbe1] text-[#1a7f37] dark:bg-[#238636]/25 dark:text-success-dark';
     const glyph = s.failing > 0 ? '✕' : s.warning > 0 ? '⚠' : s.pending > 0 ? '●' : '✓';
 
     const detail = [
@@ -356,7 +356,7 @@ function ChecksBadge({ item, autoFix, autoMerge }: { item: PrStatusCardItem; aut
 function AutoFixOnBadge({ itemKey }: { itemKey: string }) {
     return (
         <span
-            className="composer-pr-badge shrink-0 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium bg-[#dafbe1] text-[#1a7f37] dark:bg-[#238636]/25 dark:text-[#3fb950]"
+            className="composer-pr-badge shrink-0 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium bg-[#dafbe1] text-[#1a7f37] dark:bg-[#238636]/25 dark:text-success-dark"
             data-testid={`composer-pr-chip-autofix-badge-${itemKey}`}
             title={tr('chat.ciAutoFixIsOnFor')}
             aria-label={tr('chat.ciAutoFixIsOnFor')}
@@ -389,7 +389,7 @@ function ViewLink({ target, itemKey }: { target: PrLinkTarget; itemKey: string }
         <a
             href={target.href}
             {...externalLinkAttrs(target.external)}
-            className="composer-pr-view shrink-0 inline-flex items-center gap-1 h-[22px] px-2 rounded-md bg-[#5b4bdb] text-white text-[11px] font-medium no-underline hover:bg-[#4a3bcc] dark:bg-[#5b4bdb] dark:hover:bg-[#8577f5]"
+            className="composer-pr-view shrink-0 inline-flex items-center gap-1 h-[22px] px-2 rounded-md bg-accent text-white text-[11px] font-medium no-underline hover:bg-accent-strong dark:bg-accent dark:hover:bg-accent-dark"
             data-testid={`composer-pr-chip-view-${itemKey}`}
             title={tr('chat.viewPullRequest')}
             aria-label={tr('chat.viewPullRequest')}
@@ -441,9 +441,9 @@ export function ComposerPrChip({ item, onDismiss, onRetry, onRefresh, refreshing
         return (
             <div ref={rowRef} className={ROW_CLASS} data-testid="composer-pr-chip" data-state="loading" data-pr-key={item.key}>
                 <GitGlyph />
-                <span className="shrink-0 font-mono text-[11px] font-medium text-[#57606a] dark:text-[#8b949e]">#{number}</span>
+                <span className="shrink-0 font-mono text-[11px] font-medium text-gh-ink-strong dark:text-gh-ink-dark-soft">#{number}</span>
                 <span className="h-3 min-w-0 flex-1 max-w-[12rem] animate-pulse rounded bg-[#d0d7de] dark:bg-[#30363d]" />
-                <span className="shrink-0 text-[#57606a] dark:text-[#8b949e]">{tr('common.loading')}</span>
+                <span className="shrink-0 text-gh-ink-strong dark:text-gh-ink-dark-soft">{tr('common.loading')}</span>
                 <DismissButton itemKey={item.key} onDismiss={onDismiss} />
             </div>
         );
@@ -453,14 +453,14 @@ export function ComposerPrChip({ item, onDismiss, onRetry, onRefresh, refreshing
         return (
             <div ref={rowRef} className={ROW_CLASS} data-testid="composer-pr-chip" data-state="error" data-pr-key={item.key} role="alert">
                 <GitGlyph />
-                <span className="shrink-0 font-mono text-[11px] font-medium text-[#57606a] dark:text-[#8b949e]">#{number}</span>
-                <span className="min-w-0 flex-1 truncate text-[#cf222e] dark:text-[#f85149]">
+                <span className="shrink-0 font-mono text-[11px] font-medium text-gh-ink-strong dark:text-gh-ink-dark-soft">#{number}</span>
+                <span className="min-w-0 flex-1 truncate text-gh-danger dark:text-[#f85149]">
                     {item.error || tr('chat.failedToLoadPullRequest')}
                 </span>
                 {onRetry && (
                     <button
                         type="button"
-                        className="shrink-0 rounded px-1.5 py-0.5 font-medium text-[#5b4bdb] dark:text-[#8577f5] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] cursor-pointer"
+                        className="shrink-0 rounded px-1.5 py-0.5 font-medium text-accent dark:text-accent-dark hover:bg-black/[0.05] dark:hover:bg-white/[0.08] cursor-pointer"
                         data-testid={`composer-pr-chip-retry-${item.key}`}
                         onClick={() => onRetry(item.key)}
                     >
@@ -484,14 +484,14 @@ export function ComposerPrChip({ item, onDismiss, onRetry, onRefresh, refreshing
             <a
                 href={linkTarget.href}
                 {...externalLinkAttrs(linkTarget.external)}
-                className="shrink-0 font-mono text-[11px] font-medium text-[#57606a] dark:text-[#8b949e] no-underline hover:text-[#5b4bdb] dark:hover:text-[#8577f5] hover:underline"
+                className="shrink-0 font-mono text-[11px] font-medium text-gh-ink-strong dark:text-gh-ink-dark-soft no-underline hover:text-accent dark:hover:text-accent-dark hover:underline"
                 data-testid={`composer-pr-chip-num-${item.key}`}
                 title={tr('chat.openFullPr')}
             >
                 #{number}
             </a>
             <span
-                className="min-w-0 flex-auto truncate font-semibold text-[#1f2328] dark:text-[#c9d1d9]"
+                className="min-w-0 flex-auto truncate font-semibold text-gh-ink dark:text-[#c9d1d9]"
                 data-testid="composer-pr-chip-title"
                 title={pr?.title}
             >
@@ -504,8 +504,8 @@ export function ComposerPrChip({ item, onDismiss, onRetry, onRefresh, refreshing
             {autoFix && autoFixState.armed && <AutoFixOnBadge itemKey={item.key} />}
             {diff && (
                 <span className="composer-pr-secondary shrink-0 font-mono text-[11px]" data-testid="composer-pr-chip-diff">
-                    <span className="font-semibold text-[#1a7f37] dark:text-[#3fb950]">+{diff.additions}</span>{' '}
-                    <span className="font-semibold text-[#cf222e] dark:text-[#f85149]">−{diff.deletions}</span>
+                    <span className="font-semibold text-[#1a7f37] dark:text-success-dark">+{diff.additions}</span>{' '}
+                    <span className="font-semibold text-gh-danger dark:text-[#f85149]">−{diff.deletions}</span>
                 </span>
             )}
             {onRefresh && <RefreshButton itemKey={item.key} onRefresh={onRefresh} refreshing={refreshing} />}

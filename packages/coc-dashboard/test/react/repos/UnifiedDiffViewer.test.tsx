@@ -85,8 +85,8 @@ describe('UnifiedDiffViewer — container styling', () => {
     it('outer container carries a readable base foreground for both modes', () => {
         render(<UnifiedDiffViewer diff={SIMPLE_DIFF} data-testid="udiff" />);
         const cls = screen.getByTestId('udiff').className;
-        expect(cls).toContain('text-[#1e1e1e]');
-        expect(cls).toContain('dark:text-[#cccccc]');
+        expect(cls).toContain('text-ink');
+        expect(cls).toContain('dark:text-ink-dark');
     });
 });
 

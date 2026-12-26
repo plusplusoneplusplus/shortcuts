@@ -22,13 +22,13 @@ export function visibleSteps(steps: readonly ChecklistStep[], limit = CHECKLIST_
 function StepIcon({ status }: { status: ChecklistStep['status'] }) {
     if (status === 'done') {
         return (
-            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" className="flex-none text-[#1a7f37] dark:text-[#3fb950]">
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" className="flex-none text-[#1a7f37] dark:text-success-dark">
                 <circle cx="8" cy="8" r="7" fill="currentColor" /><path d="M4.8 8.2 7 10.3l4.2-4.6" fill="none" stroke="white" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
         );
     }
     if (status === 'in_progress') {
-        return <span aria-hidden="true" className="h-3.5 w-3.5 flex-none animate-spin rounded-full border-[1.5px] border-[#5b4bdb] border-t-transparent" />;
+        return <span aria-hidden="true" className="h-3.5 w-3.5 flex-none animate-spin rounded-full border-[1.5px] border-accent border-t-transparent" />;
     }
     return <span aria-hidden="true" className="h-3.5 w-3.5 flex-none rounded-full border-[1.5px] border-[#a0a0a0]" />;
 }
@@ -43,11 +43,11 @@ export function ChecklistCard({ checklist }: { checklist: Checklist }) {
     const hidden = steps.length - shown.length;
     return (
         <section aria-label={checklist.title ?? tr('chat.progress')} data-testid="chat-checklist-card"
-            className="rounded-xl border border-[#e0e0e0] bg-white px-3.5 py-3 text-[13px] dark:border-[#3c3c3c] dark:bg-[#252526]">
+            className="rounded-xl border border-line bg-white px-3.5 py-3 text-[13px] dark:border-line-dark dark:bg-panel-dark">
             {/* Provider todo lists carry no title: the steps alone, like the Claude app. */}
             {checklist.title && (
                 <div className="mb-2 flex items-baseline justify-between gap-3">
-                    <span className="truncate font-medium text-[#1e1e1e] dark:text-[#e0e0e0]">{checklist.title}</span>
+                    <span className="truncate font-medium text-ink dark:text-[#e0e0e0]">{checklist.title}</span>
                     <span className="flex-none text-[11.5px] text-[#8a8a8a]" data-testid="chat-checklist-count">{tr('chat.doneOfCountDone', { done, count: steps.length })}</span>
                 </div>
             )}
@@ -57,14 +57,14 @@ export function ChecklistCard({ checklist }: { checklist: Checklist }) {
                         <span className="mt-[3px] flex"><StepIcon status={step.status} /></span>
                         <span className="sr-only">{STATUS_LABEL[step.status]}: </span>
                         <span className={cn('min-w-0 break-words',
-                            step.status === 'done' ? 'text-[#8a8a8a] line-through' : 'text-[#1e1e1e] dark:text-[#e0e0e0]',
+                            step.status === 'done' ? 'text-[#8a8a8a] line-through' : 'text-ink dark:text-[#e0e0e0]',
                             step.status === 'in_progress' && 'font-medium')}>{step.text}</span>
                     </li>
                 ))}
             </ol>
             {(hidden > 0 || expanded) && steps.length > CHECKLIST_VISIBLE_STEPS && (
                 <button type="button" onClick={() => setExpanded(e => !e)} data-testid="chat-checklist-toggle"
-                    className="mt-2 text-[12px] text-[#616161] hover:underline dark:text-[#a0a0a0]">
+                    className="mt-2 text-[12px] text-ink-soft hover:underline dark:text-ink-dark-soft">
                     {expanded ? tr('common.showLess') : tr('chat.showHiddenMore', { hidden })}
                 </button>
             )}

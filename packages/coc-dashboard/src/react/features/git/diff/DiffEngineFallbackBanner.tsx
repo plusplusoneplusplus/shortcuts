@@ -16,14 +16,14 @@ export function DiffEngineFallbackBanner({ reason, onRetry }: DiffEngineFallback
     return (
         <div
             role="status"
-            className="flex items-center gap-2 px-3 py-1.5 mb-1 text-xs rounded bg-[#f6f8fa] dark:bg-[#2d2d30] text-[#616161] dark:text-[#bbb] border border-[#e0e0e0] dark:border-[#3c3c3c]"
+            className="flex items-center gap-2 px-3 py-1.5 mb-1 text-xs rounded bg-gh-panel dark:bg-[#2d2d30] text-ink-soft dark:text-[#bbb] border border-line dark:border-line-dark"
             data-testid="diff-engine-fallback-banner"
             data-reason={reason}
         >
             <span className="flex-1">{FALLBACK_REASON_MESSAGE[reason]}</span>
             {onRetry && isRetryableFallback(reason) && (
                 <button
-                    className="text-[#0366d6] dark:text-[#8577f5] underline hover:no-underline font-medium"
+                    className="text-[#0366d6] dark:text-accent-dark underline hover:no-underline font-medium"
                     onClick={onRetry}
                     data-testid="diff-engine-fallback-retry"
                 >

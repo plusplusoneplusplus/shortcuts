@@ -11,7 +11,7 @@ export function BotManagementBadge({ control, compact = false }: { control: unkn
             aria-label={label}
             title={label}
             data-testid="bot-management-badge"
-            className="inline-flex shrink-0 items-center gap-1 rounded border border-[#d0d0d0] dark:border-[#505050] bg-[#f3f3f3] dark:bg-[#2d2d2d] px-1 py-0.5 text-[10px] leading-none text-[#616161] dark:text-[#bbbbbb]"
+            className="inline-flex shrink-0 items-center gap-1 rounded border border-line-strong dark:border-[#505050] bg-panel dark:bg-raised-dark px-1 py-0.5 text-[10px] leading-none text-ink-soft dark:text-[#bbbbbb]"
         >
             <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
                 <path d="M8 1v3M6 1h4M2 7H1v4h1m12-4h1v4h-1" />

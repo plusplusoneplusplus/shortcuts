@@ -74,13 +74,13 @@ export function MarkdownFileView({ content, range, codeTestId, resolveImage }: {
 
     return (
         <div className="flex flex-col h-full min-h-0" data-testid="source-canvas-markdown-view">
-            <div className="shrink-0 flex items-center justify-end px-2 py-1 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
+            <div className="shrink-0 flex items-center justify-end px-2 py-1 border-b border-line dark:border-line-dark">
                 <button
                     type="button"
                     data-testid="source-canvas-md-toggle"
                     onClick={() => setRaw((v) => !v)}
                     aria-pressed={raw}
-                    className="text-xs px-2 py-0.5 rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
+                    className="text-xs px-2 py-0.5 rounded text-ink-faint hover:text-ink dark:hover:text-ink-dark hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
                 >
                     {raw ? tr('shared.rendered') : tr('shared.raw')}
                 </button>
@@ -100,7 +100,7 @@ export function MarkdownFileView({ content, range, codeTestId, resolveImage }: {
                 ) : (
                     <div
                         ref={containerRef}
-                        className="markdown-body md-document text-sm p-4 text-[#1e1e1e] dark:text-[#cccccc]"
+                        className="markdown-body md-document text-sm p-4 text-ink dark:text-ink-dark"
                         data-testid="source-canvas-markdown"
                         dangerouslySetInnerHTML={{ __html: html }}
                     />

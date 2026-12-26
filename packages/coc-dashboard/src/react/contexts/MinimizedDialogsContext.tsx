@@ -140,27 +140,27 @@ export function MinimizedDialogsTray() {
                 <div
                     key={entry.id}
                     data-testid={`minimized-pill-${entry.id}`}
-                    className="flex items-center gap-2 px-4 py-2.5 rounded-lg shadow-lg border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] cursor-pointer hover:shadow-xl transition-shadow pointer-events-auto select-none"
+                    className="flex items-center gap-2 px-4 py-2.5 rounded-lg shadow-lg border border-line dark:border-line-dark bg-white dark:bg-panel-dark cursor-pointer hover:shadow-xl transition-shadow pointer-events-auto select-none"
                     onClick={entry.onRestore}
                 >
-                    <span className="text-sm font-medium text-[#1e1e1e] dark:text-[#cccccc]">
+                    <span className="text-sm font-medium text-ink dark:text-ink-dark">
                         {entry.icon} {entry.label}
                     </span>
                     {entry.preview && (
-                        <span className="text-xs text-[#848484] max-w-[160px] truncate">
+                        <span className="text-xs text-ink-faint max-w-[160px] truncate">
                             ▪ &ldquo;{entry.preview}&rdquo;
                         </span>
                     )}
                     {entry.extra}
                     <span
-                        className="ml-1 text-xs text-[#5b4bdb] dark:text-[#8577f5] hover:underline"
+                        className="ml-1 text-xs text-accent dark:text-accent-dark hover:underline"
                         onClick={e => { e.stopPropagation(); entry.onRestore(); }}
                     >
                         {tr('layout.restore')}
                     </span>
                     {entry.onClose && (
                         <button
-                            className="ml-1 text-xs text-[#848484] hover:text-red-500 focus:outline-none"
+                            className="ml-1 text-xs text-ink-faint hover:text-red-500 focus:outline-none"
                             onClick={e => { e.stopPropagation(); entry.onClose!(); }}
                             aria-label={tr('layout.closeLabel', { label: entry.label })}
                             title={tr('common.close')}

@@ -67,7 +67,7 @@ export function AttachedContextPreviews({ items, onRemove, className, ...props }
                 <div
                     key={item.id}
                     className={cn(
-                        'flex items-center gap-1.5 px-2.5 py-1.5 rounded border text-xs text-[#1e1e1e] dark:text-[#cccccc]',
+                        'flex items-center gap-1.5 px-2.5 py-1.5 rounded border text-xs text-ink dark:text-ink-dark',
                         item.kind === 'ralph-session'
                             ? 'border-purple-300 dark:border-purple-700 bg-purple-50 dark:bg-purple-950/30'
                             : item.kind === 'diff-selection'
@@ -76,7 +76,7 @@ export function AttachedContextPreviews({ items, onRemove, className, ...props }
                                 ? 'border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/30'
                             : isPointerContextItem(item)
                                 ? 'border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-sky-950/30'
-                                : 'border-[#d0d0d0] dark:border-[#3c3c3c] bg-[#f5f5f5] dark:bg-[#2d2d2d]',
+                                : 'border-line-strong dark:border-line-dark bg-[#f5f5f5] dark:bg-raised-dark',
                     )}
                     data-testid={item.kind === 'session'
                         ? 'attached-session-context-chip'
@@ -101,7 +101,7 @@ export function AttachedContextPreviews({ items, onRemove, className, ...props }
                                 ? 'text-indigo-700 dark:text-indigo-300'
                             : isPointerContextItem(item)
                                 ? 'text-sky-700 dark:text-sky-300'
-                                : 'text-[#848484]',
+                                : 'text-ink-faint',
                     )}>
                         {item.kind === 'session'
                             ? tr('ui.session')
@@ -115,12 +115,12 @@ export function AttachedContextPreviews({ items, onRemove, className, ...props }
                                     ? getPointerContextLabel(item)
                                     : item.role === 'user' ? tr('ui.you') : tr('ui.assistant')}
                     </span>
-                    <span className="flex-1 min-w-0 truncate text-[#1e1e1e] dark:text-[#cccccc]">
+                    <span className="flex-1 min-w-0 truncate text-ink dark:text-ink-dark">
                         {item.kind === 'session' ? (
                             <>
                                 <span className="font-medium">{item.title}</span>
                                 <span
-                                    className="ml-1 text-[#848484]"
+                                    className="ml-1 text-ink-faint"
                                     data-testid="attached-session-context-meta"
                                 >
                                     {item.status} · {item.lastActivityAt} · {shortenSessionProcessId(item.sourceProcessId)}
@@ -181,7 +181,7 @@ export function AttachedContextPreviews({ items, onRemove, className, ...props }
                         onClick={() => onRemove(item.id)}
                         title={tr('ui.removeContext')}
                         aria-label={tr('ui.removeContext')}
-                        className="shrink-0 w-5 h-5 flex items-center justify-center rounded bg-transparent border-none text-[#848484] hover:text-[#f14c4c] cursor-pointer text-sm"
+                        className="shrink-0 w-5 h-5 flex items-center justify-center rounded bg-transparent border-none text-ink-faint hover:text-danger-bright cursor-pointer text-sm"
                         data-testid="attached-context-remove"
                     >
                         ×

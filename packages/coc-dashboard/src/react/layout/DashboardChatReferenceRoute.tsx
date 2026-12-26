@@ -94,7 +94,7 @@ export function DashboardChatReferenceRoute({ hash }: { hash: string }) {
         // a sandbox, select an unrelated workspace, or enable execution controls.
         return (
             <div className="flex min-h-0 flex-1 flex-col" data-testid="chat-reference-transcript">
-                <p className="m-0 px-4 py-2 text-[12px] text-[#616161] dark:text-[#a0a0a0]">{tr('layout.readOnlyChatOpenItsProject')}</p>
+                <p className="m-0 px-4 py-2 text-[12px] text-ink-soft dark:text-ink-dark-soft">{tr('layout.readOnlyChatOpenItsProject')}</p>
                 <Suspense fallback={<div role="status" className="p-6">{tr('layout.loadingChat')}</div>}>
                     <WorkspaceChatView key={`${hash}|${topology.revision}`} taskId={processId}
                         owner={unlistedOwner} readOnly />
@@ -105,17 +105,17 @@ export function DashboardChatReferenceRoute({ hash }: { hash: string }) {
 
     const retry = (
         <button type="button" onClick={() => setAttempt(value => value + 1)} data-testid="chat-reference-retry"
-            className="rounded-md border border-[#e0e0e0] px-3 py-1 text-[13px] text-[#333] hover:bg-[#f3f3f3] dark:border-[#3c3c3c] dark:text-[#d0d0d0] dark:hover:bg-[#2a2a2a]">
+            className="rounded-md border border-line px-3 py-1 text-[13px] text-[#333] hover:bg-panel dark:border-line-dark dark:text-[#d0d0d0] dark:hover:bg-hover-dark-soft">
             {tr('common.retry')}
         </button>
     );
     return <div role="status" aria-live="polite" data-testid="chat-reference-route"
-        className="flex flex-col items-start gap-3 p-6 text-[13px] text-[#616161] dark:text-[#a0a0a0]">
+        className="flex flex-col items-start gap-3 p-6 text-[13px] text-ink-soft dark:text-ink-dark-soft">
         {checking ? tr('layout.checkingReferencedChatOrArtifact') : goneFrom !== null ? <>
-            <p className="m-0 max-w-[560px] text-[#1e1e1e] dark:text-[#e0e0e0]" data-testid="chat-reference-gone">{tr('layout.thisChatsWorkspaceIsNoLonger', { goneFrom })}</p>
+            <p className="m-0 max-w-[560px] text-ink dark:text-[#e0e0e0]" data-testid="chat-reference-gone">{tr('layout.thisChatsWorkspaceIsNoLonger', { goneFrom })}</p>
             {retry}
         </> : <>
-            <p className="m-0 max-w-[560px] text-[#1e1e1e] dark:text-[#e0e0e0]">{tr('layout.referencedChatOrArtifactUnavailableReconnect')}</p>
+            <p className="m-0 max-w-[560px] text-ink dark:text-[#e0e0e0]">{tr('layout.referencedChatOrArtifactUnavailableReconnect')}</p>
             {retry}
         </>}
     </div>;

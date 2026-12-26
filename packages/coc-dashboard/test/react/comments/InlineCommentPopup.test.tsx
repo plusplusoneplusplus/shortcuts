@@ -293,8 +293,8 @@ describe('InlineCommentPopup', () => {
         const suggestionChip = screen.getByTestId('category-chip-suggestion');
         const generalChip = screen.getByTestId('category-chip-general');
 
-        expect(suggestionChip.className).toContain('bg-[#5b4bdb]');
-        expect(generalChip.className).not.toContain('bg-[#5b4bdb]');
+        expect(suggestionChip.className).toContain('bg-accent');
+        expect(generalChip.className).not.toContain('bg-accent');
     });
 
     it('does not close on click outside', () => {

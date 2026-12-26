@@ -104,8 +104,8 @@ function toggleClassName(active: boolean): string {
     return cn(
         'px-1 py-0.5 rounded text-[11px] leading-none font-mono border cursor-pointer transition-colors',
         active
-            ? 'bg-[#5b4bdb] text-white border-[#5b4bdb]'
-            : 'bg-transparent text-[#848484] border-transparent hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',
+            ? 'bg-accent text-white border-accent'
+            : 'bg-transparent text-ink-faint border-transparent hover:text-ink dark:hover:text-ink-dark',
     );
 }
 
@@ -138,10 +138,10 @@ export function SearchBar({
     };
 
     const fieldClassName = cn(
-        'w-full pr-7 py-2.5 lg:py-1.5 text-base lg:text-sm rounded border border-[#e0e0e0] bg-white',
+        'w-full pr-7 py-2.5 lg:py-1.5 text-base lg:text-sm rounded border border-line bg-white',
         leftGutter ? 'pl-6' : 'pl-2',
-        'dark:border-[#3c3c3c] dark:bg-[#3c3c3c] dark:text-[#cccccc]',
-        'focus:outline-none focus:border-[#5b4bdb]',
+        'dark:border-line-dark dark:bg-line-dark dark:text-ink-dark',
+        'focus:outline-none focus:border-accent',
         multiline && 'resize-none overflow-x-auto overflow-y-auto whitespace-pre leading-5 font-mono',
     );
 

@@ -22,7 +22,7 @@ vi.mock('../../../../src/react/ui', () => ({
         return (
             <button
                 disabled={disabled}
-                className={steering ? 'bg-[#e8912d] hover:bg-[#c97a25]' : 'bg-[#5b4bdb] hover:bg-[#4a3bcc]'}
+                className={steering ? 'bg-[#e8912d] hover:bg-[#c97a25]' : 'bg-accent hover:bg-accent-strong'}
                 onClick={() => onSend(steering ? 'immediate' : 'enqueue')}
                 data-testid={testId}
                 title={steering ? 'Release Ctrl to queue instead' : 'Send (Enter) · Ctrl+Enter to steer AI · Shift+Enter for newline'}
@@ -38,7 +38,7 @@ vi.mock('../../../../src/react/ui', () => ({
         return (
             <button
                 disabled={disabled}
-                className={steering ? 'bg-[#e8912d] text-white hover:bg-[#c97a25] border border-transparent' : 'bg-white border border-[#d0d0d0]'}
+                className={steering ? 'bg-[#e8912d] text-white hover:bg-[#c97a25] border border-transparent' : 'bg-white border border-line-strong'}
                 onClick={() => onSend(steering ? 'immediate' : 'enqueue')}
                 data-testid={testId}
                 title={steering ? 'Release Ctrl to queue instead' : 'Send (Enter) · Ctrl+Enter to steer AI · Shift+Enter for newline'}

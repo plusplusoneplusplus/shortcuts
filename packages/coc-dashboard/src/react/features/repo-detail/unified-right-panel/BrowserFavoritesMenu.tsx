@@ -7,9 +7,9 @@ import { NativeViewIcon, nativeViewIconButton, nativeViewToolbarButton } from '.
 import { tr } from '../../../../i18n';
 
 const item = `w-full truncate text-left ${nativeViewToolbarButton}`;
-const heading = 'px-2 pb-0.5 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#616161] dark:text-[#9d9d9d]';
-const muted = 'px-2 py-1 text-[#616161] dark:text-[#9d9d9d]';
-const failure = 'px-2 py-1 text-[#a1260d] dark:text-[#f48771]';
+const heading = 'px-2 pb-0.5 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-soft dark:text-ink-dark-muted';
+const muted = 'px-2 py-1 text-ink-soft dark:text-ink-dark-muted';
+const failure = 'px-2 py-1 text-[#a1260d] dark:text-danger-dark';
 
 /** Star menu for desktop favorites (installation-wide) and most-visited domains (derived from history in main). */
 export function BrowserFavoritesMenu({ open, onOpenChange, favorites, history, currentPage, onOpen }: {
@@ -135,7 +135,7 @@ export function BrowserFavoritesMenu({ open, onOpenChange, favorites, history, c
                 data-native-view-overlay
                 data-testid="browser-favorites-menu"
                 style={position}
-                className="fixed z-50 w-72 max-w-[calc(100vw-8px)] max-h-[60vh] overflow-auto rounded border border-[#c8c8c8] bg-white p-1 text-xs text-[#1f1f1f] shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#cccccc]"
+                className="fixed z-50 w-72 max-w-[calc(100vw-8px)] max-h-[60vh] overflow-auto rounded border border-[#c8c8c8] bg-white p-1 text-xs text-[#1f1f1f] shadow-lg dark:border-line-dark dark:bg-panel-dark dark:text-ink-dark"
                 onBlur={event => {
                     const next = event.relatedTarget as Node | null;
                     if (next && !event.currentTarget.contains(next) && !triggerRef.current?.contains(next)) onOpenChange(false);

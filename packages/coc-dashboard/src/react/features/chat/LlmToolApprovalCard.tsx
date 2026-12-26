@@ -25,7 +25,7 @@ export interface LlmToolApprovalCardProps {
 export const FOLD_LINE_LIMIT = 20;
 
 const ARGS_CLASS =
-    'mt-1 block max-w-full overflow-x-auto whitespace-pre-wrap break-all rounded border border-sky-300/70 bg-white px-2 py-1 font-mono text-[12px] leading-5 text-[#1e1e1e] dark:border-sky-500/30 dark:bg-[#1e1e1e] dark:text-[#e0e0e0]';
+    'mt-1 block max-w-full overflow-x-auto whitespace-pre-wrap break-all rounded border border-sky-300/70 bg-white px-2 py-1 font-mono text-[12px] leading-5 text-ink dark:border-sky-500/30 dark:bg-page-dark dark:text-[#e0e0e0]';
 
 const LABEL_CLASS = 'text-[11px] font-semibold uppercase tracking-wide text-sky-800/80 dark:text-sky-200/80';
 
@@ -61,7 +61,7 @@ export function LlmToolApprovalCard({ approval }: LlmToolApprovalCardProps) {
                     <button
                         type="button"
                         onClick={() => setExpanded(v => !v)}
-                        className="mt-1 text-[11px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]"
+                        className="mt-1 text-[11px] text-accent hover:underline dark:text-accent-dark"
                         data-testid="llm-tool-approval-args-toggle"
                     >
                         {expanded ? tr('common.showLess') : tr('chat.showCountMoreLines', { count: hiddenCount })}

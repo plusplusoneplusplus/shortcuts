@@ -702,7 +702,7 @@ export function MarkdownReviewEditor({
 
     if (error) {
         return (
-            <div className="p-4 text-sm text-[#f14c4c]">{error}</div>
+            <div className="p-4 text-sm text-danger-bright">{error}</div>
         );
     }
 
@@ -734,7 +734,7 @@ export function MarkdownReviewEditor({
 
     return (
         <div className="flex h-full flex-1 overflow-hidden min-h-0 min-w-0">
-            <div className="flex h-full flex-1 overflow-hidden min-h-0 min-w-0 bg-white dark:bg-[#1e1e1e]">
+            <div className="flex h-full flex-1 overflow-hidden min-h-0 min-w-0 bg-white dark:bg-page-dark">
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                     {/* ── Mode toggle toolbar ── */}
                     <ModeToggleToolbar<ReviewViewMode>
@@ -803,7 +803,7 @@ export function MarkdownReviewEditor({
                             <div
                                 ref={previewRef}
                                 id="task-preview-body"
-                                className="markdown-body text-sm text-[#1e1e1e] dark:text-[#cccccc]"
+                                className="markdown-body text-sm text-ink dark:text-ink-dark"
                                 data-source-file={filePath}
                                 dangerouslySetInnerHTML={{ __html: html }}
                                 onContextMenu={handleContextMenu}
@@ -839,7 +839,7 @@ export function MarkdownReviewEditor({
             {/* Mobile: floating Comments toggle button */}
             {isMobile && showCommentListPanel && (
                 <button
-                    className="fixed bottom-20 right-4 z-[9000] flex items-center gap-1.5 bg-[#5b4bdb] text-white text-sm font-medium px-3 py-2 rounded-full shadow-lg"
+                    className="fixed bottom-20 right-4 z-[9000] flex items-center gap-1.5 bg-accent text-white text-sm font-medium px-3 py-2 rounded-full shadow-lg"
                     onClick={() => setMobileSidebarOpen(o => !o)}
                     aria-label={tr('shared.commentsCount', { count: comments.length })}
                     data-testid="mobile-comments-toggle"
@@ -885,25 +885,25 @@ export function MarkdownReviewEditor({
 
             {mobileActionBarVisible && savedSelection && (
                 <div
-                    className="fixed z-[10004] flex items-center gap-1 bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c] shadow-lg rounded-lg px-2 py-1.5"
+                    className="fixed z-[10004] flex items-center gap-1 bg-white dark:bg-panel-dark border border-line dark:border-line-dark shadow-lg rounded-lg px-2 py-1.5"
                     style={{ top: mobileActionBarPos.top, left: mobileActionBarPos.left }}
                     data-testid="mobile-selection-action-bar"
                 >
                     <button
-                        className="flex items-center gap-1 px-2 py-1 text-sm text-[#1e1e1e] dark:text-[#cccccc] rounded hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 whitespace-nowrap"
+                        className="flex items-center gap-1 px-2 py-1 text-sm text-ink dark:text-ink-dark rounded hover:bg-accent/10 dark:hover:bg-accent-dark/10 whitespace-nowrap"
                         onClick={handleAddCommentFromMenu}
                     >
                         {tr('shared.comment')}
                     </button>
-                    <div className="w-px h-4 bg-[#e0e0e0] dark:bg-[#3c3c3c]" />
+                    <div className="w-px h-4 bg-line dark:bg-line-dark" />
                     <button
-                        className="flex items-center gap-1 px-2 py-1 text-sm text-[#1e1e1e] dark:text-[#cccccc] rounded hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 whitespace-nowrap"
+                        className="flex items-center gap-1 px-2 py-1 text-sm text-ink dark:text-ink-dark rounded hover:bg-accent/10 dark:hover:bg-accent-dark/10 whitespace-nowrap"
                         onClick={() => { dismissMobileActionBar(); handleAskAIFromSelection(DASHBOARD_AI_COMMANDS[0]?.id ?? ''); }}
                     >
                         {tr('shared.askAi2')}
                     </button>
                     <button
-                        className="ml-1 p-1 text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]"
+                        className="ml-1 p-1 text-ink-faint hover:text-ink dark:hover:text-ink-dark"
                         onClick={dismissMobileActionBar}
                         aria-label={tr('common.dismiss')}
                     >

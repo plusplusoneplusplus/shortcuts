@@ -200,18 +200,18 @@ export function ImplementPlanCard({
     const hasRuns = filteredRuns.length > 0;
 
     return (
-        <div className="border-t border-[#e0e0e0] dark:border-[#3c3c3c] px-4 py-3" data-testid="implement-plan-card">
-            <div className="rounded-md border border-[#d0d7de] dark:border-[#3c3c3c] bg-[#f6f8fa] dark:bg-[#161b22] shadow-sm">
+        <div className="border-t border-line dark:border-line-dark px-4 py-3" data-testid="implement-plan-card">
+            <div className="rounded-md border border-gh-line dark:border-line-dark bg-gh-panel dark:bg-[#161b22] shadow-sm">
                 {/* ── Compact single-row header (PR-banner style) ── */}
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 py-1.5">
                     <span className="shrink-0" aria-hidden="true">🚀</span>
-                    <span className="shrink-0 text-xs font-semibold text-[#1f2328] dark:text-[#c9d1d9]">
+                    <span className="shrink-0 text-xs font-semibold text-gh-ink dark:text-[#c9d1d9]">
                         {tr('chat.implementThisPlan')}
                     </span>
                     {canOpenPlanFile ? (
                         <button
                             type="button"
-                            className="min-w-0 flex-1 truncate text-left text-[11px] font-mono text-[#5b4bdb] dark:text-[#8577f5] underline decoration-dotted underline-offset-2 hover:text-[#4a3bcc] dark:hover:text-[#79c0ff] focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50"
+                            className="min-w-0 flex-1 truncate text-left text-[11px] font-mono text-accent dark:text-accent-dark underline decoration-dotted underline-offset-2 hover:text-accent-strong dark:hover:text-[#79c0ff] focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
                             data-testid="implement-plan-card-path"
                             onClick={() => onOpenPlanFile?.(activePlanFilePath)}
                             title={tr('chat.openThisPlanInTheSide', { activePlanFilePath })}
@@ -221,7 +221,7 @@ export function ImplementPlanCard({
                         </button>
                     ) : (
                         <span
-                            className="min-w-0 flex-1 truncate text-[11px] font-mono text-[#848484]"
+                            className="min-w-0 flex-1 truncate text-[11px] font-mono text-ink-faint"
                             title={tr('chat.startANewAutopilotSessionTo', { activePlanFilePath })}
                         >
                             {activePlanFilePath}
@@ -230,7 +230,7 @@ export function ImplementPlanCard({
 
                     {showFileSelector && (
                         <div className="flex shrink-0 items-center gap-1" data-testid="implement-plan-card-file">
-                            <label htmlFor="implement-plan-card-file-select" className="text-[11px] text-[#57606a] dark:text-[#8b949e]">
+                            <label htmlFor="implement-plan-card-file-select" className="text-[11px] text-gh-ink-strong dark:text-gh-ink-dark-soft">
                                 {tr('chat.plan')}
                             </label>
                             <select
@@ -238,7 +238,7 @@ export function ImplementPlanCard({
                                 data-testid="implement-plan-card-file-select"
                                 value={selectedPlanFile}
                                 onChange={(event) => setSelectedPlanFile(event.target.value)}
-                                className="max-w-[12rem] truncate rounded border border-[#d0d7de] bg-white px-1 py-0.5 text-[11px] text-[#1f2328] dark:border-[#3c3c3c] dark:bg-[#0d1117] dark:text-[#c9d1d9]"
+                                className="max-w-[12rem] truncate rounded border border-gh-line bg-white px-1 py-0.5 text-[11px] text-gh-ink dark:border-line-dark dark:bg-[#0d1117] dark:text-[#c9d1d9]"
                             >
                                 {planFiles.map(filePath => (
                                     <option key={filePath} value={filePath}>{planFileBasename(filePath)}</option>
@@ -253,7 +253,7 @@ export function ImplementPlanCard({
                             data-testid="implement-plan-card-status-pill"
                             onClick={() => onViewRun?.(latestRun.processId, latestRun.targetWorkspaceId)}
                             title={tr('chat.startedEnqueuedAtValueValue2', { enqueuedAt: formatRelativeTime(latestRun.enqueuedAt), value: filteredRuns.length > 1 ? ` ${tr('chat.countRunsTotal', { count: filteredRuns.length })}` : '', value2: describeRunTarget(latestRun) ? ` · ${describeRunTarget(latestRun)}` : '' })}
-                            className="inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium bg-black/[0.04] dark:bg-white/[0.06] text-[#57606a] dark:text-[#8b949e] hover:bg-black/[0.08] dark:hover:bg-white/[0.1]"
+                            className="inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium bg-black/[0.04] dark:bg-white/[0.06] text-gh-ink-strong dark:text-gh-ink-dark-soft hover:bg-black/[0.08] dark:hover:bg-white/[0.1]"
                         >
                             <span data-testid="implement-plan-card-view-btn" className="contents">
                                 {STATUS_CONFIG[latestRun.liveStatus].emoji} {STATUS_CONFIG[latestRun.liveStatus].label}
@@ -269,7 +269,7 @@ export function ImplementPlanCard({
                             target="_blank"
                             rel="noopener noreferrer"
                             data-testid="implement-plan-card-pr-link"
-                            className="shrink-0 text-[11px] font-medium text-[#5b4bdb] dark:text-[#8577f5] hover:underline"
+                            className="shrink-0 text-[11px] font-medium text-accent dark:text-accent-dark hover:underline"
                         >
                             {latestRun.prNumber !== undefined ? tr('chat.prPrNumber', { prNumber: latestRun.prNumber }) : tr('chat.pr')}
                         </a>
@@ -292,19 +292,19 @@ export function ImplementPlanCard({
                 </div>
 
                 {filteredRuns.length > 1 && (
-                    <div className="border-t border-[#d0d7de] dark:border-[#3c3c3c] px-2.5 py-1">
+                    <div className="border-t border-gh-line dark:border-line-dark px-2.5 py-1">
                         <button
                             type="button"
                             data-testid="implement-plan-card-expand-btn"
                             onClick={() => setExpanded(!expanded)}
-                            className="text-[11px] text-[#57606a] dark:text-[#8b949e] hover:text-[#1f2328] dark:hover:text-[#c9d1d9]"
+                            className="text-[11px] text-gh-ink-strong dark:text-gh-ink-dark-soft hover:text-gh-ink dark:hover:text-[#c9d1d9]"
                         >
                             {expanded ? tr('chat.hideRuns') : tr('chat.showAllCountRuns', { count: filteredRuns.length })}
                         </button>
                         {expanded && (
                             <div className="mt-1 space-y-1" data-testid="implement-plan-card-run-list">
                                 {[...filteredRuns].reverse().map((run, i) => (
-                                    <div key={run.processId + '-' + i} className="flex items-center gap-2 text-[11px] text-[#57606a] dark:text-[#8b949e]">
+                                    <div key={run.processId + '-' + i} className="flex items-center gap-2 text-[11px] text-gh-ink-strong dark:text-gh-ink-dark-soft">
                                         <span>{STATUS_CONFIG[run.liveStatus].emoji} {STATUS_CONFIG[run.liveStatus].label}</span>
                                         <span>· {formatRelativeTime(run.enqueuedAt)}</span>
                                         {describeRunTarget(run) && <span>· {run.isRemoteTarget ? '☁️ ' : ''}{describeRunTarget(run)}</span>}

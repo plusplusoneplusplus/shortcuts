@@ -66,13 +66,13 @@ export function NotesSectionHeader({
 
     return (
         <div
-            className="sticky top-0 z-10 flex items-center gap-1 px-2 py-1 bg-[#f6f8fa] dark:bg-[#252526] border-b border-[#eaeef2] dark:border-[#3c3c3c]"
+            className="sticky top-0 z-10 flex items-center gap-1 px-2 py-1 bg-gh-panel dark:bg-panel-dark border-b border-[#eaeef2] dark:border-line-dark"
             data-testid={testId}
             data-expanded={expanded ? 'true' : 'false'}
         >
             <button
                 type="button"
-                className="flex-1 min-w-0 flex items-center gap-1 text-left text-[12px] font-semibold uppercase tracking-wide text-[#656d76] dark:text-[#9d9d9d] hover:text-[#1f2328] dark:hover:text-[#cccccc] rounded px-0.5 py-0.5"
+                className="flex-1 min-w-0 flex items-center gap-1 text-left text-[12px] font-semibold uppercase tracking-wide text-gh-ink-soft dark:text-ink-dark-muted hover:text-gh-ink dark:hover:text-ink-dark rounded px-0.5 py-0.5"
                 onClick={onToggle}
                 aria-expanded={expanded}
                 data-testid={`${testId}-toggle`}
@@ -124,7 +124,7 @@ export function NotesSectionHeader({
                 <div className="relative flex-shrink-0" ref={menuRef}>
                     <button
                         type="button"
-                        className="inline-flex items-center justify-center w-5 h-5 rounded text-[#656d76] dark:text-[#9d9d9d] hover:bg-[#eaeef2] dark:hover:bg-[#2a2d2e]"
+                        className="inline-flex items-center justify-center w-5 h-5 rounded text-gh-ink-soft dark:text-ink-dark-muted hover:bg-[#eaeef2] dark:hover:bg-hover-dark"
                         onClick={() => setMenuOpen(prev => !prev)}
                         aria-haspopup="menu"
                         aria-expanded={menuOpen}
@@ -136,7 +136,7 @@ export function NotesSectionHeader({
                     </button>
                     {menuOpen && (
                         <div
-                            className="absolute right-0 top-full mt-1 z-30 min-w-[180px] bg-white dark:bg-[#252526] border border-[#d0d7de] dark:border-[#3c3c3c] rounded-md shadow-[0_8px_24px_rgba(140,149,159,0.2)] py-1"
+                            className="absolute right-0 top-full mt-1 z-30 min-w-[180px] bg-white dark:bg-panel-dark border border-gh-line dark:border-line-dark rounded-md shadow-[0_8px_24px_rgba(140,149,159,0.2)] py-1"
                             role="menu"
                             data-testid={`${testId}-menu`}
                         >
@@ -147,8 +147,8 @@ export function NotesSectionHeader({
                                     role="menuitem"
                                     className={`w-full text-left px-3 py-1.5 text-xs normal-case disabled:opacity-50 disabled:cursor-not-allowed ${
                                         action.danger
-                                            ? 'text-[#cf222e] dark:text-[#ff7b72] hover:bg-[#ffebe9] dark:hover:bg-[#3c1f1f]'
-                                            : 'text-[#1f2328] dark:text-[#cccccc] hover:bg-[#f6f8fa] dark:hover:bg-[#2a2d2e]'
+                                            ? 'text-gh-danger dark:text-[#ff7b72] hover:bg-[#ffebe9] dark:hover:bg-[#3c1f1f]'
+                                            : 'text-gh-ink dark:text-ink-dark hover:bg-gh-panel dark:hover:bg-hover-dark'
                                     }`}
                                     disabled={action.disabled}
                                     title={action.title}

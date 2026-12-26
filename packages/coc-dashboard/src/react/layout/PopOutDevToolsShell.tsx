@@ -32,7 +32,7 @@ function PopOutDevToolsContent() {
 
     return (
         <div
-            className="h-dvh overflow-y-auto bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc]"
+            className="h-dvh overflow-y-auto bg-white dark:bg-page-dark text-ink dark:text-ink-dark"
             data-testid="popout-dev-tools-shell"
         >
             <div className="mx-auto max-w-[900px] p-4 flex flex-col gap-3">

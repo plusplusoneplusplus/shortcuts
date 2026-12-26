@@ -120,13 +120,13 @@ export function normalizeStatus(status: string): string {
 }
 
 export const STATUS_COLORS: Record<string, string> = {
-    A: 'text-[#16825d]',
-    M: 'text-[#5b4bdb]',
-    D: 'text-[#d32f2f]',
+    A: 'text-success',
+    M: 'text-accent',
+    D: 'text-danger',
     R: 'text-[#9c27b0]',
-    C: 'text-[#848484]',
-    U: 'text-[#d32f2f]',
-    '?': 'text-[#848484]',
+    C: 'text-ink-faint',
+    U: 'text-danger',
+    '?': 'text-ink-faint',
 };
 
 export const STATUS_LABELS: Record<string, string> = {
@@ -157,7 +157,7 @@ export function FilesViewToggle({ mode, onChange, testIdPrefix = 'files-view-tog
     ];
     return (
         <div
-            className="inline-flex rounded border border-[#d0d7de] dark:border-[#30363d] overflow-hidden text-xs"
+            className="inline-flex rounded border border-gh-line dark:border-[#30363d] overflow-hidden text-xs"
             role="group"
             aria-label={tr('git.fileListViewMode')}
             data-testid={testIdPrefix}
@@ -170,9 +170,9 @@ export function FilesViewToggle({ mode, onChange, testIdPrefix = 'files-view-tog
                     data-testid={`${testIdPrefix}-${value}`}
                     className={[
                         'px-2 py-0.5 transition-colors',
-                        i > 0 ? 'border-l border-[#d0d7de] dark:border-[#30363d]' : '',
+                        i > 0 ? 'border-l border-gh-line dark:border-[#30363d]' : '',
                         mode === value
-                            ? 'bg-[#4a3bcc] dark:bg-[#79c0ff] text-white dark:text-black font-medium'
+                            ? 'bg-accent-strong dark:bg-[#79c0ff] text-white dark:text-black font-medium'
                             : 'bg-white dark:bg-[#161b22] text-[#6e7681] hover:bg-[#f3f4f6] dark:hover:bg-[#21262d]',
                     ].join(' ')}
                 >
@@ -258,7 +258,7 @@ function ReviewStateIndicator({
     if (isVisited) {
         return (
             <span
-                className="text-[#848484] text-[11px] flex-shrink-0"
+                className="text-ink-faint text-[11px] flex-shrink-0"
                 title={tr('git.visitedNotReviewed')}
                 data-testid={testIdVisited}
             >
@@ -296,8 +296,8 @@ export function FlatFileList({
                 return (
                     <div key={i}>
                         <button
-                            className={`group w-full flex items-center gap-2 text-xs py-1 px-1 rounded hover:bg-[#f0f0f0] dark:hover:bg-[#2a2d2e] transition-colors text-left ${
-                                selectedFilePath === file.path ? 'bg-[#5b4bdb]/10 dark:bg-[#8577f5]/10' : ''
+                            className={`group w-full flex items-center gap-2 text-xs py-1 px-1 rounded hover:bg-hover-soft dark:hover:bg-hover-dark transition-colors text-left ${
+                                selectedFilePath === file.path ? 'bg-accent/10 dark:bg-accent-dark/10' : ''
                             }`}
                             draggable={!!payload}
                             data-session-context-kind={payload ? 'git-file' : undefined}
@@ -319,7 +319,7 @@ export function FlatFileList({
                             />
                             {count > 0 && (
                                 <span
-                                    className="text-xs text-[#848484] mr-0.5 flex-shrink-0"
+                                    className="text-xs text-ink-faint mr-0.5 flex-shrink-0"
                                     title={tr('git.countActiveComments', { count })}
                                     data-testid={`${commentBadgeTestIdPrefix}-${file.path}`}
                                 >
@@ -327,25 +327,25 @@ export function FlatFileList({
                                 </span>
                             )}
                             <span
-                                className={`font-mono font-bold w-4 text-center flex-shrink-0 ${STATUS_COLORS[displayStatus] || 'text-[#848484]'}`}
+                                className={`font-mono font-bold w-4 text-center flex-shrink-0 ${STATUS_COLORS[displayStatus] || 'text-ink-faint'}`}
                                 title={STATUS_LABELS[displayStatus] || file.status}
                             >
                                 {displayStatus}
                             </span>
                             {file.oldPath ? (
-                                <span className="font-mono text-[#1e1e1e] dark:text-[#ccc] flex-1 min-w-0 flex items-center gap-0" title={`${file.oldPath} → ${file.path}`}>
-                                    <TruncatedPath path={file.oldPath} className="text-[#1e1e1e] dark:text-[#ccc]" />
+                                <span className="font-mono text-ink dark:text-ink-dark flex-1 min-w-0 flex items-center gap-0" title={`${file.oldPath} → ${file.path}`}>
+                                    <TruncatedPath path={file.oldPath} className="text-ink dark:text-ink-dark" />
                                     <span className="flex-shrink-0 mx-0.5"> → </span>
-                                    <TruncatedPath path={file.path} className="text-[#1e1e1e] dark:text-[#ccc]" />
+                                    <TruncatedPath path={file.path} className="text-ink dark:text-ink-dark" />
                                 </span>
                             ) : (
-                                <TruncatedPath path={file.path} className="text-[#1e1e1e] dark:text-[#ccc] flex-1" />
+                                <TruncatedPath path={file.path} className="text-ink dark:text-ink-dark flex-1" />
                             )}
                             {file.additions !== undefined && (
-                                <span className="text-[#16825d] text-xs flex-shrink-0">+{file.additions}</span>
+                                <span className="text-success text-xs flex-shrink-0">+{file.additions}</span>
                             )}
                             {file.deletions !== undefined && (
-                                <span className="text-[#d32f2f] text-xs flex-shrink-0">−{file.deletions}</span>
+                                <span className="text-danger text-xs flex-shrink-0">−{file.deletions}</span>
                             )}
                             {renderActions?.(file)}
                         </button>
@@ -502,7 +502,7 @@ function DirEntry({
     return (
         <div>
             <button
-                className="tap-target flex items-center gap-1 text-[11px] text-[#616161] dark:text-[#999] py-0.5 w-full text-left hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e] rounded"
+                className="tap-target flex items-center gap-1 text-[11px] text-ink-soft dark:text-ink-dark-faint py-0.5 w-full text-left hover:bg-hover dark:hover:bg-hover-dark rounded"
                 style={{ paddingLeft: `${depth * 12}px` }}
                 onClick={(e) => {
                     e.stopPropagation();
@@ -588,8 +588,8 @@ function FileEntry({
             <button
                 className={`group flex items-center gap-2 text-[11px] py-0.5 px-1 rounded text-left w-full transition-colors ${
                     isActiveFile
-                        ? 'bg-[#5b4bdb]/10 dark:bg-[#8577f5]/10'
-                        : 'hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e]'
+                        ? 'bg-accent/10 dark:bg-accent-dark/10'
+                        : 'hover:bg-hover dark:hover:bg-hover-dark'
                 }`}
                 style={{ paddingLeft: `${depth * 12 + 4}px`, cursor: payload ? 'copy' : undefined }}
                 draggable={!!payload}
@@ -618,7 +618,7 @@ function FileEntry({
                 />
                 {count > 0 && (
                     <span
-                        className="text-xs text-[#848484] flex-shrink-0"
+                        className="text-xs text-ink-faint flex-shrink-0"
                         title={tr('git.countActiveComments', { count })}
                         data-testid={`${commentBadgeTestIdPrefix}-${node.path}`}
                     >
@@ -626,25 +626,25 @@ function FileEntry({
                     </span>
                 )}
                 <span
-                    className={`font-mono font-bold w-3 text-center flex-shrink-0 ${STATUS_COLORS[displayStatus] || 'text-[#848484]'}`}
+                    className={`font-mono font-bold w-3 text-center flex-shrink-0 ${STATUS_COLORS[displayStatus] || 'text-ink-faint'}`}
                     title={STATUS_LABELS[displayStatus] || node.status}
                 >
                     {displayStatus}
                 </span>
                 {node.oldPath ? (
-                    <span className="font-mono text-[#1e1e1e] dark:text-[#ccc] flex-1 min-w-0 flex items-center gap-0" title={`${node.oldPath} → ${node.path}`}>
-                        <TruncatedPath path={node.oldPath} className="text-[#1e1e1e] dark:text-[#ccc]" />
+                    <span className="font-mono text-ink dark:text-ink-dark flex-1 min-w-0 flex items-center gap-0" title={`${node.oldPath} → ${node.path}`}>
+                        <TruncatedPath path={node.oldPath} className="text-ink dark:text-ink-dark" />
                         <span className="flex-shrink-0 mx-0.5"> → </span>
-                        <TruncatedPath path={node.path} className="text-[#1e1e1e] dark:text-[#ccc]" />
+                        <TruncatedPath path={node.path} className="text-ink dark:text-ink-dark" />
                     </span>
                 ) : (
-                    <TruncatedPath path={node.name} className="text-[#1e1e1e] dark:text-[#ccc] flex-1" />
+                    <TruncatedPath path={node.name} className="text-ink dark:text-ink-dark flex-1" />
                 )}
                 {node.additions !== undefined && (
-                    <span className="text-[#16825d] text-xs flex-shrink-0">+{node.additions}</span>
+                    <span className="text-success text-xs flex-shrink-0">+{node.additions}</span>
                 )}
                 {node.deletions !== undefined && (
-                    <span className="text-[#d32f2f] text-xs flex-shrink-0">−{node.deletions}</span>
+                    <span className="text-danger text-xs flex-shrink-0">−{node.deletions}</span>
                 )}
                 {renderActions?.(node)}
             </button>

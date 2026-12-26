@@ -88,7 +88,7 @@ const CATEGORIES = [
         id: 'pending',
         label: tr('chat.inProgress'),
         glyph: '●',
-        glyphClass: 'text-[#5b4bdb] dark:text-[#8577f5]',
+        glyphClass: 'text-accent dark:text-accent-dark',
         emptyText: tr('chat.noChecksInProgress'),
     },
     {
@@ -96,7 +96,7 @@ const CATEGORIES = [
         id: 'passed',
         label: tr('chat.passed'),
         glyph: '✓',
-        glyphClass: 'text-[#1a7f37] dark:text-[#3fb950]',
+        glyphClass: 'text-[#1a7f37] dark:text-success-dark',
         emptyText: tr('chat.noPassingChecks'),
     },
     {
@@ -104,7 +104,7 @@ const CATEGORIES = [
         id: 'failed',
         label: tr('chat.failed2'),
         glyph: '✕',
-        glyphClass: 'text-[#cf222e] dark:text-[#f85149]',
+        glyphClass: 'text-gh-danger dark:text-[#f85149]',
         emptyText: tr('chat.noFailingChecksRightNowArm'),
     },
 ];
@@ -127,7 +127,7 @@ function CheckboxMark({ checked, className }: { checked: boolean; className?: st
             className={cn(
                 'inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border',
                 checked
-                    ? 'border-[#5b4bdb] bg-[#5b4bdb] dark:border-[#8577f5] dark:bg-[#5b4bdb]'
+                    ? 'border-accent bg-accent dark:border-accent-dark dark:bg-accent'
                     : 'border-[#8c959f] bg-white dark:border-[#6e7681] dark:bg-[#0d1117]',
                 className,
             )}
@@ -202,7 +202,7 @@ export function ComposerPrChecksPopover({
             role="dialog"
             aria-label={tr('chat.ciMonitoringForPullRequestPrNumber', { prNumber })}
             data-testid={`composer-pr-chip-checks-popover-${itemKey}`}
-            className="fixed z-[10003] w-[340px] max-w-[calc(100vw-16px)] rounded-md border border-[#d0d7de] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] p-2 shadow-lg"
+            className="fixed z-[10003] w-[340px] max-w-[calc(100vw-16px)] rounded-md border border-gh-line dark:border-line-dark bg-white dark:bg-panel-dark p-2 shadow-lg"
             style={{
                 top: pos?.top ?? -9999,
                 left: pos?.left ?? -9999,
@@ -214,7 +214,7 @@ export function ComposerPrChecksPopover({
         >
             {/* ── Header ───────────────────────────────────────────────────── */}
             <div className="mb-2 flex items-center justify-between px-1">
-                <span className="text-[11px] font-semibold text-[#1f2328] dark:text-[#c9d1d9]">
+                <span className="text-[11px] font-semibold text-gh-ink dark:text-[#c9d1d9]">
                     {tr('chat.ciMonitoring')}
                 </span>
                 {openHref && (
@@ -222,7 +222,7 @@ export function ComposerPrChecksPopover({
                         href={openHref}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex h-5 w-5 items-center justify-center rounded text-[#57606a] hover:bg-black/[0.05] hover:text-[#5b4bdb] dark:text-[#8b949e] dark:hover:bg-white/[0.08] dark:hover:text-[#8577f5]"
+                        className="inline-flex h-5 w-5 items-center justify-center rounded text-gh-ink-strong hover:bg-black/[0.05] hover:text-accent dark:text-gh-ink-dark-soft dark:hover:bg-white/[0.08] dark:hover:text-accent-dark"
                         title={tr('chat.openPullRequest')}
                         data-testid={`composer-pr-chip-popover-open-${itemKey}`}
                         onClick={onClose}
@@ -258,20 +258,20 @@ export function ComposerPrChecksPopover({
                                     'flex w-full items-center justify-between rounded px-1 py-0.5 text-[11px]',
                                     'cursor-pointer border-none text-left',
                                     active
-                                        ? 'bg-[#eeecfc] font-medium dark:bg-[#8577f5]/25'
+                                        ? 'bg-accent-tint font-medium dark:bg-accent-dark/25'
                                         : 'bg-transparent hover:bg-black/[0.04] dark:hover:bg-white/[0.06]',
                                 )}
                             >
                                 <span className="flex items-center gap-1.5">
                                     <span aria-hidden="true" className={cn('font-semibold', c.glyphClass)}>{c.glyph}</span>
-                                    <span className={active ? 'text-[#1f2328] dark:text-[#c9d1d9]' : 'text-[#57606a] dark:text-[#8b949e]'}>
+                                    <span className={active ? 'text-gh-ink dark:text-[#c9d1d9]' : 'text-gh-ink-strong dark:text-gh-ink-dark-soft'}>
                                         {c.label}
                                     </span>
                                 </span>
                                 <span
                                     className={cn(
                                         'font-mono font-medium tabular-nums',
-                                        active ? 'text-[#1f2328] dark:text-[#c9d1d9]' : 'text-[#57606a] dark:text-[#8b949e]',
+                                        active ? 'text-gh-ink dark:text-[#c9d1d9]' : 'text-gh-ink-strong dark:text-gh-ink-dark-soft',
                                     )}
                                     data-testid={`composer-pr-chip-counts-${c.id}-${itemKey}`}
                                 >
@@ -301,13 +301,13 @@ export function ComposerPrChecksPopover({
                             <span className={cn('shrink-0 font-semibold', checkStatusClass(row.status))} aria-hidden="true">
                                 {checkStatusEmoji(row.status)}
                             </span>
-                            <span className="min-w-0 flex-1 truncate text-[#1f2328] dark:text-[#c9d1d9]" title={row.name}>
+                            <span className="min-w-0 flex-1 truncate text-gh-ink dark:text-[#c9d1d9]" title={row.name}>
                                 {row.detailsUrl ? (
                                     <a
                                         href={row.detailsUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="text-[#5b4bdb] hover:underline dark:text-[#8577f5]"
+                                        className="text-accent hover:underline dark:text-accent-dark"
                                         data-testid="composer-pr-chip-checks-failed-link"
                                         onClick={onClose}
                                     >
@@ -321,7 +321,7 @@ export function ComposerPrChecksPopover({
                                 {checkStatusLabel(row.status)}
                             </span>
                             {row.duration && (
-                                <span className="shrink-0 font-mono tabular-nums text-[#57606a] dark:text-[#8b949e]">
+                                <span className="shrink-0 font-mono tabular-nums text-gh-ink-strong dark:text-gh-ink-dark-soft">
                                     {row.duration}
                                 </span>
                             )}
@@ -334,7 +334,7 @@ export function ComposerPrChecksPopover({
                 for Failed; the other two get a short neutral line. */}
             {listed.length === 0 && (
                 <div
-                    className="mb-2 px-1 py-1 text-[11px] text-[#57606a] dark:text-[#8b949e]"
+                    className="mb-2 px-1 py-1 text-[11px] text-gh-ink-strong dark:text-gh-ink-dark-soft"
                     data-testid={
                         category === DEFAULT_CATEGORY
                             ? `composer-pr-chip-checks-none-${itemKey}`
@@ -348,7 +348,7 @@ export function ComposerPrChecksPopover({
             {/* ── Toggles ──────────────────────────────────────────────────── */}
             {showToggles && (
                 <div
-                    className="flex flex-col gap-1 border-t border-[#d0d7de] dark:border-[#3c3c3c] pt-2"
+                    className="flex flex-col gap-1 border-t border-gh-line dark:border-line-dark pt-2"
                     data-testid={`composer-pr-chip-autofix-${itemKey}`}
                 >
                     {/* PR repair scope */}
@@ -363,7 +363,7 @@ export function ComposerPrChecksPopover({
                             data-armed={autoFix!.armed ? 'true' : 'false'}
                             onClick={() => autoFix!.onToggle(!autoFix!.armed)}
                             className={cn(
-                                'inline-flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1 text-[11px] text-[#1f2328] dark:text-[#c9d1d9]',
+                                'inline-flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1 text-[11px] text-gh-ink dark:text-[#c9d1d9]',
                                 'cursor-pointer border-none bg-transparent text-left',
                                 'hover:bg-black/[0.04] dark:hover:bg-white/[0.06]',
                                 'disabled:cursor-default disabled:opacity-60',
@@ -380,8 +380,8 @@ export function ComposerPrChecksPopover({
                             onClick={() => autoFix!.onFixNow()}
                             className={cn(
                                 'shrink-0 inline-flex items-center gap-1 h-[24px] px-2 rounded-md text-[11px] font-medium cursor-pointer border-none',
-                                'bg-[#5b4bdb] text-white hover:bg-[#4a3bcc] dark:bg-[#5b4bdb] dark:hover:bg-[#8577f5]',
-                                'disabled:cursor-default disabled:opacity-60 disabled:hover:bg-[#5b4bdb] dark:disabled:hover:bg-[#5b4bdb]',
+                                'bg-accent text-white hover:bg-accent-strong dark:bg-accent dark:hover:bg-accent-dark',
+                                'disabled:cursor-default disabled:opacity-60 disabled:hover:bg-accent dark:disabled:hover:bg-accent',
                             )}
                         >
                             {tr('chat.fixNow')}
@@ -390,12 +390,12 @@ export function ComposerPrChecksPopover({
                     {autoFix!.ciOnly && (
                         <button type="button" disabled={Boolean(autoFix!.disabledReason) || autoFix!.busy}
                             onClick={autoFix!.onUpgrade}
-                            className="text-left text-[11px] text-[#5b4bdb] dark:text-[#8577f5]"
+                            className="text-left text-[11px] text-accent dark:text-accent-dark"
                             title={tr('chat.explicitlyAuthorizeMergeConflictResolutionCommits')}>
                             {tr('chat.authorizeCiConflicts')}
                         </button>
                     )}
-                    {autoFix!.status && <div role="status" className="px-1.5 text-[10px] text-[#656d76] dark:text-[#8b949e]">{autoFix!.status}</div>}
+                    {autoFix!.status && <div role="status" className="px-1.5 text-[10px] text-gh-ink-soft dark:text-gh-ink-dark-soft">{autoFix!.status}</div>}
 
                     {/* Auto-merge when ready */}
                     {autoMerge ? (
@@ -409,7 +409,7 @@ export function ComposerPrChecksPopover({
                             data-enabled={autoMerge.enabled ? 'true' : 'false'}
                             onClick={() => autoMerge.onToggle(!autoMerge.enabled)}
                             className={cn(
-                                'inline-flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1 text-[11px] text-[#1f2328] dark:text-[#c9d1d9]',
+                                'inline-flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1 text-[11px] text-gh-ink dark:text-[#c9d1d9]',
                                 'cursor-pointer border-none bg-transparent text-left',
                                 'hover:bg-black/[0.04] dark:hover:bg-white/[0.06]',
                                 'disabled:cursor-default disabled:opacity-60',
@@ -420,7 +420,7 @@ export function ComposerPrChecksPopover({
                         </button>
                     ) : (
                         <div
-                            className="flex items-center gap-2 rounded-md px-1.5 py-1 text-[11px] text-[#1f2328] opacity-60 dark:text-[#c9d1d9]"
+                            className="flex items-center gap-2 rounded-md px-1.5 py-1 text-[11px] text-gh-ink opacity-60 dark:text-[#c9d1d9]"
                             title={tr('chat.autoMergeToggleComingSoon')}
                             data-testid={`composer-pr-chip-automerge-${itemKey}`}
                             data-enabled="false"
@@ -436,7 +436,7 @@ export function ComposerPrChecksPopover({
             {showArchive && (
                 <button
                     type="button"
-                    className="mt-2 flex w-full items-center justify-between rounded-md border-t border-[#d0d7de] px-1 pt-2 text-[11px] text-[#57606a] no-underline hover:bg-black/[0.04] hover:text-[#1f2328] dark:border-[#3c3c3c] dark:text-[#8b949e] dark:hover:bg-white/[0.06] dark:hover:text-[#c9d1d9]"
+                    className="mt-2 flex w-full items-center justify-between rounded-md border-t border-gh-line px-1 pt-2 text-[11px] text-gh-ink-strong no-underline hover:bg-black/[0.04] hover:text-gh-ink dark:border-line-dark dark:text-gh-ink-dark-soft dark:hover:bg-white/[0.06] dark:hover:text-[#c9d1d9]"
                     data-testid={`composer-pr-chip-archive-settings-${itemKey}`}
                     onClick={() => { onOpenArchiveSettings?.(); onClose(); }}
                 >

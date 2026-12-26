@@ -98,11 +98,11 @@ function GroupChatRow({ row, owner, serverLabel, selected, onSelect, snippet, un
             title={`${title}\n${snippet ? `${snippet}\n` : ''}${ownerDetails}`}
             className={cn(
                 CHAT_ROW_LAYOUT_CLASSES,
-                'outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/60',
+                'outline-none focus-visible:ring-2 focus-visible:ring-accent/60',
                 task?.archived && 'opacity-70',
                 isPinned && 'border-l-2 border-l-amber-400 dark:border-l-amber-500',
                 selected && CHAT_ROW_SELECTED_CLASSES,
-                isGroupChild && 'border-l-2 border-l-[#e0e0e0] dark:border-l-[#3c3c3c]',
+                isGroupChild && !isPinned && 'border-l-2 border-l-line dark:border-l-line-dark',
             )}
             onClick={() => onSelect(row)}
             onKeyDown={(e) => {
@@ -127,14 +127,14 @@ function GroupChatRow({ row, owner, serverLabel, selected, onSelect, snippet, un
             <span className={getChatRowModeBadgeClasses(modeKey, isGroupChild)} aria-hidden="true">{getTaskModeLabel(task)}</span>
             <span className="min-w-0 flex items-center gap-1 overflow-hidden">
                 {isUnseen && (
-                    <span className="shrink-0 w-1.5 h-1.5 rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]" data-testid="unseen-dot" />
+                    <span className="shrink-0 w-1.5 h-1.5 rounded-full bg-accent dark:bg-accent-dark" data-testid="unseen-dot" />
                 )}
                 {isPinned && (
                     <span className="shrink-0 text-[10px] text-amber-500 dark:text-amber-400" aria-hidden="true">📌</span>
                 )}
                 {owner?.prefix && (
                     <span
-                        className="shrink-0 whitespace-nowrap text-[#848484] dark:text-[#8f8f8f]"
+                        className="shrink-0 whitespace-nowrap text-ink-faint dark:text-[#8f8f8f]"
                         data-testid="repo-group-chat-owner-prefix"
                     >
                         {owner.prefix} /
@@ -142,18 +142,18 @@ function GroupChatRow({ row, owner, serverLabel, selected, onSelect, snippet, un
                 )}
                 <span
                     className={cn(
-                        'chat-title truncate text-[#1e1e1e] dark:text-[#cccccc]',
+                        'chat-title truncate text-ink dark:text-ink-dark',
                         isUnseen && 'font-semibold',
                         isFailed && 'text-red-700 dark:text-red-400',
                     )}
                 >
                     {title}
                     {unavailable && <span className="ml-1 text-amber-700 text-[10px]">{tr('repos.unavailable')}</span>}
-                    {snippet && <span className="ml-2 font-normal text-[#848484]" data-testid="repo-group-search-snippet">{snippet}</span>}
+                    {snippet && <span className="ml-2 font-normal text-ink-faint" data-testid="repo-group-search-snippet">{snippet}</span>}
                 </span>
                 {groupSelectionId && task.parentProcessId && task.parentOwnerWorkspaceId
                     && (task.parentOwnerWorkspaceId !== row.ownerWorkspaceId || snippet) && <a
-                        className="text-[10px] text-[#848484] shrink-0"
+                        className="text-[10px] text-ink-faint shrink-0"
                         onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}
                         href={task.parentOwnerWorkspaceId === task.groupWorkspaceId
                             ? repoHashBase(groupSelectionId) + '/chats/' + encodeURIComponent(task.parentProcessId)
@@ -161,7 +161,7 @@ function GroupChatRow({ row, owner, serverLabel, selected, onSelect, snippet, un
                         {task.parentOwnerWorkspaceId !== row.ownerWorkspaceId ? tr('repos.delegatedFrom') : tr('repos.parentChat')}
                     </a>}
             </span>
-            <span className="chat-row-when text-[10.5px] font-mono tabular-nums whitespace-nowrap text-[#848484] dark:text-[#999]">
+            <span className="chat-row-when text-[10.5px] font-mono tabular-nums whitespace-nowrap text-ink-faint dark:text-ink-dark-faint">
                 {rowTime(row)}
             </span>
         </div>
@@ -246,7 +246,7 @@ export function RepoGroupChatList({ feed, serverLabel, selectedKey, onSelect, fi
         <div className="flex flex-col h-full min-h-0" data-testid="repo-group-chat-list">
             {filters && onFiltersChange && <RepoGroupChatFilters filters={filters} sources={model?.sources ?? []} onChange={onFiltersChange} />}
             <div
-                className="flex items-center gap-1.5 px-3 py-1 text-[10px] text-[#848484] dark:text-[#a0a0a0] border-b border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80"
+                className="flex items-center gap-1.5 px-3 py-1 text-[10px] text-ink-faint dark:text-ink-dark-soft border-b border-line/80 dark:border-line-dark/80"
                 data-testid="repo-group-chat-list-header"
             >
                 <span className="truncate" title={tr('repos.projectOwnedByServerLabel', { serverLabel })} data-testid="repo-group-chat-server">
@@ -311,7 +311,7 @@ export function RepoGroupChatList({ feed, serverLabel, selectedKey, onSelect, fi
             )}
             <div className="flex-1 min-h-0 overflow-y-auto" role="listbox" aria-label={tr('repos.projectChats')}>
                 {status === 'loading' && !model && (
-                    <div className="p-4 text-sm text-[#848484]" data-testid="repo-group-chat-loading">{tr('repos.loadingChats')}</div>
+                    <div className="p-4 text-sm text-ink-faint" data-testid="repo-group-chat-loading">{tr('repos.loadingChats')}</div>
                 )}
                 {status === 'error' && !model && (
                     <div className="p-4 text-sm text-red-600 dark:text-red-400" role="alert" data-testid="repo-group-chat-error">
@@ -319,7 +319,7 @@ export function RepoGroupChatList({ feed, serverLabel, selectedKey, onSelect, fi
                     </div>
                 )}
                 {model && sections.length === 0 && (
-                    <div className="p-4 text-sm text-[#848484]" data-testid="repo-group-chat-empty">
+                    <div className="p-4 text-sm text-ink-faint" data-testid="repo-group-chat-empty">
                         {unavailable.length > 0 ? tr('repos.noChatsFromTheAvailableRepos') : tr('repos.noChatsYet')}
                     </div>
                 )}
@@ -327,10 +327,10 @@ export function RepoGroupChatList({ feed, serverLabel, selectedKey, onSelect, fi
                     const open = !collapsed.has(section.key);
                     return (
                         <div key={section.key} data-section={section.key} role="group" aria-label={SECTION_LABELS[section.key]}>
-                            <div className="sticky top-0 z-[2] flex items-center gap-1.5 px-3 py-1 border-b backdrop-blur-md bg-white/[0.94] dark:bg-[#1e1e1e]/[0.94] border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80">
+                            <div className="sticky top-0 z-[2] flex items-center gap-1.5 px-3 py-1 border-b backdrop-blur-md bg-white/[0.94] dark:bg-page-dark/[0.94] border-line/80 dark:border-line-dark/80">
                                 <button
                                     type="button"
-                                    className="flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#848484] dark:text-[#a0a0a0] hover:text-[#5b4bdb] dark:hover:text-[#8577f5]"
+                                    className="flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-ink-faint dark:text-ink-dark-soft hover:text-accent dark:hover:text-accent-dark"
                                     onClick={() => toggle(section.key)}
                                     aria-expanded={open}
                                     data-testid={`repo-group-${section.key}-section-toggle`}
@@ -338,7 +338,7 @@ export function RepoGroupChatList({ feed, serverLabel, selectedKey, onSelect, fi
                                     <span className="text-[10px]">{open ? '▼' : '▶'}</span>
                                     {SECTION_LABELS[section.key]}
                                 </button>
-                                <span className="ml-auto text-[10px] leading-none font-mono tabular-nums text-[#848484] dark:text-[#a0a0a0]">
+                                <span className="ml-auto text-[10px] leading-none font-mono tabular-nums text-ink-faint dark:text-ink-dark-soft">
                                     {section.rows.length}
                                 </span>
                             </div>
@@ -402,7 +402,7 @@ export function RepoGroupChatList({ feed, serverLabel, selectedKey, onSelect, fi
                             type="button"
                             onClick={() => void loadMore()}
                             disabled={loadingMore}
-                            className="w-full text-xs text-[#848484] dark:text-[#858585] hover:text-[#3c3c3c] dark:hover:text-[#cccccc] disabled:opacity-50 disabled:cursor-not-allowed py-1"
+                            className="w-full text-xs text-ink-faint dark:text-[#858585] hover:text-[#3c3c3c] dark:hover:text-ink-dark disabled:opacity-50 disabled:cursor-not-allowed py-1"
                             data-testid="repo-group-chat-load-more"
                         >
                             {loadingMore ? tr('common.loading') : tr('repos.loadMore')}

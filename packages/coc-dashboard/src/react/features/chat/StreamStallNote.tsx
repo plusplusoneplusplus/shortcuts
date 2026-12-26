@@ -12,7 +12,7 @@ export function StreamStallNote({ minutes, onStop }: { minutes: number; onStop?:
         <div
             data-testid="stream-stall-note"
             role="status"
-            className="my-2 flex items-center gap-2 text-xs text-[#848484] dark:text-[#999]"
+            className="my-2 flex items-center gap-2 text-xs text-ink-faint dark:text-ink-dark-faint"
         >
             <span>{stallLabel(minutes)}</span>
             {onStop && (
@@ -20,7 +20,7 @@ export function StreamStallNote({ minutes, onStop }: { minutes: number; onStop?:
                     type="button"
                     data-testid="stream-stall-stop"
                     onClick={onStop}
-                    className="rounded border border-[#d0d0d0] px-1.5 py-0.5 text-[11px] hover:bg-[#ececec] dark:border-[#3c3c3c] dark:hover:bg-[#2f2f30]"
+                    className="rounded border border-line-strong px-1.5 py-0.5 text-[11px] hover:bg-[#ececec] dark:border-line-dark dark:hover:bg-[#2f2f30]"
                 >
                     {tr('chat.stop')}
                 </button>
@@ -40,7 +40,7 @@ export function ListStallHint({ status, lastOutputAt }: { status?: string; lastO
     const minutes = listStalledMinutes(status, lastOutputAt, now);
     if (minutes === null) return null;
     return (
-        <span data-testid="thread-stall-hint" className="flex-none text-[11px] text-[#848484] dark:text-[#999]">
+        <span data-testid="thread-stall-hint" className="flex-none text-[11px] text-ink-faint dark:text-ink-dark-faint">
             {tr('chat.noOutputForMinutesMin', { minutes })}
         </span>
     );

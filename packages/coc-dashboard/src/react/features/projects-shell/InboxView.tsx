@@ -316,18 +316,18 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
             <div className="mx-auto flex max-w-[860px] flex-col gap-3 px-4 py-4 md:px-7 md:py-6">
                 <div>
                     <h1 className="m-0 max-md:sr-only text-[22px] font-bold">{tr('projects.inbox')}</h1>
-                    <p className="m-0 text-[13px] text-[#616161] dark:text-[#a0a0a0]">{tr('projects.threadsThatNeedYouFailedIn')}</p>
+                    <p className="m-0 text-[13px] text-ink-soft dark:text-ink-dark-soft">{tr('projects.threadsThatNeedYouFailedIn')}</p>
                 </div>
                 <UnreadableServers servers={split.failed} offline={split.offline} />
                 {resolveError && <div role="alert">{tr('projects.couldNotResolveTheThread')}</div>}
                 {visible.length === 0 && read?.status === 'failed' && (
-                    <div role="alert" data-testid="projects-inbox-error" className="flex items-center gap-2 text-[13px] text-[#616161] dark:text-[#a0a0a0]">
+                    <div role="alert" data-testid="projects-inbox-error" className="flex items-center gap-2 text-[13px] text-ink-soft dark:text-ink-dark-soft">
                         <span>{tr('projects.couldNotLoadYourThreads')}</span>
-                        <button type="button" onClick={read.retry} className="rounded border border-[#c8c8c8] px-2 py-0.5 text-[12px] hover:bg-[#f0f0f0] dark:border-[#3c3c3c] dark:hover:bg-[#2a2a2a]">{tr('projects.tryAgain')}</button>
+                        <button type="button" onClick={read.retry} className="rounded border border-[#c8c8c8] px-2 py-0.5 text-[12px] hover:bg-hover-soft dark:border-line-dark dark:hover:bg-hover-dark-soft">{tr('projects.tryAgain')}</button>
                     </div>
                 )}
-                {visible.length === 0 && read?.status === 'loading' && <div role="status" className="text-[13px] text-[#616161] dark:text-[#a0a0a0]">{tr('common.loading')}</div>}
-                {visible.length === 0 && (!read || read.status === 'ready') && <div className="text-[13px] text-[#616161] dark:text-[#a0a0a0]">{tr('projects.nothingNeedsYouRightNow')}</div>}
+                {visible.length === 0 && read?.status === 'loading' && <div role="status" className="text-[13px] text-ink-soft dark:text-ink-dark-soft">{tr('common.loading')}</div>}
+                {visible.length === 0 && (!read || read.status === 'ready') && <div className="text-[13px] text-ink-soft dark:text-ink-dark-soft">{tr('projects.nothingNeedsYouRightNow')}</div>}
                 {visible.map((item, index) => {
                     const { summary, sandbox: thread, state } = item;
                     const workspaceId = summary?.workspaceId ?? '';
@@ -342,9 +342,9 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
                     const prs = (item.pullRequests ?? []).map(pr => ({ key: pr.url, ref: { url: pr.url, name: pr.name, state: pr.state } }));
                     return (
                         <Fragment key={item.key}>
-                        {item.notPushed && !visible[index - 1]?.notPushed && <h2 data-testid="projects-inbox-not-pushed" className="m-0 mt-1 text-[13px] font-semibold text-[#616161] dark:text-[#a0a0a0]">{tr('projects.notPushedYet')}</h2>}
+                        {item.notPushed && !visible[index - 1]?.notPushed && <h2 data-testid="projects-inbox-not-pushed" className="m-0 mt-1 text-[13px] font-semibold text-ink-soft dark:text-ink-dark-soft">{tr('projects.notPushedYet')}</h2>}
                         <div data-testid="projects-inbox-row"
-                            className="group relative rounded-xl border border-[#e0e0e0] text-[13px] text-[#1e1e1e] hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:text-[#cccccc]">
+                            className="group relative rounded-xl border border-line text-[13px] text-ink hover:border-[#a0a0a0] dark:border-line-dark dark:text-ink-dark">
                             <a href={href} data-testid="projects-inbox-item"
                                 onClick={loose ? event => {
                                     event.preventDefault();
@@ -365,11 +365,11 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
                                         )}
                                     </span>
                                     {item.preview && <span data-testid="projects-inbox-preview" className="truncate text-[12.5px] text-[#424242] dark:text-[#bdbdbd]">{item.preview}</span>}
-                                    <span className="truncate text-[12px] text-[#616161] dark:text-[#a0a0a0]">
+                                    <span className="truncate text-[12px] text-ink-soft dark:text-ink-dark-soft">
                                         <span data-testid="projects-inbox-owner">{owner}</span>
                                         {thread && <span data-testid="projects-inbox-where" className="text-[#8a8a8a] dark:text-[#858585]"> · {thread.where}</span>}
                                     </span>
-                                    {lost && <span className="text-[12px] text-[#a1260d] dark:text-[#f48771]" data-testid="projects-inbox-untraceable">{tr('projects.thisSandboxsProjectCantBeFound')}</span>}
+                                    {lost && <span className="text-[12px] text-[#a1260d] dark:text-danger-dark" data-testid="projects-inbox-untraceable">{tr('projects.thisSandboxsProjectCantBeFound')}</span>}
                                 </span>
                             </a>
                             {item.fixLink && (
@@ -385,7 +385,7 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
                             )}
                             <button type="button" onClick={() => resolve(item)} data-testid="projects-inbox-resolve"
                                 aria-label={tr('projects.resolveTitle', { title: item.title })}
-                                className={`absolute right-2.5 top-2 rounded-md border border-[#e0e0e0] bg-white px-2 py-0.5 text-[12px] text-[#1e1e1e] hover:border-[#a0a0a0] focus:pointer-events-auto focus:opacity-100 dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc] [@media(hover:none)]:static [@media(hover:none)]:mb-2 [@media(hover:none)]:ml-auto [@media(hover:none)]:mr-2.5 [@media(hover:none)]:block [@media(hover:none)]:min-h-9 [@media(pointer:coarse)]:static [@media(pointer:coarse)]:mb-2 [@media(pointer:coarse)]:ml-auto [@media(pointer:coarse)]:mr-2.5 [@media(pointer:coarse)]:block [@media(pointer:coarse)]:min-h-9 ${lost ? 'opacity-100' : '[@media(hover:hover)_and_(pointer:fine)]:pointer-events-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100'}`}>
+                                className={`absolute right-2.5 top-2 rounded-md border border-line bg-white px-2 py-0.5 text-[12px] text-ink hover:border-[#a0a0a0] focus:pointer-events-auto focus:opacity-100 dark:border-line-dark dark:bg-page-dark dark:text-ink-dark [@media(hover:none)]:static [@media(hover:none)]:mb-2 [@media(hover:none)]:ml-auto [@media(hover:none)]:mr-2.5 [@media(hover:none)]:block [@media(hover:none)]:min-h-9 [@media(pointer:coarse)]:static [@media(pointer:coarse)]:mb-2 [@media(pointer:coarse)]:ml-auto [@media(pointer:coarse)]:mr-2.5 [@media(pointer:coarse)]:block [@media(pointer:coarse)]:min-h-9 ${lost ? 'opacity-100' : '[@media(hover:hover)_and_(pointer:fine)]:pointer-events-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100'}`}>
                                 {tr('projects.resolve')}
                             </button>
                         </div>

@@ -157,7 +157,7 @@ export function useChatRestart({
             {restartedFrom && (
                 <button
                     type="button"
-                    className="text-[#5b4bdb] hover:underline"
+                    className="text-accent hover:underline"
                     onClick={() => openChatProcess(restartedFrom)}
                     data-testid="restarted-from-link"
                 >
@@ -167,7 +167,7 @@ export function useChatRestart({
             {restartedAs?.processId && (
                 <button
                     type="button"
-                    className="text-[#5b4bdb] hover:underline"
+                    className="text-accent hover:underline"
                     onClick={() => openChatProcess(restartedAs.processId!)}
                     data-testid="restarted-as-link"
                 >
@@ -182,8 +182,8 @@ export function useChatRestart({
     // Notice shown when a terminal task has no resumable session. For *failed* tasks (e.g. the first message failed
     // before a session existed), offer a one-click retry that re-runs the task from its original payload.
     const noSessionNotice = (
-        <div className="border-t border-[#e0e0e0] dark:border-[#3c3c3c] p-3">
-            <div className="text-[#848484] text-sm text-center">
+        <div className="border-t border-line dark:border-line-dark p-3">
+            <div className="text-ink-faint text-sm text-center">
                 {effectiveStatus === 'failed'
                     ? tr('chat.thisTaskFailedBeforeAChat')
                     : tr('chat.followUpChatIsNotAvailable')}

@@ -18,7 +18,7 @@ import { tr } from '../../../i18n';
 
 const REFRESH_MS = 10_000;
 const MOVING_REFRESH_MS = 2_000;
-const QUIET = 'text-[#616161] dark:text-[#a0a0a0]';
+const QUIET = 'text-ink-soft dark:text-ink-dark-soft';
 
 interface Target {
     id: string;
@@ -109,7 +109,7 @@ export function MoveThreadDialog({ projectId, thread, onClose, onStarted }: { pr
                     <div role="radiogroup" aria-label={tr('projects.moveTo')} className="flex flex-col gap-2">
                         {targets.map(t => (
                             <label key={t.id} data-testid="move-thread-target" className={cn('flex items-center gap-2.5 rounded-lg border px-3 py-2',
-                                t.id === target ? 'border-[#5b4bdb] bg-[#f5f3ff] dark:bg-[#2a2740]' : 'border-[#e0e0e0] dark:border-[#3c3c3c]', !t.usable && 'opacity-60')}>
+                                t.id === target ? 'border-accent bg-[#f5f3ff] dark:bg-[#2a2740]' : 'border-line dark:border-line-dark', !t.usable && 'opacity-60')}>
                                 <input type="radio" name="move-thread-target" checked={t.id === target} disabled={!t.usable || busy} onChange={() => setTarget(t.id)} />
                                 <span className="flex min-w-0 flex-col">
                                     <span className="truncate font-medium">{t.label}</span>
@@ -200,14 +200,14 @@ export function ThreadMoveBar({ projectId, move, onChanged }: { projectId: strin
     };
     return (
         <div role={failed ? 'alert' : 'status'} data-testid="thread-move-bar"
-            className="flex flex-none items-center gap-2 border-b border-[#e0e0e0] bg-[#f7f7f7] px-4 py-1.5 text-[12px] dark:border-[#2b2b2b] dark:bg-[#1f1f1f]">
+            className="flex flex-none items-center gap-2 border-b border-line bg-[#f7f7f7] px-4 py-1.5 text-[12px] dark:border-[#2b2b2b] dark:bg-[#1f1f1f]">
             <span className={cn('min-w-0 flex-1', failed ? 'text-[#dc2626]' : QUIET)}>
                 {text}
                 {!failed && move.error && ` ${tr('projects.moveTriesAgain', { error: move.error })}`}
                 {error && <span className="text-[#dc2626]"> {error}</span>}
             </span>
             {(failed || cancellable) && (
-                <button type="button" onClick={() => void remove()} disabled={busy} data-testid="thread-move-cancel" className="flex-none rounded px-1 text-[#4a3bcc] hover:underline disabled:opacity-50 dark:text-[#b4abff]">
+                <button type="button" onClick={() => void remove()} disabled={busy} data-testid="thread-move-cancel" className="flex-none rounded px-1 text-accent-strong hover:underline disabled:opacity-50 dark:text-[#b4abff]">
                     {failed ? tr('common.dismiss') : tr('common.cancel')}
                 </button>
             )}

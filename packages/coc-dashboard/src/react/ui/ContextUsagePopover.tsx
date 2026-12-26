@@ -92,7 +92,7 @@ export function useContextUsagePopover() {
 }
 
 /** Unstyled button reset so the trigger keeps the gauge's existing look. */
-export const CONTEXT_TRIGGER_CLASS = 'inline-flex items-center bg-transparent border-0 p-0 m-0 text-inherit font-inherit cursor-pointer rounded-sm focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-[#5b4bdb] dark:focus-visible:outline-[#8577f5]';
+export const CONTEXT_TRIGGER_CLASS = 'inline-flex items-center bg-transparent border-0 p-0 m-0 text-inherit font-inherit cursor-pointer rounded-sm focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-accent dark:focus-visible:outline-accent-dark';
 
 export interface ContextBreakdownRow {
     label: string;
@@ -118,7 +118,7 @@ export function ContextUsageBreakdown({ used, limit, pct, rows, modelName, model
             <table className="w-full border-collapse">
                 {hasBreakdown && (
                     <thead>
-                        <tr className="text-[#848484] dark:text-[#999999]">
+                        <tr className="text-ink-faint dark:text-ink-dark-faint">
                             <th className={cn('text-left font-medium pb-1.5', categoryPadding)}>{tr('ui.category')}</th>
                             <th className={cn('text-right font-medium pb-1.5', tokenPadding)}>{tr('ui.tokens')}</th>
                             <th className="text-right font-medium pb-1.5">{tr('ui.ofLimit')}</th>
@@ -132,13 +132,13 @@ export function ContextUsageBreakdown({ used, limit, pct, rows, modelName, model
                                 <td className={cn('py-0.5', categoryPadding)}>
                                     <div className="flex items-center gap-1.5">
                                         <span className={cn('inline-block w-2 h-2 rounded-sm flex-shrink-0', row.dotClass)} />
-                                        <span className="text-[#1e1e1e] dark:text-[#cccccc]">{row.label}</span>
+                                        <span className="text-ink dark:text-ink-dark">{row.label}</span>
                                     </div>
                                 </td>
-                                <td className={cn('text-right tabular-nums text-[#1e1e1e] dark:text-[#cccccc] py-0.5', tokenPadding)}>
+                                <td className={cn('text-right tabular-nums text-ink dark:text-ink-dark py-0.5', tokenPadding)}>
                                     {formatTokenCount(row.tokens)}
                                 </td>
-                                <td className="text-right tabular-nums text-[#848484] dark:text-[#999999] py-0.5">
+                                <td className="text-right tabular-nums text-ink-faint dark:text-ink-dark-faint py-0.5">
                                     {limit ? `${((row.tokens / limit) * 100).toFixed(1)}%` : '—'}
                                 </td>
                             </tr>
@@ -146,12 +146,12 @@ export function ContextUsageBreakdown({ used, limit, pct, rows, modelName, model
                     </tbody>
                 )}
                 <tfoot>
-                    <tr className={cn('font-medium', hasBreakdown && 'border-t border-[#e0e0e0] dark:border-[#3c3c3c]')}>
-                        <td className="pt-1.5 text-[#1e1e1e] dark:text-[#cccccc]">{tr('ui.total')}</td>
-                        <td className={cn('text-right tabular-nums text-[#1e1e1e] dark:text-[#cccccc] pt-1.5', tokenPadding)}>
+                    <tr className={cn('font-medium', hasBreakdown && 'border-t border-line dark:border-line-dark')}>
+                        <td className="pt-1.5 text-ink dark:text-ink-dark">{tr('ui.total')}</td>
+                        <td className={cn('text-right tabular-nums text-ink dark:text-ink-dark pt-1.5', tokenPadding)}>
                             {formatTokenCount(used)}&nbsp;/&nbsp;{limit ? formatTokenCount(limit) : tr('ui.unknown')}
                         </td>
-                        <td className="text-right tabular-nums text-[#848484] dark:text-[#999999] pt-1.5">
+                        <td className="text-right tabular-nums text-ink-faint dark:text-ink-dark-faint pt-1.5">
                             {pct !== undefined ? `${pct.toFixed(1)}%` : '—'}
                         </td>
                     </tr>
@@ -159,7 +159,7 @@ export function ContextUsageBreakdown({ used, limit, pct, rows, modelName, model
             </table>
             {children}
             {modelName && (
-                <div className="mt-1.5 pt-1.5 border-t border-[#e0e0e0] dark:border-[#3c3c3c] text-[#848484] dark:text-[#999999] truncate" data-testid={modelTestId}>
+                <div className="mt-1.5 pt-1.5 border-t border-line dark:border-line-dark text-ink-faint dark:text-ink-dark-faint truncate" data-testid={modelTestId}>
                     {modelName}
                 </div>
             )}
@@ -181,10 +181,10 @@ export function ContextThresholdMarker({ autoCompact, tokenLimit, testId }: { au
 }
 
 const BADGE_TONE: Record<Exclude<ContextAutoCompactStatus, 'off'>, string> = {
-    enabled: 'text-[#5a5a5a] dark:text-[#999999]',
+    enabled: 'text-[#5a5a5a] dark:text-ink-dark-faint',
     queued: 'text-[#e8912d] dark:text-[#cca700]',
-    running: 'text-[#5b4bdb] dark:text-[#8577f5] motion-safe:animate-pulse',
-    paused: 'text-[#f14c4c] dark:text-[#f48771]',
+    running: 'text-accent dark:text-accent-dark motion-safe:animate-pulse',
+    paused: 'text-danger-bright dark:text-danger-dark',
 };
 
 /** Small compress glyph showing auto-compact is on, queued, running or paused. */
@@ -204,4 +204,4 @@ export function ContextAutoCompactBadge({ autoCompact, testId }: { autoCompact?:
  * The transparent `after:` strip spans the `mb-2` gap (plus the 1px border) so
  * moving the pointer from the gauge into a hover preview never leaves the container.
  */
-export const CONTEXT_POPOVER_CLASS = "absolute bottom-full right-0 mb-2 after:content-[''] after:absolute after:inset-x-0 after:top-full after:h-[9px] z-50 bg-white dark:bg-[#1e1e1e] border border-[#e0e0e0] dark:border-[#3c3c3c] rounded-md shadow-lg p-3 min-w-[220px] text-xs pointer-events-auto";
+export const CONTEXT_POPOVER_CLASS = "absolute bottom-full right-0 mb-2 after:content-[''] after:absolute after:inset-x-0 after:top-full after:h-[9px] z-50 bg-white dark:bg-page-dark border border-line dark:border-line-dark rounded-md shadow-lg p-3 min-w-[220px] text-xs pointer-events-auto";

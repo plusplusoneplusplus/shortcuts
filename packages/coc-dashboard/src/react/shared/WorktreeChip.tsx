@@ -73,21 +73,21 @@ export function WorktreeChip({
         <div className="inline-flex max-w-full flex-col gap-0.5">
         <div
             data-testid={testId}
-            className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md border border-[#d0d7de] bg-[#f6f8fa] px-2 py-1 text-[11px] text-[#57606a] dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#999]"
+            className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md border border-gh-line bg-gh-panel px-2 py-1 text-[11px] text-gh-ink-strong dark:border-line-dark dark:bg-panel-dark dark:text-ink-dark-faint"
             title={tr('shared.isolatedGitWorktreeAtPath', { path: worktree.path })}
         >
-            <span className="inline-flex items-center gap-1 font-medium text-[#1f2328] dark:text-[#cccccc]">
+            <span className="inline-flex items-center gap-1 font-medium text-gh-ink dark:text-ink-dark">
                 <span aria-hidden="true">🌳</span>
                 <span>{tr('shared.worktree')}</span>
             </span>
-            <span className="font-mono text-[#5b4bdb] dark:text-[#8577f5]" data-testid={`${testId}-branch`}>
+            <span className="font-mono text-accent dark:text-accent-dark" data-testid={`${testId}-branch`}>
                 {worktree.branch}
             </span>
             <span data-testid={`${testId}-base`}><Tr k="shared.baseBase" vars={{ base }} tags={{ span: <span className="font-mono" /> }} />
             </span>
             <span
                 data-testid={`${testId}-status`}
-                className={cleaned ? 'text-[#848484]' : 'text-[#1a7f37] dark:text-[#3fb950]'}
+                className={cleaned ? 'text-ink-faint' : 'text-[#1a7f37] dark:text-success-dark'}
             >
                 {cleaned ? tr('shared.cleaned') : tr('shared.active')}
             </span>
@@ -100,7 +100,7 @@ export function WorktreeChip({
                 type="button"
                 onClick={copyPath}
                 data-testid={`${testId}-copy-path`}
-                className="max-w-[16rem] truncate font-mono text-[#57606a] hover:text-[#5b4bdb] hover:underline dark:text-[#999] dark:hover:text-[#8577f5]"
+                className="max-w-[16rem] truncate font-mono text-gh-ink-strong hover:text-accent hover:underline dark:text-ink-dark-faint dark:hover:text-accent-dark"
                 title={tr('shared.copyWorktreePath')}
             >
                 {copied ? tr('common.copiedExclaim') : worktree.path}
@@ -112,7 +112,7 @@ export function WorktreeChip({
                     disabled={cleanupDisabled}
                     data-testid={`${testId}-cleanup`}
                     title={cleanupDisabled ? (cleanupDisabledReason || tr('shared.cleanupUnavailable')) : tr('shared.removeTheWorktreeCheckoutKeepsThe')}
-                    className="rounded border border-[#d0d7de] px-1.5 py-px text-[#57606a] hover:border-[#cf222e] hover:text-[#cf222e] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-[#d0d7de] disabled:hover:text-[#57606a] dark:border-[#3c3c3c] dark:text-[#999] dark:hover:border-[#f85149] dark:hover:text-[#f85149]"
+                    className="rounded border border-gh-line px-1.5 py-px text-gh-ink-strong hover:border-gh-danger hover:text-gh-danger disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-gh-line disabled:hover:text-gh-ink-strong dark:border-line-dark dark:text-ink-dark-faint dark:hover:border-[#f85149] dark:hover:text-[#f85149]"
                 >
                     {cleaningUp ? tr('shared.cleaning') : tr('shared.cleanUp')}
                 </button>
@@ -121,7 +121,7 @@ export function WorktreeChip({
         {cleanupError && (
             <span
                 data-testid={`${testId}-cleanup-error`}
-                className="text-[11px] text-[#cf222e] dark:text-[#f85149]"
+                className="text-[11px] text-gh-danger dark:text-[#f85149]"
             >
                 {cleanupError}
             </span>

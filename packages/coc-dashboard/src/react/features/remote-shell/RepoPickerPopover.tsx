@@ -51,9 +51,9 @@ export function RepoPickerPopover({
         <div
             data-testid={dropdownTestId}
             role="menu"
-            className="absolute left-0 top-full mt-1 z-50 w-[300px] rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] shadow-lg p-1.5"
+            className="absolute left-0 top-full mt-1 z-50 w-[300px] rounded-md border border-line dark:border-line-dark bg-white dark:bg-page-dark shadow-lg p-1.5"
         >
-            <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-md border border-[#d0d7de] dark:border-[#3c3c3c] bg-[#f6f8fa] dark:bg-[#252526]">
+            <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-md border border-gh-line dark:border-line-dark bg-gh-panel dark:bg-panel-dark">
                 <SearchIcon />
                 <input
                     ref={searchRef}
@@ -62,7 +62,7 @@ export function RepoPickerPopover({
                     onChange={e => onQueryChange(e.target.value)}
                     placeholder={searchPlaceholder}
                     aria-label={searchAriaLabel ?? searchPlaceholder}
-                    className="min-w-0 flex-1 bg-transparent outline-none text-[12px] text-[#1f2328] dark:text-[#cccccc] placeholder:text-[#848484]"
+                    className="min-w-0 flex-1 bg-transparent outline-none text-[12px] text-gh-ink dark:text-ink-dark placeholder:text-ink-faint"
                 />
             </div>
 
@@ -76,7 +76,7 @@ export function RepoPickerPopover({
 /** Uppercase section label shared by both pickers (Recent / Search / Local / Remote). */
 export function PickerSection({ label }: { label: string }) {
     return (
-        <div className="px-2 pt-2 pb-1 text-[10px] font-bold uppercase tracking-[0.07em] text-[#848484] dark:text-[#777]">
+        <div className="px-2 pt-2 pb-1 text-[10px] font-bold uppercase tracking-[0.07em] text-ink-faint dark:text-[#777]">
             {label}
         </div>
     );
@@ -84,7 +84,7 @@ export function PickerSection({ label }: { label: string }) {
 
 /** Empty / no-results placeholder shared by both pickers. */
 export function PickerEmpty({ children }: { children: ReactNode }) {
-    return <div className="px-2 py-3 text-[12px] text-[#848484] dark:text-[#777] text-center">{children}</div>;
+    return <div className="px-2 py-3 text-[12px] text-ink-faint dark:text-[#777] text-center">{children}</div>;
 }
 
 export interface PickerRowProps {
@@ -128,10 +128,10 @@ export function PickerRow({
     className,
 }: PickerRowProps) {
     const stateClass = offline
-        ? 'opacity-50 cursor-not-allowed text-[#848484] dark:text-[#666]'
+        ? 'opacity-50 cursor-not-allowed text-ink-faint dark:text-[#666]'
         : active
-            ? 'bg-[#eeecfc] dark:bg-[#8577f5]/15 text-[#5b4bdb] dark:text-[#79c0ff]'
-            : 'text-[#1f2328] dark:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]';
+            ? 'bg-accent-tint dark:bg-accent-dark/15 text-accent dark:text-[#79c0ff]'
+            : 'text-gh-ink dark:text-ink-dark hover:bg-black/[0.04] dark:hover:bg-white/[0.06]';
     const row = (
         <button
             data-testid={testId}
@@ -149,7 +149,7 @@ export function PickerRow({
             <span className="flex-1 min-w-0">
                 <span className="block text-[12.5px] font-semibold truncate">{name}</span>
                 {sublabel && (
-                    <span className="block text-[10.5px] text-[#848484] dark:text-[#777] truncate">{sublabel}</span>
+                    <span className="block text-[10.5px] text-ink-faint dark:text-[#777] truncate">{sublabel}</span>
                 )}
             </span>
             {badges}
