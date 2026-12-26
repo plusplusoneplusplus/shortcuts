@@ -45,8 +45,24 @@ jobs:
         shell: bash
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          cat > /tmp/diag.py <<'PY'
+          import re
+          p='packages/coc-native/rust/server/src/own_cards.rs'; s=open(p).read()
+          def rep(a,b):
+              global s
+              assert s.count(a)==1,(a,s.count(a)); s=s.replace(a,b)
+          rep('        let read = rule("askUser.validate", given).unwrap_or(Js::Undef);\n','        let read = rule("askUser.validate", given).unwrap_or(Js::Undef);\n        eprintln!("DIAG validate {:?}", read.stringify());\n')
+          rep('        if secret && carries_more(&questions, &answers) {\n','        eprintln!("DIAG settle secret={secret} more={} answers={:?}", carries_more(&questions, &answers), answers.stringify());\n        if secret && carries_more(&questions, &answers) {\n')
+          rep('        let held = self.held();\n        if let Some(held) = held.iter().find(|held| held.batch == batch) {\n','        let held = self.held();\n        eprintln!("DIAG show batch={batch} held={:?}", held.iter().map(|h| h.batch.clone()).collect::<Vec<_>>());\n        if let Some(held) = held.iter().find(|held| held.batch == batch) {\n')
+          open(p,'w').write(s)
+          p='packages/coc-native/rust/server/src/own_turn_tools.rs'; s=open(p).read()
+          rep('        let (idle, shown): (Vec<Js>, Vec<Js>) = questions.iter().cloned().partition(nobody);\n','        let (idle, shown): (Vec<Js>, Vec<Js>) = questions.iter().cloned().partition(nobody);\n        eprintln!("DIAG wait idle={} shown={} attended={}", idle.len(), shown.len(), turn.attended);\n')
+          open(p,'w').write(s)
+          PY
+          python3 /tmp/diag.py
           cd packages/coc-native/rust
-          cargo test --locked -p coc-server --test own_turn_tools --no-run
-          for t in every_end_of_a_secret a_value_sent_for_a_secret the_setting_decides a_secret_and_a_question a_second_answer_to_a_settled stopping_the_server_settles; do
-            echo "##### $t"; RUST_BACKTRACE=1 timeout 60 cargo test --locked -p coc-server --test own_turn_tools -- --nocapture --test-threads=1 "$t" 2>&1 | tail -60 || true
+          cargo test --locked -p coc-server --test own_turn_tools --no-run 2>&1 | tee /tmp/built | tail -3
+          BIN=$(sed -nE 's/.*Executable .*\((.*)\)$/\1/p' /tmp/built); ls -la "$BIN"; cd server
+          for t in every_end_of_a_secret the_setting_decides a_secret_and_a_question a_second_answer_to_a_settled stopping_the_server_settles a_value_sent_for_a_secret; do
+            echo "##### $t"; timeout -k 5 45 "../$BIN" --nocapture --test-threads=1 "$t" > /tmp/out 2>&1 || true; tail -40 /tmp/out
           done
