@@ -7,12 +7,13 @@
  * future, add a 413 PAYLOAD_TOO_LARGE test here.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
+import { FrontCanvasExtensions } from '../../src/server/canvas-extensions/front-canvas-extensions';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { EXPORT_SCHEMA_VERSION } from '@plusplusoneplusplus/coc-server';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
@@ -91,11 +92,14 @@ describe('Import Large Payload — Section 4', () => {
     beforeEach(async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'import-large-test-'));
         const store = new SqliteProcessStore({ dbPath: ':memory:' });
+        // No coc-server here to close the canvases of.
+        vi.spyOn(FrontCanvasExtensions.prototype, 'prepareDataWipe').mockResolvedValue(() => undefined);
         server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
         baseUrl = server.url;
     });
 
     afterEach(async () => {
+        vi.restoreAllMocks();
         if (server) { await server.close(); server = undefined; }
         fs.rmSync(dataDir, { recursive: true, force: true });
     });

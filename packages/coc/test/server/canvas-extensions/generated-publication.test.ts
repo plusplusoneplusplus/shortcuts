@@ -11,6 +11,7 @@ import {
 import type { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import { createCanvasTools } from '../../../src/server/llm-tools/canvas-tools';
 import { startCanvasExtensions, type RunningCanvasExtensions } from '../../helpers/canvas-extensions';
+import { safeRmSync } from '../../helpers/safe-rm';
 
 const owner = { workspaceId: 'workspace', processId: 'conversation/one' };
 describe('generated extension publications with a real Node host', () => {
@@ -32,7 +33,7 @@ describe('generated extension publications with a real Node host', () => {
     }, 60_000);
     afterEach(async () => {
         await running.close();
-        fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+        safeRmSync(root);
     }, 60_000);
     const addChat = (scope: typeof owner) => running.addChat(scope.processId, scope.workspaceId, { workingDirectory: repo });
     async function tool(name: string, args: unknown, scope = owner, signal?: AbortSignal): Promise<any> {
