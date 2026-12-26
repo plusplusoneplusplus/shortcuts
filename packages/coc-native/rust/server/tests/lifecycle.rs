@@ -420,7 +420,7 @@ fn runs_without_node_and_says_what_is_missing() {
     let port = front.port();
     front.line("[coc-server] ready, without Node");
     let left = front.line("[coc-server] missing is what these leave to Node: ");
-    assert!(left.contains("COC_STORE_OWNER_PAIRINGS"), "{left}");
+    assert!(left.contains("COC_TURN_OWNER_ACP"), "{left}");
     // Nobody set these either: they are coc-server's by default.
     for switch in coc_server::owner_defaults::switches(true) {
         assert!(!left.split(", ").any(|name| name == switch), "{switch}: {left}");
@@ -716,7 +716,7 @@ fn a_config_file_it_cannot_read_stops_a_start_without_node() {
 /// The tokens of another Dev Tunnel profile are still Node's to make.
 #[test]
 fn another_dev_tunnel_profile_leaves_phones_unpaired_without_node() {
-    let env = [("COC_STORE_OWNER_PAIRINGS", "server"), ("SHORTCUTS_PROFILE", "other.json")];
+    let env = [("SHORTCUTS_PROFILE", "other.json")];
     let front = Front::without_node(&[], &env);
     front.line("[devices] phones cannot pair: SHORTCUTS_PROFILE names another Dev Tunnel profile");
     front.line("[coc-server] ready, without Node");
