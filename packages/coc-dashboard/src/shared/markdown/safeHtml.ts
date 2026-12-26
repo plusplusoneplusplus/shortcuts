@@ -26,7 +26,11 @@ export interface SanitizeHtmlOptions {
     urlPolicy?: (url: string, kind: 'href' | 'src') => string | null;
 }
 
-const ALLOWED_TAGS = new Set([
+/**
+ * The only tags raw HTML may keep: text formatting, headings, lists, tables, quotes, links, images and details. Each
+ * is rebuilt with the few attributes below. PR descriptions from anyone use this list too, so keep it small.
+ */
+export const ALLOWED_TAGS: ReadonlySet<string> = new Set([
     'a', 'abbr', 'b', 'blockquote', 'br', 'center', 'code', 'dd', 'del', 'details', 'div', 'dl', 'dt',
     'em', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'i', 'img', 'ins', 'kbd', 'li', 'ol', 'p',
     'picture', 'pre', 'q', 's', 'samp', 'small', 'source', 'span', 'strong', 'sub', 'summary', 'sup',

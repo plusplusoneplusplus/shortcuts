@@ -5,6 +5,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { PrDescription, PrReviewSummaryPanel } from '../../../../src/react/features/pull-requests/PrReviewSummaryPanel';
+import { ALLOWED_TAGS } from '../../../../src/shared/markdown/safeHtml';
 import { PrAiGroupedThreads } from '../../../../src/react/features/pull-requests/PrAiGroupedThreads';
 import { PrCommitTable } from '../../../../src/react/features/pull-requests/PrCommitTable';
 import {
@@ -318,9 +319,12 @@ describe('PrDescription HTML and Markdown parity', () => {
         return { href: a.getAttribute('href'), target: a.getAttribute('target'), rel: a.getAttribute('rel'), text: a.textContent };
     }
 
+    /** Every attribute of the one image, so anything that changes how it loads would show. */
     function imageOutcome(description: string) {
-        const img = descriptionOf(description).querySelector('img');
-        return img && { src: img.getAttribute('src'), alt: img.getAttribute('alt') };
+        const el = descriptionOf(description);
+        expect(el.querySelectorAll('img')).toHaveLength(1);
+        const img = el.querySelector('img')!;
+        return Object.fromEntries(img.getAttributeNames().map(name => [name, img.getAttribute(name)]));
     }
 
     const NEW_TAB = { target: '_blank', rel: 'noopener noreferrer' };
@@ -380,9 +384,54 @@ describe('PrDescription HTML and Markdown parity', () => {
 
     it.each(IMAGES)('ends <img src="%s"> like the Markdown image', (url, src) => {
         const markdown = imageOutcome(`![pic](${url})`);
-        expect(markdown).toEqual({ src, alt: 'pic' });
+        expect(markdown).toEqual({ src, alt: 'pic', loading: 'lazy' });
         expect(imageOutcome(`<img src="${url}" alt="pic">`)).toEqual(markdown);
         expect(imageOutcome(`<IMG SRC="${url}" ALT="pic">`)).toEqual(markdown);
+    });
+
+    it('loads a remote image the same way in both spellings, whatever the HTML asks for', () => {
+        const markdown = imageOutcome('![pic](https://example.com/a.png "Title")');
+        expect(markdown).toEqual({ src: 'https://example.com/a.png', alt: 'pic', title: 'Title', loading: 'lazy' });
+        expect(imageOutcome('<img src="https://example.com/a.png" alt="pic" title="Title">')).toEqual(markdown);
+        // Fetch-related attributes are not on the list; the image still loads lazily from its own URL only.
+        expect(imageOutcome('<img src="https://example.com/a.png" alt="pic" title="Title" loading="eager" fetchpriority="high"'
+            + ' referrerpolicy="unsafe-url" crossorigin="use-credentials" decoding="sync" srcset="https://evil.example/b.png 2x"'
+            + ' usemap="#m" ismap>')).toEqual(markdown);
+        // Size is the one extra an HTML image may carry, as on GitHub.
+        expect(imageOutcome('<img src="https://example.com/a.png" alt="pic" width="120" height="40">'))
+            .toEqual({ src: 'https://example.com/a.png', alt: 'pic', width: '120', height: '40', loading: 'lazy' });
+    });
+});
+
+describe('PrDescription HTML tag list', () => {
+    /** The shared sanitizer's list, pinned here so any new tag in a PR description is a reviewed change. */
+    const SHOWN = [
+        'a', 'abbr', 'b', 'blockquote', 'br', 'center', 'code', 'dd', 'del', 'details', 'div', 'dl', 'dt',
+        'em', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'i', 'img', 'ins', 'kbd', 'li', 'ol', 'p',
+        'picture', 'pre', 'q', 's', 'samp', 'small', 'source', 'span', 'strong', 'sub', 'summary', 'sup',
+        'table', 'tbody', 'td', 'tfoot', 'th', 'thead', 'tr', 'tt', 'u', 'ul',
+    ];
+
+    it('uses the shared sanitizer list, which stays small', () => {
+        expect([...ALLOWED_TAGS].sort()).toEqual([...SHOWN].sort());
+    });
+
+    it('shows no element outside that list, whatever the description holds', () => {
+        const others = [
+            'script', 'style', 'link', 'meta', 'base', 'iframe', 'frame', 'frameset', 'object', 'embed', 'applet',
+            'form', 'input', 'button', 'select', 'option', 'textarea', 'label', 'fieldset', 'output', 'dialog',
+            'video', 'audio', 'track', 'canvas', 'svg', 'math', 'template', 'slot', 'portal', 'marquee', 'blink',
+            'font', 'html', 'head', 'body', 'title', 'noscript', 'xmp', 'plaintext', 'image', 'isindex', 'keygen',
+            'map', 'area', 'my-element',
+        ];
+        const description = others.map(tag => `<${tag} id="x" class="x" style="color:red" onclick="alert(1)">${tag}-text</${tag}>`).join('\n')
+            + '\n\n' + others.map(tag => `<${tag.toUpperCase()}>x</${tag.toUpperCase()}>`).join(' ');
+        const { container } = render(<PrDescription description={description} />);
+        const el = container.querySelector('[data-testid="pr-review-summary-copy"]')!;
+        const shown = new Set(Array.from(el.querySelectorAll('*')).map(node => node.tagName.toLowerCase()));
+        for (const tag of shown) expect(SHOWN, tag).toContain(tag);
+        for (const tag of others) expect(shown.has(tag), tag).toBe(false);
+        expect(el.innerHTML).not.toMatch(/\s(?:on\w+|style|class|id)=/i);
     });
 });
 });
