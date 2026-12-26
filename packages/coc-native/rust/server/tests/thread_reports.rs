@@ -2,12 +2,12 @@
 //! for `ListSandboxThreads`, and their finished runs handed back to the chat
 //! that started them, when this server starts the threads.
 
-mod common;
-
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use crate::common::remote::Remote;
+use crate::common::{Answers, Front, NodeAnswer};
 use base64::prelude::{Engine, BASE64_STANDARD};
 use coc_api::v1::PeerEvent;
 use coc_native_core::peer_channel::{HandleFuture, Inbound, Options, Peer, PeerChannel};
@@ -20,8 +20,6 @@ use coc_server::services::sandbox_thread_asks::{Parts, ThreadStarts};
 use coc_server::services::sandbox_thread_reports::{Parts as ReportParts, ThreadReports};
 use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
-use common::remote::Remote;
-use common::{Answers, Front, NodeAnswer};
 use serde_json::{json, Value};
 
 /// The end of the runs: one minute before the test run began, so the runs stay

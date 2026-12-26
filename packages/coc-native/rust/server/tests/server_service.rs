@@ -6,8 +6,7 @@
 //! That the answers equal Node's is checked by coc's
 //! `test/conformance/rust-front-server.conformance.test.ts`.
 
-mod common;
-
+use crate::common::{Answers, Front};
 use base64::prelude::{Engine, BASE64_URL_SAFE_NO_PAD};
 use bytes::Bytes;
 use coc_api::v1::{ListTokenUsageResponse, ListTurnPerformanceResponse};
@@ -24,7 +23,6 @@ use coc_server::pairings::PhonePairings;
 use coc_server::rpc::Upstream;
 use coc_server::services::{self, Answer, Code, Codec, Registry};
 use coc_server::stores::Stores;
-use common::{Answers, Front};
 use hyper::header::HeaderValue;
 use serde_json::{json, Value};
 

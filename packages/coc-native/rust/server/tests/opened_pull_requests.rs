@@ -3,8 +3,8 @@
 //! once. That Node's owner does the same is coc's
 //! `test/conformance/rust-front-opened-pull-requests.conformance.test.ts`.
 
-mod common;
-
+use crate::common;
+use crate::common::{Answers, Front};
 use coc_native_core::linked_prs::plans::{Plan, PlanPart, Plans};
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::chat_bindings::{BoundTo, ChatBindings};
@@ -15,7 +15,6 @@ use coc_server::chat_database::ChatDatabase;
 use coc_server::pr_watches::PrWatches;
 use coc_server::sandboxes::{COLLECTION, RECORDS_KEY};
 use coc_server::stores::Stores;
-use common::{Answers, Front};
 use serde_json::{json, Value};
 
 struct Server {

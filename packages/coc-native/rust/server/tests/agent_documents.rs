@@ -3,16 +3,14 @@
 //! Node knows. That both owners answer an agent the same is coc's
 //! `test/conformance/rust-front-agent-tools.conformance.test.ts`.
 
-mod common;
-
 use std::path::Path;
 use std::process::Command;
 
+use crate::common::{Answers, Front};
 use coc_native_core::comments::stored::{diff_storage_key, StoredComments, StoredKind};
 use coc_server::agent_tools::AgentTools;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::stores::Stores;
-use common::{Answers, Front};
 use serde_json::{json, Value};
 
 struct Server {

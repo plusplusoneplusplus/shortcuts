@@ -1,8 +1,6 @@
 //! `BatchReads` through a front that owns one of the services in it.
 
-mod common;
-
-use common::Front;
+use crate::common::Front;
 use serde_json::{json, Value};
 
 const PROJECT: &str = "coc.v1.ProjectService/ListRepos";

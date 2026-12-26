@@ -2,8 +2,7 @@
 //! the tools of its own turns is tested in coc
 //! (`test/server/executors/front-turn-tools.test.ts`).
 
-mod common;
-
+use crate::common::{node_answering, NodeAnswer, Seen};
 use coc_base::CancellationToken;
 use coc_native_core::comments::stored::{StoredComments, StoredKind};
 use coc_native_core::comments::JsJson;
@@ -16,7 +15,6 @@ use coc_server::rpc::Upstream;
 use coc_server::turn_guard::Decision;
 use coc_server::turn_tools::{self, TurnTools};
 use coc_server::turns::Turn;
-use common::{node_answering, NodeAnswer, Seen};
 use serde_json::{json, Value};
 
 struct Setup {

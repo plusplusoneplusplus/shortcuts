@@ -1,6 +1,6 @@
 //! A front with a fake Node server behind it that records what it gets.
 
-// Each test file compiles its own copy and uses part of it.
+// Each test program compiles its own copy and may use only part of it.
 #![allow(dead_code)]
 
 pub mod graph;

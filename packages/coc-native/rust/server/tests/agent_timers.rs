@@ -3,10 +3,10 @@
 //! owners answer an agent the same is coc's
 //! `test/conformance/rust-front-agent-tools.conformance.test.ts`.
 
-mod common;
-
 use std::time::Duration;
 
+use crate::common;
+use crate::common::{Answers, Front};
 use coc_native_core::sandbox_manager::date_parse;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process_ops::get_process_json;
@@ -17,7 +17,6 @@ use coc_server::chat_timers::ChatTimers;
 use coc_server::pr_watches::{NotCreated, PrWatches};
 use coc_server::services::pull_request_cache::now_ms;
 use coc_server::stores::Stores;
-use common::{Answers, Front};
 use serde_json::{json, Value};
 
 struct Server {
