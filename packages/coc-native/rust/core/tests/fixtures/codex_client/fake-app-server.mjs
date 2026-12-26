@@ -14,6 +14,10 @@
 // With FAKE_CODEX_LAST_LINE set, only a prompt's last line picks the script:
 // what the user wrote, below what CoC adds.
 // FAKE_TURN_START_MS is how long `turn/start` waits for its answer.
+// FAKE_THREAD_SEQ_FILE, when set, numbers new threads across every process
+// that shares the file (a counter in it) instead of from 1 in each process: a
+// client that keeps or replaces its process between turns still sees the same
+// thread ids.
 // The loops CoC runs get loop-replies.cjs's answers.
 import readline from 'node:readline';
 import fs from 'node:fs';
@@ -29,6 +33,13 @@ log('spawn');
 const send = (msg) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...msg }) + '\n');
 const notify = (method, params) => send({ method, params });
 let threadSeq = 0;
+const nextThreadSeq = () => {
+    const file = process.env.FAKE_THREAD_SEQ_FILE;
+    if (!file) return ++threadSeq;
+    const seq = Number(fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : 0) + 1;
+    fs.writeFileSync(file, String(seq));
+    return seq;
+};
 let turnSeq = 0;
 let itemSeq = 0;
 const asked = new Map(); // server request id -> { threadId, turnId }
@@ -90,7 +101,7 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
             return send({ id: msg.id, result: { userAgent: 'fake' } });
         case 'thread/start': {
             // Each process counts from 1: the one that names a chat must not have the chat's id.
-            const id = `${msg.params?.ephemeral ? 'side' : 'thread'}-${++threadSeq}`;
+            const id = `${msg.params?.ephemeral ? 'side' : 'thread'}-${nextThreadSeq()}`;
             loaded.add(id);
             return send({ id: msg.id, result: { thread: { id } } });
         }
