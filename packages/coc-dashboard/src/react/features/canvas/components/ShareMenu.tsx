@@ -160,15 +160,16 @@ export function ShareMenu({ client, documentId, revision, inMenu }: ShareMenuPro
     const label = share?.url ? tr('canvas.shared') : tr('canvas.share');
     if (inMenu) {
         return (
-            <div className="flex flex-col">
+            <div className="-mx-1.5 flex flex-col">
                 <button ref={button} type="button" role="menuitem" aria-expanded={open} data-testid="canvas-panel-share"
-                    className="flex w-full min-h-[30px] max-sm:min-h-[40px] items-center rounded px-1 text-left text-[13px] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]"
+                    className="flex w-full min-h-[30px] max-sm:min-h-[40px] items-center gap-2.5 rounded px-2 text-left text-[13px] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]"
                     onClick={() => setOpen(now => !now)}>
-                    {label}
+                    <span aria-hidden="true" className="h-4 w-4 flex-shrink-0" />
+                    <span className="truncate">{label}</span>
                 </button>
                 {open && (
                     <div ref={menu} role="group" aria-label={tr('canvas.share')} data-testid="canvas-panel-share-menu"
-                        className="flex flex-col gap-2 px-1 pb-1 pt-1 text-[12px] text-[#1e1e1e] dark:text-[#cccccc]">
+                        className="flex flex-col gap-2 px-2 pb-1 pt-1 text-[12px] text-[#1e1e1e] dark:text-[#cccccc]">
                         {body}
                         {error && <div role="alert" className="text-red-500" data-testid="share-error">{error}</div>}
                     </div>

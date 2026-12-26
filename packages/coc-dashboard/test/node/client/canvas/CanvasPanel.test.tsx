@@ -121,6 +121,7 @@ const originalRangeRects = Object.getOwnPropertyDescriptor(Range.prototype, 'get
 function mockSelectionLayout() {
     selectionRect = new DOMRect(85, 50, 45, 16);
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () {
+        if (this.hasAttribute('data-narrow')) return new DOMRect(0, 0, 800, 40); // the header sees a wide panel
         return this.getAttribute('role') === 'group' ? new DOMRect(0, 0, 230, 28) : new DOMRect(0, 0, 300, 240);
     });
     Object.defineProperty(Range.prototype, 'getClientRects', { configurable: true, value: () => [selectionRect] });
@@ -869,6 +870,7 @@ describe('CanvasPanel', () => {
         render(<CanvasPanel workspaceId="ws-1" canvasId="doc-abc123" liveEvent={null} />);
         const preview = await screen.findByTestId('canvas-panel-preview');
         vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () {
+            if (this.hasAttribute('data-narrow')) return new DOMRect(0, 0, 800, 40); // the header sees a wide panel
             return this.getAttribute('role') === 'group' ? new DOMRect(0, 0, 130, 54) : new DOMRect(20, 0, 140, 120);
         });
         selectionRect = new DOMRect(120, 95, 35, 16);
