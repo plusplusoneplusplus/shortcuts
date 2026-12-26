@@ -160,6 +160,18 @@ test("the coc-server artifact carries the symbols language server, and every con
     assert.deepEqual(names, ["coc-native-${{ inputs.os }}", "coc-server-${{ inputs.os }}"]);
 });
 
+// Dec 26: forge-test's coc-tool-bridge test began to start coc-server and
+// failed with EACCES, since a download drops the executable bit and only
+// some jobs named it. Every job that downloads coc-server can run it.
+test("every job that downloads coc-server can run it", () => {
+    const steps = loadAction("native-artifact").runs.steps;
+    const chmod = steps.find((step) => /^chmod \+x /.test(step.run ?? ""));
+    assert.ok(chmod, "the action marks binaries executable");
+    assert.equal(chmod.if, "runner.os != 'Windows'", "not only when a job names extra binaries");
+    assert.match(chmod.run, /^chmod \+x coc-server\.\* /);
+    assert.ok(steps.indexOf(chmod) > steps.findLastIndex((step) => step.uses === "actions/download-artifact@v4"));
+});
+
 // `if-no-files-found: error` only fires when every pattern misses, so an upload
 // listing two binaries stays green having shipped one. That is not theoretical:
 // the coc-native suite runs the real `buildSymbolsLsp` against this directory,
