@@ -18,7 +18,8 @@ export interface SearchResultTask {
     /** FTS5 snippet with <mark> highlights */
     _searchSnippet: string;
     _isSearchResult: true;
-    _searchTurnIndex: number;
+    /** The matching message's turn; none for a title match. */
+    _searchTurnIndex?: number;
 }
 
 /** Deduplicate search results by processId, keeping only the highest-ranked (lowest rank value) result per process. */

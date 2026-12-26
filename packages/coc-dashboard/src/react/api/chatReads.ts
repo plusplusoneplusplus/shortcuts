@@ -177,6 +177,23 @@ export function chatReads(client: CocClient) {
             }),
 
         /**
+         * The chats whose title has the query, in `workspace` (or every workspace), newest first, as `search` results
+         * with no message: `search` finds only messages. No snippet, as the title shows the match, and no turn.
+         * The per-chat search has no offset or total and answers at most 100 chats, so this asks for 100 once: past
+         * 100 title matches, only the newest 100 are found and counted.
+         */
+        searchTitles: (query: { q: string; workspace?: string }, options?: Pick<CocRequestOptions, 'signal'>): Promise<Omit<ProcessSearchResult, 'turnIndex'>[]> =>
+            call(async () => {
+                if (!query.q.trim()) {return [];}
+                const res = await chats.searchChats({ query: query.q, projectId: query.workspace ?? '', limit: TITLES_LIMIT }, { signal: options?.signal });
+                return res.results.flatMap(({ chat, messageId, snippet }) => (chat && !messageId && inTitle(chat.title, snippet) ? [{
+                    processId: chat.id, role: '', snippet: '', rank: 0, processTitle: chat.title, promptPreview: '',
+                    processStatus: chat.state === ChatState.WORKING ? 'running' : chat.state === ChatState.FAILED ? 'failed' : 'completed', processType: '',
+                    workspaceId: query.workspace || chat.repoId || chat.projectId || GLOBAL_WORKSPACE_ID, startTime: iso(chat.createdAt) ?? '',
+                }] : []));
+            }),
+
+        /**
          * One result per chat, in every workspace (or `workspace`'s), as the server ranks them: chats whose title has
          * the query, then chats whose messages have it (with the message's `<mark>` snippet), then chats whose last
          * message has it. A title match has no snippet: the title shows it.
@@ -198,6 +215,9 @@ export function chatReads(client: CocClient) {
 }
 
 const GLOBAL_WORKSPACE_ID = 'global-workspace-00';
+
+/** The most chats SearchChats answers without `messagesOnly`. */
+const TITLES_LIMIT = 100;
 
 /** Whether an excerpt is of the title (an excerpt may be cut with "…" at either end). */
 const inTitle = (title: string, snippet: string) => !!snippet && title.includes(snippet.replace(/^…|…$/g, ''));

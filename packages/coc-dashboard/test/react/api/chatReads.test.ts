@@ -100,6 +100,27 @@ describe('chatReads on ChatService', () => {
         expect(calls('SearchChats')).toHaveLength(1);
     });
 
+    it('searchTitles asks the per-chat search inside one workspace and keeps only the chats whose title matched', async () => {
+        fetchMock.mockImplementation(async (input: unknown) => (urlOf(input).endsWith('/SearchChats')
+            ? json({ results: [
+                { chat: { id: 't', title: 'Fix Unique3 export', state: 'CHAT_STATE_FAILED', createdAt: '2026-12-15T10:00:00Z' }, snippet: 'Fix Unique3 export' },
+                { chat: { id: 'm', title: 'Other' }, messageId: 't1', snippet: 'about unique3', rawSnippet: 'about <mark>unique3</mark>', turnIndex: 1 },
+                { chat: { id: 'p', title: 'Elsewhere' }, snippet: 'last Unique3' },
+            ] })
+            : json({}, 501)));
+        const found = await reads().searchTitles({ q: 'Unique3', workspace: 'ws' });
+        const asked = calls('SearchChats')[0];
+        // The per-chat search's most: it has no offset to page the rest.
+        expect(asked).toMatchObject({ query: 'Unique3', projectId: 'ws', limit: 100 });
+        expect(asked.messagesOnly).toBeUndefined();
+        expect(found).toEqual([{
+            processId: 't', role: '', snippet: '', rank: 0, processTitle: 'Fix Unique3 export', promptPreview: '',
+            processStatus: 'failed', processType: '', workspaceId: 'ws', startTime: '2026-12-15T10:00:00.000Z',
+        }]);
+        expect(await reads().searchTitles({ q: ' ', workspace: 'ws' })).toEqual([]);
+        expect(calls('SearchChats')).toHaveLength(1);
+    });
+
     it('searchWorkspaceChats asks the default per-chat search inside one workspace and answers summary rows', async () => {
         fetchMock.mockImplementation(async (input: unknown) => (urlOf(input).endsWith('/SearchChats')
             ? json({ results: [{ chat: { id: 'old1', title: 'Rename the widget', preview: 'p', state: 'CHAT_STATE_WORKING', createdAt: '2026-12-15T10:00:00Z' } }] })
