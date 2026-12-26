@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use coc_native_core::ralph::json::Js;
+use coc_native_core::schedules::clock_marks::{ClockMark, ClockMarks};
 use coc_native_core::schedules::store_service::RepoSchedules;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::schedule_run::{load_runs, upsert_run, ScheduleRunRow};
@@ -58,14 +59,24 @@ async fn start_after(
     now: fn() -> f64,
     before: impl FnOnce(&Database, &RepoSchedules),
 ) -> Server {
-    let data = tempfile::tempdir().unwrap();
+    start_in(tempfile::tempdir().unwrap(), answers, now, before).await
+}
+
+/// [`start_after`] in the data folder `data`, which may be an earlier server's.
+async fn start_in(
+    data: tempfile::TempDir,
+    answers: Answers,
+    now: fn() -> f64,
+    before: impl FnOnce(&Database, &RepoSchedules),
+) -> Server {
     let data_dir = data.path().to_str().unwrap();
     let (chats, files) = (ChatDatabase::default(), FileStore::schedules());
     chats.open(data_dir).unwrap();
     assert!(files.open(data_dir));
     // The clocks of the tests are set in this zone.
     std::env::set_var("TZ", "UTC");
-    let repo = "INSERT INTO workspaces (id, name, root_path) VALUES ('ws', 'ws', '/repo')";
+    let repo =
+        "INSERT OR IGNORE INTO workspaces (id, name, root_path) VALUES ('ws', 'ws', '/repo')";
     chats.get().unwrap().exec(repo).unwrap();
     before(&chats.get().unwrap(), &RepoSchedules::new(data.path(), "ws", None));
     let queue = TaskQueues::new(chats.clone());
@@ -202,6 +213,23 @@ impl Server {
 
     fn runs(&self, id: &str) -> Vec<ScheduleRunRow> {
         load_runs(&self.chats.get().unwrap(), "ws", id).unwrap()
+    }
+
+    /// What the schedules' clocks wait for.
+    fn marks(&self) -> Vec<(String, ClockMark)> {
+        ClockMarks::new(self.chats.get().unwrap()).unwrap().list("ws").unwrap()
+    }
+
+    fn mark(&self, id: &str) -> ClockMark {
+        let marks = self.marks().into_iter().find(|(mark, _)| mark == id);
+        marks.unwrap_or_else(|| panic!("no clock for {id}: {:?}", self.marks())).1
+    }
+
+    /// Stop this server and start another on its data, at `now`.
+    async fn restart(self, now: fn() -> f64) -> Server {
+        self.call("schedule_runs/stop", Value::Null).await;
+        let Server { data, .. } = self;
+        start_in(data, answers(), now, |_, _| {}).await
     }
 
     async fn until(&self, what: &str, ok: impl Fn() -> bool) {
@@ -629,4 +657,245 @@ async fn node_hands_on_the_fires_of_other_computers() {
         assert_eq!(fire(schedule, token, "").await.0, 401);
     }
     assert_eq!(fire(&id, token, "{").await, (json!(400), json!({ "error": "Invalid JSON" })));
+}
+
+/// 2026-01-01 10:00 UTC.
+const TEN: f64 = 1_767_261_600_000.0;
+const MINUTE: f64 = 60_000.0;
+const HOUR: f64 = 60.0 * MINUTE;
+const DAY: f64 = 24.0 * HOUR;
+const DAILY: &str = "0 10 * * *";
+const TEN_MINUTES: &str = "*/10 * * * *";
+
+/// A schedule with `cron`, created the day before.
+fn create(schedules: &RepoSchedules, cron: &str, status: &str) -> String {
+    let entry = json!({
+        "name": "Daily", "target": "/repo/do.md", "params": {}, "onFailure": "notify",
+        "status": status, "cron": cron,
+    });
+    let entry = schedules.create(&Json::parse(&entry.to_string()).unwrap(), TEN - DAY).unwrap();
+    entry.get("id").and_then(Json::as_str).unwrap().to_owned()
+}
+
+/// [`create`], with a clock that waited for `due` when the server went down.
+fn waiting(database: &Database, schedules: &RepoSchedules, cron: &str, due: f64) -> String {
+    let id = create(schedules, cron, "active");
+    ClockMarks::new(database.clone()).unwrap().armed("ws", &id, cron, "UTC", due, 0).unwrap();
+    id
+}
+
+/// A run of an earlier server that was still going when it stopped.
+fn cut_off(database: &Database, id: &str, at: f64) {
+    let run = ScheduleRunRow {
+        id: "run_cut".into(),
+        schedule_id: id.to_owned(),
+        repo_id: "ws".into(),
+        started_at: coc_native_core::schedules::iso_from_ms(at).unwrap(),
+        completed_at: None,
+        status: "running".into(),
+        trigger: "cron".into(),
+        summary: None,
+        error: None,
+        duration_ms: None,
+        process_id: Some("queue_cut".into()),
+        task_id: Some("cut".into()),
+    };
+    upsert_run(database, &run).unwrap();
+}
+
+const LATE_AT_TEN: &str = "Late: due at 2026-01-01T10:00:00.000Z. CoC was not running";
+
+#[tokio::test]
+async fn a_time_that_passed_while_the_server_was_down_runs_late_once() {
+    let id = Mutex::new(String::new());
+    let server = start_after(
+        answers(),
+        || TEN + 2.0 * MINUTE,
+        |database, schedules| {
+            *id.lock().unwrap() = waiting(database, schedules, DAILY, TEN);
+        },
+    )
+    .await;
+    let id = id.into_inner().unwrap();
+    server
+        .until("the late run", || server.runs(&id).first().is_some_and(|r| r.task_id.is_some()))
+        .await;
+    let run = server.runs(&id).remove(0);
+    assert_eq!((run.status.as_str(), run.trigger.as_str()), ("running", "cron"));
+    assert_eq!(run.summary.as_deref(), Some(LATE_AT_TEN));
+    assert_eq!(server.tasks().len(), 1);
+    // Written down with the run: the time is handled, the clock waits for tomorrow.
+    assert_eq!((server.mark(&id).handled, server.mark(&id).due), (Some(TEN), TEN + DAY));
+
+    // Two restarts in a row: the run was cut off, and nothing starts again.
+    let server = server.restart(|| TEN + 3.0 * MINUTE).await;
+    server.until("the cut-off run", || server.runs(&id)[0].status == "failed").await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let runs = server.runs(&id);
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    assert_eq!(runs[0].error.as_deref(), Some("The server restarted during this run"));
+    assert!(server.tasks().is_empty());
+    assert_eq!(server.mark(&id).handled, Some(TEN));
+}
+
+#[tokio::test]
+async fn an_older_time_is_one_missed_entry() {
+    let id = Mutex::new(String::new());
+    // Down for two days and five hours: three times passed.
+    let server = start_after(
+        answers(),
+        || TEN + 2.0 * DAY + 5.0 * HOUR,
+        |database, schedules| {
+            *id.lock().unwrap() = waiting(database, schedules, DAILY, TEN);
+        },
+    )
+    .await;
+    let id = id.into_inner().unwrap();
+    server.until("the missed entry", || !server.told().is_empty()).await;
+    assert_eq!(server.told(), ["schedule-run-complete missed CoC was not running"]);
+    let runs = server.runs(&id);
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    assert_eq!((runs[0].status.as_str(), runs[0].trigger.as_str()), ("missed", "cron"));
+    assert_eq!(runs[0].started_at, "2026-01-03T10:00:00.000Z");
+    assert!(server.tasks().is_empty());
+    assert_eq!(server.mark(&id).handled, Some(TEN + 2.0 * DAY));
+}
+
+#[tokio::test]
+async fn nothing_is_made_up_for_a_paused_new_changed_deleted_or_handled_schedule() {
+    let ids = Mutex::new(Vec::new());
+    let server = start_after(
+        answers(),
+        || TEN + 2.0 * MINUTE,
+        |database, schedules| {
+            let marks = ClockMarks::new(database.clone()).unwrap();
+            let paused = create(schedules, DAILY, "paused");
+            marks.armed("ws", &paused, DAILY, "UTC", TEN, 0).unwrap();
+            // Created while the server was down: its clock was never set.
+            let new = create(schedules, DAILY, "active");
+            // Its time changed: the clock waited for another one.
+            let changed = create(schedules, DAILY, "active");
+            marks.armed("ws", &changed, "0 9 * * *", "UTC", TEN - HOUR, 0).unwrap();
+            // Ran for that time already.
+            let done = waiting(database, schedules, DAILY, TEN);
+            marks.fired("ws", &done, TEN, None, 0).unwrap();
+            // Deleted while the server was down.
+            marks.armed("ws", "sch_gone", DAILY, "UTC", TEN, 0).unwrap();
+            ids.lock().unwrap().extend([paused, new, changed, done]);
+        },
+    )
+    .await;
+    let ids = ids.into_inner().unwrap();
+    let set = || {
+        let marks = server.marks();
+        marks.len() == 3 && marks.iter().all(|(_, mark)| mark.due == TEN + DAY)
+    };
+    server.until("the clocks", set).await;
+    let mut kept: Vec<String> = server.marks().into_iter().map(|(id, _)| id).collect();
+    let mut armed = ids[1..].to_vec();
+    kept.sort();
+    armed.sort();
+    assert_eq!(kept, armed, "the paused and deleted ones keep nothing");
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(ids.iter().all(|id| server.runs(id).is_empty()));
+    assert!(server.tasks().is_empty() && server.told().is_empty());
+}
+
+#[tokio::test]
+async fn a_run_cut_off_by_the_restart_is_not_run_again_but_a_later_time_is() {
+    let id = Mutex::new(String::new());
+    // Ran at 10:00, cut off at 10:05, back at 10:12: only 10:10 runs.
+    let server = start_after(
+        answers(),
+        || TEN + 12.0 * MINUTE,
+        |database, schedules| {
+            let new = waiting(database, schedules, TEN_MINUTES, TEN);
+            *id.lock().unwrap() = new.clone();
+            let id = new;
+            let marks = ClockMarks::new(database.clone()).unwrap();
+            marks.fired("ws", &id, TEN, Some(TEN + 10.0 * MINUTE), 0).unwrap();
+            cut_off(database, &id, TEN);
+        },
+    )
+    .await;
+    let id = id.into_inner().unwrap();
+    server.until("the late run", || server.runs(&id).len() == 2).await;
+    let runs = server.runs(&id);
+    let late = runs.iter().find(|run| run.status == "running").unwrap();
+    let late_at = "Late: due at 2026-01-01T10:10:00.000Z. CoC was not running";
+    assert_eq!(late.summary.as_deref(), Some(late_at));
+    let cut = runs.iter().find(|run| run.id == "run_cut").unwrap();
+    assert_eq!(cut.error.as_deref(), Some("The server restarted during this run"));
+    server.until("its task", || server.tasks().len() == 1).await;
+}
+
+#[tokio::test]
+async fn a_schedule_every_ten_minutes_runs_once_for_an_hour_down() {
+    let id = Mutex::new(String::new());
+    let server = start_after(
+        answers(),
+        || TEN + 63.0 * MINUTE,
+        |database, schedules| {
+            *id.lock().unwrap() = waiting(database, schedules, TEN_MINUTES, TEN);
+        },
+    )
+    .await;
+    let id = id.into_inner().unwrap();
+    server
+        .until("the late run", || server.runs(&id).first().is_some_and(|r| r.task_id.is_some()))
+        .await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let runs = server.runs(&id);
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    let late_at = "Late: due at 2026-01-01T11:00:00.000Z. CoC was not running";
+    assert_eq!(runs[0].summary.as_deref(), Some(late_at));
+    assert_eq!(server.tasks().len(), 1);
+    let mark = server.mark(&id);
+    assert_eq!((mark.handled, mark.due), (Some(TEN + HOUR), TEN + 70.0 * MINUTE));
+}
+
+static NAP_START: OnceLock<Instant> = OnceLock::new();
+static NAP_MINUTES: AtomicU32 = AtomicU32::new(0);
+static SLEEP_START: OnceLock<Instant> = OnceLock::new();
+static SLEEP_MINUTES: AtomicU32 = AtomicU32::new(0);
+
+fn after_a_nap() -> f64 {
+    before_ten(&NAP_START) + f64::from(NAP_MINUTES.load(Ordering::SeqCst)) * MINUTE
+}
+
+fn after_a_sleep() -> f64 {
+    before_ten(&SLEEP_START) + f64::from(SLEEP_MINUTES.load(Ordering::SeqCst)) * MINUTE
+}
+
+#[tokio::test]
+async fn a_computer_that_slept_through_a_time_runs_it_late() {
+    let server = start(answers(), after_a_nap).await;
+    let id = server.schedule(json!({ "cron": DAILY })).await;
+    // The clock waits for 10:00, and the computer sleeps for two minutes.
+    server.until("the clock", || server.marks().iter().any(|(set, _)| *set == id)).await;
+    NAP_MINUTES.store(2, Ordering::SeqCst);
+    NAP_START.set(Instant::now()).unwrap();
+    server
+        .until("the late run", || server.runs(&id).first().is_some_and(|r| r.task_id.is_some()))
+        .await;
+    let run = server.runs(&id).remove(0);
+    let late_at = "Late: due at 2026-01-01T10:00:00.000Z. The computer was asleep";
+    assert_eq!(run.summary.as_deref(), Some(late_at));
+    assert_eq!(server.tasks().len(), 1);
+}
+
+#[tokio::test]
+async fn a_computer_that_slept_for_hours_writes_one_missed_entry() {
+    let server = start(answers(), after_a_sleep).await;
+    let id = server.schedule(json!({ "cron": DAILY })).await;
+    server.until("the clock", || server.marks().iter().any(|(set, _)| *set == id)).await;
+    SLEEP_MINUTES.store(5 * 60, Ordering::SeqCst);
+    SLEEP_START.set(Instant::now()).unwrap();
+    server.until("the missed entry", || !server.runs(&id).is_empty()).await;
+    let runs = server.runs(&id);
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    assert_eq!(runs[0].status, "missed");
+    assert_eq!(runs[0].error.as_deref(), Some("The computer was asleep"));
+    assert_eq!(runs[0].started_at, "2026-01-01T10:00:00.000Z");
+    assert!(server.tasks().is_empty());
 }
