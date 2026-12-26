@@ -235,6 +235,17 @@ async fn passes_calls_on_without_credentials() {
     assert_eq!(*setup.behind.lock().unwrap(), [""; 0]);
 }
 
+/// The other server's answer to a `HEAD` doesn't get a length it didn't say.
+#[tokio::test]
+async fn a_head_answer_says_only_what_the_other_server_said() {
+    let setup = Setup::new().await;
+    let target = setup.path("/rpc/coc.v1.EventService/Watch");
+    let mut stream = open(setup.port, "HEAD", &target, "", "").await;
+    let head = head(&mut stream).await;
+    assert!(head.starts_with("http/1.1 200"), "{head}");
+    assert!(!head.contains("content-length"), "{head}");
+}
+
 #[tokio::test]
 async fn says_that_a_phone_asks_only_when_one_does() {
     let setup = Setup::new().await;

@@ -133,7 +133,7 @@ pub struct Asker {
 #[derive(Clone, Copy)]
 struct NodeAt(SocketAddr);
 
-/// The headers that axum adds to an answer of [`rest`] and that are wrong
+/// The headers that axum adds to an answer from elsewhere and that are wrong
 /// there: the length 0 for a `HEAD` that doesn't say how long the page is, and
 /// the methods of the route at that address.
 #[derive(Clone)]
@@ -233,16 +233,22 @@ impl Front {
 }
 
 /// What every request passes, outermost last: it waits until the server is
-/// ready, then a phone's passes the gate, then a route takes it ([`routes`]).
+/// ready, then a phone's passes the gate, then what is for another server, a
+/// live connection or a preflight is answered whatever its address, then a
+/// route takes it ([`routes`]).
 fn app(shared: Arc<Shared>) -> Router {
     let (ready, gate) = (shared.ready.clone(), shared.gate.clone());
     // Known once the server is ready.
     let routed: Arc<OnceLock<Router>> = Arc::default();
+    let of_routes = Arc::clone(&shared);
     Router::new()
         .fallback(move |req: Request| {
-            let mut routes = routed.get_or_init(|| routes(&shared)).clone();
+            let mut routes = routed.get_or_init(|| routes(&of_routes)).clone();
             async move { routes.call(req).await }
         })
+        .layer(from_fn_with_state(Arc::clone(&shared), answer_preflights))
+        .layer(from_fn_with_state(Arc::clone(&shared), open_sockets))
+        .layer(from_fn_with_state(shared, ask_other_servers))
         .layer(from_fn_with_state(gate, pass_gate))
         .layer(from_fn_with_state(ready, once_ready))
 }
@@ -299,14 +305,67 @@ async fn pass_gate(State(gate): State<Option<Gate>>, req: Request, next: Next) -
     }
 }
 
+/// Pass on what a page asks of another server.
+async fn ask_other_servers(
+    State(shared): State<Arc<Shared>>,
+    req: Request,
+    next: Next,
+) -> AxumResponse {
+    let Asker { caller, .. } = put_in(&req);
+    let relay = shared.local.get().and_then(|l| l.relay(req.uri(), req.headers(), caller));
+    let Some(relay) = relay else { return next.run(req).await };
+    let (head, upgrades) = (req.method() == Method::HEAD, is_upgrade(req.headers()));
+    as_it_is(head, relay.answer(req, upgrades).await.into_response())
+}
+
+/// Open the live connections, or refuse them: Node opens none.
+async fn open_sockets(State(shared): State<Arc<Shared>>, req: Request, next: Next) -> AxumResponse {
+    if !is_upgrade(req.headers()) {
+        return next.run(req).await;
+    }
+    let (Asker { caller, .. }, NodeAt(upstream)) = (put_in(&req), put_in(&req));
+    let allowed = configured_websocket_origins(shared.settings.as_ref());
+    if let Some(local) = shared.local.get() {
+        if let Some(accept) = local.socket_with_origins(req.uri(), req.headers(), caller, &allowed)
+        {
+            return accept(req.map(drop)).into_response();
+        }
+        if websocket::is_ours(local, &req, caller, &allowed) {
+            let node = Upstream { addr: upstream, secret: shared.secret.clone() };
+            return websocket::accept(local.clone(), node, req.map(drop)).into_response();
+        }
+    }
+    let may_open = caller.may_open_with_origins(req.headers(), &allowed);
+    drain_refused(req).await;
+    let refusal = if may_open {
+        local_error(StatusCode::NOT_FOUND, "there is no such connection")
+    } else {
+        local_error(StatusCode::FORBIDDEN, "this page may not connect")
+    };
+    refusal.into_response()
+}
+
+/// Tell browsers what they may send.
+async fn answer_preflights(
+    State(shared): State<Arc<Shared>>,
+    req: Request,
+    next: Next,
+) -> AxumResponse {
+    let Asker { caller, .. } = put_in(&req);
+    let local = shared.local.get();
+    let answer = local.and_then(|l| l.preflight(req.method(), req.uri(), req.headers(), caller));
+    let Some(answer) = answer else { return next.run(req).await };
+    drain_refused(req).await;
+    answer.into_response()
+}
+
 /// Leave to [`rest`] what isn't for our route at that address: requests Node's
-/// own gate checks, upgrades, and `HEAD`, which axum gives to a `GET` route and
-/// which only `/mcp` has.
+/// own gate checks, and `HEAD`, which axum gives to a `GET` route and which only
+/// `/mcp` has.
 async fn only_ours(State(shared): State<Arc<Shared>>, req: Request, next: Next) -> AxumResponse {
     let Asker { caller, .. } = put_in(&req);
     let has_method = req.method() != Method::HEAD || req.uri().path() == web_pages::MCP;
-    let ours = caller.may_ask(req.headers()) && !is_upgrade(req.headers()) && has_method;
-    match ours {
+    match caller.may_ask(req.headers()) && has_method {
         true => next.run(req).await,
         false => rest(shared, req).await,
     }
@@ -317,7 +376,7 @@ async fn only_ours(State(shared): State<Arc<Shared>>, req: Request, next: Next) 
 /// Node has go to [`rest`].
 async fn call(State(shared): State<Arc<Shared>>, req: Request) -> AxumResponse {
     let Asker { caller, .. } = put_in(&req);
-    let Some(local) = shared.local.get().filter(|_| !is_upgrade(req.headers())) else {
+    let Some(local) = shared.local.get() else {
         return rest(shared, req).await;
     };
     let (method, uri, headers) = (req.method(), req.uri(), req.headers());
@@ -398,10 +457,24 @@ async fn batch(
     })
 }
 
-/// What has no route of its own yet, and at last the way to Node.
+/// The dashboard, and at last the way to Node.
 async fn rest(shared: Arc<Shared>, req: Request) -> AxumResponse {
+    let (Asker { caller, .. }, NodeAt(upstream)) = (put_in(&req), put_in(&req));
     let head = req.method() == Method::HEAD;
-    let mut res = answer_rest(shared, req).await;
+    let local = shared.local.get();
+    let page = local.and_then(|l| l.page(req.method(), req.uri(), req.headers(), caller));
+    let answer = match page {
+        Some(mut page) => page.call(req).await.into_response(),
+        None => {
+            let (parts, body) = req.into_parts();
+            forward(&shared, upstream, parts, body, caller.peer).await.into_response()
+        }
+    };
+    as_it_is(head, answer)
+}
+
+/// Keep axum from adding to an answer what is wrong there ([`NotSaid`]).
+fn as_it_is(head: bool, mut res: AxumResponse) -> AxumResponse {
     let mut not_said = vec![header::ALLOW];
     if head && res.body().size_hint().exact() == Some(0) {
         not_said.push(header::CONTENT_LENGTH);
@@ -409,57 +482,6 @@ async fn rest(shared: Arc<Shared>, req: Request) -> AxumResponse {
     not_said.retain(|name| !res.headers().contains_key(name));
     res.extensions_mut().insert(NotSaid(not_said));
     res
-}
-
-async fn answer_rest(shared: Arc<Shared>, req: Request) -> AxumResponse {
-    let (Asker { caller, .. }, NodeAt(upstream)) = (put_in(&req), put_in(&req));
-    let peer = caller.peer;
-    let upgrades = is_upgrade(req.headers());
-    let relay = shared.local.get().and_then(|l| l.relay(req.uri(), req.headers(), caller));
-    if let Some(relay) = relay {
-        return relay.answer(req, upgrades).await.into_response();
-    }
-    if upgrades {
-        let allowed = configured_websocket_origins(shared.settings.as_ref());
-        let local = shared.local.get();
-        let here = local.and_then(|l| {
-            l.socket_with_origins(req.uri(), req.headers(), caller, &allowed).cloned()
-        });
-        if let Some(accept) = here {
-            return accept(req.map(drop)).into_response();
-        }
-        if let Some(local) = local.filter(|local| websocket::is_ours(local, &req, caller, &allowed))
-        {
-            let node = Upstream { addr: upstream, secret: shared.secret.clone() };
-            return websocket::accept(local.clone(), node, req.map(drop)).into_response();
-        }
-        // Every socket is opened here, and Node opens none.
-        let may_open = caller.may_open_with_origins(req.headers(), &allowed);
-        drain_refused(req).await;
-        let refusal = if may_open {
-            local_error(StatusCode::NOT_FOUND, "there is no such connection")
-        } else {
-            local_error(StatusCode::FORBIDDEN, "this page may not connect")
-        };
-        return refusal.into_response();
-    }
-    let preflight = shared
-        .local
-        .get()
-        .and_then(|local| local.preflight(req.method(), req.uri(), req.headers(), caller));
-    if let Some(answer) = preflight {
-        drain_refused(req).await;
-        return answer.into_response();
-    }
-    let page = shared
-        .local
-        .get()
-        .and_then(|local| local.page(req.method(), req.uri(), req.headers(), caller));
-    if let Some(mut page) = page {
-        return page.call(req).await.into_response();
-    }
-    let (parts, body) = req.into_parts();
-    forward(&shared, upstream, parts, body, peer).await.into_response()
 }
 
 /// A request's whole body, for a route's handler: at most
