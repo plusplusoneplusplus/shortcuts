@@ -355,7 +355,7 @@ describe('ProcessLifecycleRunner — initial user turn mode/model stamping', () 
         expect(initialTurn).not.toHaveProperty('mode');
     });
 
-    it('does not stamp a cross-provider model onto a Codex initial user turn or metadata', async () => {
+    it('refuses a cross-provider model for a Codex task and records no chat with it', async () => {
         const task = makeTask({
             config: { model: 'claude-opus-4.8' } as any,
             payload: {
@@ -365,13 +365,13 @@ describe('ProcessLifecycleRunner — initial user turn mode/model stamping', () 
                 provider: 'codex',
             } as any,
         });
+        const executeByTypeFn = vi.fn();
 
-        await runner.run(task, makeOpts());
+        await expect(runner.run(task, makeOpts({ executeByTypeFn })))
+            .rejects.toThrow("The model claude-opus-4.8 can't be used with Codex. Pick one of Codex's models, or leave the model out.");
 
-        const proc = await store.getProcess(`queue_${task.id}`);
-        const initialTurn = proc?.conversationTurns?.[0];
-        expect(initialTurn).not.toHaveProperty('model');
-        expect(proc?.metadata?.model).toBeUndefined();
+        expect(executeByTypeFn).not.toHaveBeenCalled();
+        expect(await store.getProcess(`queue_${task.id}`)).toBeUndefined();
     });
 
     it('leaves both mode and model absent when neither is provided', async () => {

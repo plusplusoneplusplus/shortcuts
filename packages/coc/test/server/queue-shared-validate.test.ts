@@ -451,12 +451,12 @@ describe('validateAndParseTask — Auto model compatibility is deferred', () => 
         expect(result.input?.config?.model).toBe(model);
     });
 
-    it('keeps concrete provider compatibility when an Auto marker is also present', () => {
+    it('refuses a model that does not fit the concrete provider when an Auto marker is also present', () => {
         const result = validateAndParseTask({
             type: 'chat', config: { model: 'opus' },
             payload: { kind: 'chat', prompt: 'work', provider: 'codex', context: { autoProviderRouting: { requested: true } } },
         });
-        expect(result.valid).toBe(true);
-        expect(result.input?.config?.model).toBeUndefined();
+        expect(result.valid).toBe(false);
+        expect(result.error).toBe("The model opus can't be used with Codex. Pick one of Codex's models, or leave the model out.");
     });
 });

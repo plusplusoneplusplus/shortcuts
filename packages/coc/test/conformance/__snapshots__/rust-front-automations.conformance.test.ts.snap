@@ -3,7 +3,7 @@
 exports[`Rust front automations > writes the same schedules > json 1`] = `
 [
   "createAutomation 200 application/json
-{"automation":{"id":"["ws-automations","#0"]","name":"Weekly report","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"m","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"}}
+{"automation":{"id":"["ws-automations","#0"]","name":"Weekly report","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"}}
 #0.yaml
 name: Weekly report
 target: |-
@@ -28,7 +28,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #0
@@ -86,7 +86,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #1
@@ -108,7 +108,7 @@ name: Old
 cron: "0 3 * * *"
 ",
   "createAutomation 200 application/json
-{"automation":{"id":"["group-automations","#0"]","name":"Weekly report","projectId":"group-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"m","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"}}
+{"automation":{"id":"["group-automations","#0"]","name":"Weekly report","projectId":"group-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"}}
 #1.yaml
 name: By hand
 target: x.sh
@@ -144,7 +144,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #2
@@ -202,7 +202,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #1
@@ -260,7 +260,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #2
@@ -345,7 +345,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #1
@@ -403,7 +403,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #1
@@ -461,7 +461,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #1
@@ -519,7 +519,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #1
@@ -577,7 +577,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #1
@@ -635,7 +635,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #1
@@ -693,7 +693,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #1
@@ -751,7 +751,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #1
@@ -809,7 +809,65 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "createAutomation 400 application/json
+{"code":"invalid_argument","message":"The model gpt-5 can't be used with Claude. Pick one of Claude's models, or leave the model out."}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: opus
 mode: ask
 provider: claude
 id: #1
@@ -867,7 +925,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #1
@@ -925,7 +983,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #1
@@ -947,7 +1005,7 @@ name: Old
 cron: "0 3 * * *"
 ",
   "createAutomation 200 application/json
-{"automation":{"name":" Weekly report ","triggers":[{"cron":{"expression":"30 9 1 1 *"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":" m ","mode":"ask",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE"}}
+{"automation":{"name":" Weekly report ","triggers":[{"cron":{"expression":"30 9 1 1 *"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":" opus ","mode":"ask",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE"}}
 #0.yaml
 name: By hand
 target: x.sh
@@ -983,7 +1041,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #1
@@ -1005,7 +1063,7 @@ name: Old
 cron: "0 3 * * *"
 ",
   "updateAutomation 200 application/json
-{"automation":{"id":"["ws-automations","#0"]","name":"Renamed","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"m","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_PAUSED","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}}
+{"automation":{"id":"["ws-automations","#0"]","name":"Renamed","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_PAUSED","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}}
 #1.yaml
 name: By hand
 target: x.sh
@@ -1041,7 +1099,7 @@ params:
 onFailure: notify
 status: paused
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #0
@@ -1063,7 +1121,7 @@ name: Old
 cron: "0 3 * * *"
 ",
   "updateAutomation 200 application/json
-{"automation":{"id":"["ws-automations","#0"]","name":"Renamed","repoId":"ws-automations","action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"m","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_PAUSED","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}}
+{"automation":{"id":"["ws-automations","#0"]","name":"Renamed","repoId":"ws-automations","action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_PAUSED","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}}
 #1.yaml
 name: By hand
 target: x.sh
@@ -1085,7 +1143,7 @@ params:
 onFailure: notify
 status: paused
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #0
@@ -2257,7 +2315,7 @@ repo-schedule-overrides.json
 exports[`Rust front automations > writes the same schedules > proto 1`] = `
 [
   "createAutomation 200 application/proto
-{"automation":{"id":"["ws-automations","#0"]","name":"Weekly report","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"m","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"}}
+{"automation":{"id":"["ws-automations","#0"]","name":"Weekly report","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"}}
 #0.yaml
 name: Weekly report
 target: |-
@@ -2282,7 +2340,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #0
@@ -2342,7 +2400,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #1
@@ -2366,7 +2424,7 @@ cron: "0 3 * * *"
 repo-schedule-overrides.json
 {}",
   "createAutomation 200 application/proto
-{"automation":{"id":"["group-automations","#0"]","name":"Weekly report","projectId":"group-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"m","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"}}
+{"automation":{"id":"["group-automations","#0"]","name":"Weekly report","projectId":"group-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"}}
 #1.yaml
 name: By hand
 target: x.sh
@@ -2402,7 +2460,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #2
@@ -2462,7 +2520,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #1
@@ -2522,7 +2580,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #2
@@ -2609,7 +2667,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #1
@@ -2669,7 +2727,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #1
@@ -2729,7 +2787,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #1
@@ -2789,7 +2847,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #1
@@ -2849,7 +2907,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #1
@@ -2909,7 +2967,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #1
@@ -2969,7 +3027,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #1
@@ -3029,7 +3087,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #1
@@ -3089,7 +3147,67 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "createAutomation 400 application/json
+{"code":"invalid_argument","message":"The model gpt-5 can't be used with Claude. Pick one of Claude's models, or leave the model out."}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: opus
 mode: ask
 provider: claude
 id: #1
@@ -3149,7 +3267,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #1
@@ -3209,7 +3327,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #1
@@ -3233,7 +3351,7 @@ cron: "0 3 * * *"
 repo-schedule-overrides.json
 {}",
   "createAutomation 200 application/proto
-{"automation":{"name":" Weekly report ","triggers":[{"cron":{"expression":"30 9 1 1 *"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":" m ","mode":"ask",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE"}}
+{"automation":{"name":" Weekly report ","triggers":[{"cron":{"expression":"30 9 1 1 *"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":" opus ","mode":"ask",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE"}}
 #0.yaml
 name: By hand
 target: x.sh
@@ -3269,7 +3387,7 @@ params:
 onFailure: notify
 status: active
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #1
@@ -3293,7 +3411,7 @@ cron: "0 3 * * *"
 repo-schedule-overrides.json
 {}",
   "updateAutomation 200 application/proto
-{"automation":{"id":"["ws-automations","#0"]","name":"Renamed","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"m","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_PAUSED","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}}
+{"automation":{"id":"["ws-automations","#0"]","name":"Renamed","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_PAUSED","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}}
 #1.yaml
 name: By hand
 target: x.sh
@@ -3329,7 +3447,7 @@ params:
 onFailure: notify
 status: paused
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #0
@@ -3353,7 +3471,7 @@ cron: "0 3 * * *"
 repo-schedule-overrides.json
 {}",
   "updateAutomation 200 application/proto
-{"automation":{"id":"["ws-automations","#0"]","name":"Renamed","repoId":"ws-automations","action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"m","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_PAUSED","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}}
+{"automation":{"id":"["ws-automations","#0"]","name":"Renamed","repoId":"ws-automations","action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"opus","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_PAUSED","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}}
 #1.yaml
 name: By hand
 target: x.sh
@@ -3375,7 +3493,7 @@ params:
 onFailure: notify
 status: paused
 targetType: prompt
-model: m
+model: opus
 mode: ask
 provider: claude
 id: #0
