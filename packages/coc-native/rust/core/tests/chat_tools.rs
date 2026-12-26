@@ -2,11 +2,9 @@
 //! thread resolve and chat list code answered before it moved here
 //! (`fixtures/chat_tools/golden.json`).
 
-#[path = "support/chat_database.rs"]
-mod chat_database;
-
 use std::sync::LazyLock;
 
+use crate::chat_database;
 use coc_native_core::chat_tools::side_notes::{file_name, SideNotes};
 use coc_native_core::chat_tools::{self, thread_resolve::ThreadResolveRequests};
 use coc_native_core::ralph::json::Js;

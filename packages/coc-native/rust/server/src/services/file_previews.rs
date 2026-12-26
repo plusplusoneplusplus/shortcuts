@@ -12,7 +12,7 @@ use coc_api::v1::{
     RootKind,
 };
 use coc_base::paths::home_dir;
-use coc_base::workspace::{node_path_resolve, Host};
+use coc_base::workspace::node_path_resolve;
 use coc_native_core::language_servers::file_identity::{resolve_file_identity, HostFs};
 use coc_native_core::language_servers::uri_mapping::{file_url_to_path, PathFlavor};
 use coc_native_core::notes_files::Failure;
@@ -130,7 +130,7 @@ impl Previews {
         }
         let context = Context::ask(&self.roots.node, "").await?;
         let path = server_fs::resolve_path(&path, &home());
-        let within = |folder: &String| Host::current().is_within_directory(&path, folder);
+        let within = |folder: &String| coc_native_core::task_files::is_within(&path, folder);
         if !context.trusted_dirs.iter().any(within) && !within(&context.data_dir) {
             let repos = rpc::registered_repos(self.roots.node.addr, Vec::new(), true)
                 .await

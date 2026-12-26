@@ -6,8 +6,8 @@
  * checkout like any repo, and Chat.work_repo_ids name them for a chat.
  */
 
-import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from './sandbox-service';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import { readSandboxRecordByWorkspace } from './sandbox-service';
 
 type RecordSource = { getDatabase?(): ReturnType<ProcessStore['getDatabase']> };
 

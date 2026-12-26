@@ -133,7 +133,19 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
 
     let log: string[] = [];
     const keep = (name: string, status: number, body: string) =>
-        log.push(loggedAnswer(name, status, body, { [path.join(base, '1')]: 'BASE', [base]: 'BASE', [base.slice(1)]: 'BASE', [os.homedir()]: 'HOME' }));
+        // A folder's size is the file system's (4096 on ext4, by entry count on APFS).
+        log.push(loggedAnswer(name, status, body.replace(/(\\?"kind\\?":\\?"PREVIEW_KIND_DIRECTORY\\?"[^}]*\\?"size\\?":\\?")\d+/g, '$1FOLDER'),
+            { [path.join(base, '1')]: 'BASE', [base]: 'BASE', [base.slice(1)]: 'BASE', [os.homedir()]: 'HOME' }));
+    /** Whether the disk the test writes on ignores upper and lower case, as macOS's does. */
+    const ignoresCase = () => fs.existsSync(base.toUpperCase()) && fs.existsSync(base.toLowerCase());
+    /**
+     * A path that differs from a file's only by case names that file on a disk
+     * that ignores case, and nothing elsewhere: what the server answers is the
+     * disk's, so it is checked here and kept out of the recording.
+     */
+    const caseOnly = (answers: Record<string, unknown>[]) => {
+        for (const answer of answers) {expect(answer.code === undefined, JSON.stringify(answer)).toBe(ignoresCase());}
+    };
     beforeEach(() => { log = []; });
     afterEach(() => { expect(log).toMatchSnapshot(); });
 
@@ -357,10 +369,12 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         const views = ['FILE_VIEW_PREVIEW', 'FILE_VIEW_STAT', 'FILE_VIEW_HTML', 'FILE_VIEW_IDENTITY'];
         const names = [
             'README.md', 'src', '.', 'src/deep/../a.ts', 'none.txt', 'README.md/x', '../outside', '/etc/passwd', 'bin.dat', 'huge.txt', 'previews/long.txt', 'previews/page.html', 'previews/page.html?x#y', 'previews/small.PNG', 'previews/large.png',
-            'previews/doc.pdf', 'previews/empty', 'previews/many', 'previews/out/passwd', 'previews/out', 'readme.MD', 'src//a.ts', 'file:///etc/x.html', 'file://host/x.html', 'a\0b', '',
+            'previews/doc.pdf', 'previews/empty', 'previews/many', 'previews/out/passwd', 'previews/out', 'src//a.ts', 'file:///etc/x.html', 'file://host/x.html', 'a\0b', '',
         ];
         for (const view of views) {
             for (const at of names) {await get({ root, path: at, view });}
+            // Not an HTML file on any disk.
+            if (view === 'FILE_VIEW_HTML') {await get({ root, path: 'readme.MD', view });} else {caseOnly(await same(none, 'GetFile', { root, path: 'readme.MD', view }, own, false));}
             await get(side => ({ root, path: path.join(repos[side], 'previews', 'page.html'), view }));
             await get(side => ({ root, path: `file://${path.join(repos[side], 'previews', 'page.html')}`, view }));
             await get(side => ({ root, path: path.join([node, rust][side].dataDir, 'config.yaml'), view }));
@@ -464,7 +478,7 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
      * servers (data folder, times, the random part of an attachment's name
      * and what `mask` replaces) is masked, `dir` is compared too, and each front's own answer comes back.
      */
-    const same = async (dir: (front: RustFront) => string, method: string, request: object | ((side: number) => object), mask = (text: string, _side: number) => text): Promise<Record<string, unknown>[]> => {
+    const same = async (dir: (front: RustFront) => string, method: string, request: object | ((side: number) => object), mask = (text: string, _side: number) => text, kept = true): Promise<Record<string, unknown>[]> => {
         const seen = [];
         const answers = [];
         for (const [side, front] of [node, rust].entries()) {
@@ -486,7 +500,7 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
             });
         }
         expect(seen[1], method).toEqual(seen[0]);
-        keep(`${method} ${seen[1].body}`, seen[1].status, JSON.stringify(seen[1].answer));
+        if (kept) {keep(`${method} ${seen[1].body}`, seen[1].status, JSON.stringify(seen[1].answer));}
         return answers;
     };
 
@@ -509,9 +523,10 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         for (const req of [
             {}, { path: 'Book' }, { path: 'Book/' }, { path: 'Book', recursive: true }, { path: 'Nope' }, { path: 'Book/two.md' }, { noteChats: true, path: 'Book' },
         ]) {await call('ListFiles', { root: notes, ...req });}
-        for (const req of ['Book/Part/one.md', '/Book/two.md', 'Book', 'none.md', '../x', '', '/etc/passwd', 'Book/Part/One.md'].map(at => ({ root: notes, path: at }))) {
+        for (const req of ['Book/Part/one.md', '/Book/two.md', 'Book', 'none.md', '../x', '', '/etc/passwd'].map(at => ({ root: notes, path: at }))) {
             await call('GetFile', req);
         }
+        caseOnly(await same(dir, 'GetFile', { root: notes, path: 'Book/Part/One.md' }, undefined, false));
         await call('GetFile', (side: number) => ({ root: notes, path: path.join(repos[side], 'README.md') }));
 
         const update = (at: string, updateMask: string, more: object = {}) => call('UpdateFile', { root: notes, path: at, updateMask, ...more });

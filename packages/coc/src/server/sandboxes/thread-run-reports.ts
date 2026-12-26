@@ -34,11 +34,6 @@ export interface ThreadRunReporter {
     endPass(runningParents: ReadonlySet<string>): Promise<void>;
 }
 
-/** Key of a parent chat in `endPass`'s running set. */
-export function threadParentKey(projectId: string, parentProcessId: string): string {
-    return `${projectId}\u0000${parentProcessId}`;
-}
-
 /** `batching` reads the live settings. The parts go as JSON text, since a receipt depends on the order of the fields. */
 export function createThreadRunReporter(batching: () => ThreadResultBatching): ThreadRunReporter {
     const reporter = ((report: ThreadRunReport) => internalChannel().call<ThreadRunReportOutcome>('chat_delivery', 'thread-result',

@@ -2,9 +2,7 @@
 //! creates itself, older tables gain the to-do columns, the active limit,
 //! revision-guarded writes and the row mapping coc's `TriggerStore` relied on.
 
-#[path = "support/chat_database.rs"]
-mod chat_database;
-
+use crate::chat_database;
 use coc_native_core::sqlite::{Database, Parameters};
 use coc_native_core::store::trigger::{self, TriggerRecord, MAX_ACTIVE_TRIGGERS};
 

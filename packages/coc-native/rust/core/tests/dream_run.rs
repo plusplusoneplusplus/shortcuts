@@ -2,11 +2,9 @@
 //! runs from `fixtures/dream_run/golden.json`, and the chat selections and
 //! analyses of `fixtures/dreams/golden.json`.
 
-#[path = "support/chat_database.rs"]
-mod chat_database;
-
 use std::collections::{HashMap, VecDeque};
 
+use crate::chat_database;
 use coc_native_core::dreams::run::{
     analyze, run, select, DreamAsk, DreamHost, HostError, StepProcesses,
 };
