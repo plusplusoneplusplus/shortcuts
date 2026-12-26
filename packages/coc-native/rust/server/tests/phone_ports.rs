@@ -8,7 +8,6 @@ use std::sync::atomic::{AtomicU16, Ordering::Relaxed};
 use std::sync::Arc;
 use std::time::Duration;
 
-use coc_server::internal::Registry;
 use coc_server::phone_ports::PhonePorts;
 use coc_server::proxy::{Front, Readiness};
 use http_body_util::{BodyExt, Full};
@@ -60,7 +59,7 @@ async fn free_port() -> u16 {
 }
 
 struct Doors {
-    ports: Registry,
+    ports: PhonePorts,
     /// The port CoC says it has.
     main: u16,
     data: tempfile::TempDir,
@@ -91,32 +90,32 @@ impl Doors {
             Arc::default(),
             Some(ports.gate()),
         ));
-        let mut registry = Registry::default();
-        ports.register(&mut registry);
         let main = free_port().await;
         let data = tempfile::tempdir().unwrap();
-        Self { ports: registry, main, data, _ready: ready }
+        Self { ports, main, data, _ready: ready }
     }
 
     async fn open(address: fn() -> Option<Ipv4Addr>) -> Self {
         let doors = Self::new(address).await;
         devices(doors.data.path(), &[("dev-ts", "tailscale"), ("dev-tunnel", "tunnel")]);
-        doors.call("open", doors.options("127.0.0.9")).await.unwrap();
+        doors.open_at("127.0.0.9").await.unwrap();
         doors
     }
 
-    fn options(&self, host: &str) -> Value {
-        json!({ "dataDir": self.data.path(), "host": host, "port": self.main, "tunnelPort": true })
+    async fn open_at(&self, host: &str) -> Result<(), String> {
+        self.ports.open(self.data.path().to_owned(), host, self.main, true).await
     }
 
-    async fn call(&self, op: &str, body: Value) -> Result<Value, String> {
-        let handler = self.ports.get("phone_ports", op).unwrap();
-        handler(body).await.map_err(|error| error.message)
+    async fn port(&self, way: &str) -> u16 {
+        self.way(way).await.unwrap()
     }
 
-    async fn port(&self, op: &str) -> u16 {
-        let answer = self.call(op, Value::Null).await.unwrap();
-        answer["port"].as_u64().or(answer.as_u64()).unwrap() as u16
+    async fn way(&self, way: &str) -> Result<u16, String> {
+        match way {
+            "tailnet" => self.ports.tailnet().await.map(|at| at.port()),
+            "pairing" => self.ports.pairing().await,
+            _ => self.ports.tunnel().await,
+        }
     }
 
     fn saved(&self, file: &str) -> Option<Value> {
@@ -249,7 +248,7 @@ async fn the_pairing_port_serves_one_call_until_it_closes() {
         assert_eq!(status(port, refused, TUNNEL).await, 403);
     }
     let idle = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-    doors.call("close-pairing", Value::Null).await.unwrap();
+    doors.ports.close_pairing().await;
     let mut buffer = [0; 1];
     let mut idle = tokio::io::BufReader::new(idle);
     let ended = tokio::time::timeout(Duration::from_secs(5), idle.read(&mut buffer)).await;
@@ -280,7 +279,7 @@ async fn a_port_saved_by_a_run_elsewhere_is_dropped() {
     let doors = Doors::new(here).await;
     std::fs::write(doors.data.path().join("tailnet.json"), r#"{"port":1}"#).unwrap();
     devices(doors.data.path(), &[]);
-    doors.call("open", doors.options("127.0.0.9")).await.unwrap();
+    doors.open_at("127.0.0.9").await.unwrap();
     assert_eq!(doors.port("tailnet").await, doors.main);
     assert_eq!(doors.saved("tailnet.json"), None);
 }
@@ -289,12 +288,12 @@ async fn a_port_saved_by_a_run_elsewhere_is_dropped() {
 async fn no_tailnet_port_of_its_own_where_the_public_one_is_reachable() {
     for host in ["0.0.0.0", "::", "127.0.0.1"] {
         let doors = Doors::new(here).await;
-        doors.call("open", doors.options(host)).await.unwrap();
+        doors.open_at(host).await.unwrap();
         assert_eq!(doors.port("tailnet").await, doors.main);
         assert!(TcpStream::connect(("127.0.0.1", doors.main)).await.is_err());
     }
     let doors = Doors::open(nowhere).await;
-    let error = doors.call("tailnet", Value::Null).await.unwrap_err();
+    let error = doors.way("tailnet").await.unwrap_err();
     assert_eq!(error, "Tailscale is not running on this server");
 }
 
@@ -305,19 +304,19 @@ async fn paired_phones_find_their_ports_after_a_restart() {
     let saved = json!({ "port": kept }).to_string();
     std::fs::write(doors.data.path().join("tunnel-phone.json"), saved).unwrap();
     devices(doors.data.path(), &[("dev-tunnel", "tunnel")]);
-    doors.call("open", doors.options("127.0.0.9")).await.unwrap();
+    doors.open_at("127.0.0.9").await.unwrap();
     assert_eq!(status(kept, "/", TUNNEL).await, 200);
     assert_eq!(doors.port("tunnel").await, kept);
     // Opening again changes nothing, and never to another folder.
-    doors.call("open", doors.options("127.0.0.9")).await.unwrap();
-    doors.call("open", doors.options("127.0.0.8")).await.unwrap_err();
+    doors.open_at("127.0.0.9").await.unwrap();
+    doors.open_at("127.0.0.8").await.unwrap_err();
 }
 
 #[tokio::test]
-async fn nothing_opens_or_passes_before_node_has_named_the_folder() {
+async fn nothing_opens_or_passes_before_the_folder_is_named() {
     let doors = Doors::new(here).await;
     for op in ["tailnet", "pairing", "tunnel"] {
-        doors.call(op, Value::Null).await.unwrap_err();
+        doors.way(op).await.unwrap_err();
     }
     let peer = "100.64.0.7:5000".parse().unwrap();
     let gate = PhonePorts::default().gate();
@@ -330,13 +329,9 @@ async fn nothing_opens_or_passes_before_node_has_named_the_folder() {
 #[tokio::test]
 async fn the_public_port_checks_tailnet_clients() {
     let ports = PhonePorts::with_address(nowhere);
-    let mut registry = Registry::default();
-    ports.register(&mut registry);
     let data = tempfile::tempdir().unwrap();
     devices(data.path(), &[("dev-ts", "tailscale")]);
-    let options =
-        json!({ "dataDir": data.path(), "host": "0.0.0.0", "port": 4000, "tunnelPort": false });
-    registry.get("phone_ports", "open").unwrap()(options).await.unwrap();
+    ports.open(data.path().to_owned(), "0.0.0.0", 4000, false).await.unwrap();
     let gate = ports.gate();
     let ask = |peer: &str, credential: Option<&'static str>| {
         let mut headers = HeaderMap::new();
@@ -366,7 +361,7 @@ async fn a_closing_pairing_port_answers_the_request_it_is_at() {
         format!("POST {SERVICE}/CreateDevice HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n{{");
     stream.write_all(request.as_bytes()).await.unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
-    doors.call("close-pairing", Value::Null).await.unwrap();
+    doors.ports.close_pairing().await;
     stream.write_all(b"}").await.unwrap();
     let mut answer = String::new();
     let read = tokio::time::timeout(Duration::from_secs(5), stream.read_to_string(&mut answer));

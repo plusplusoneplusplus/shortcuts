@@ -280,7 +280,7 @@ fn a_server_owned_service_is_answered_by_the_front() {
     assert_eq!(post_json(loopback, port, "/rpc/coc.v1.SettingService/ListAccounts", "{}").0, 503);
     assert_eq!(get(port, "/argv").0, 200);
     if let Some(ip) = non_loopback_ip() {
-        assert_eq!(post_json(ip, port, CHECK_CLAUDE_PROXY, "{}").0, 404, "Node gates other peers");
+        assert_eq!(post_json(ip, port, CHECK_CLAUDE_PROXY, "{}").0, 400, "the gate is here");
     }
     assert_eq!(get(port, "/exit?code=0").0, 200);
     assert_eq!(front.wait().code(), Some(0));
@@ -711,15 +711,6 @@ fn a_config_file_it_cannot_read_stops_a_start_without_node() {
         Front::start_with_env("no-such-node", &["--data-dir", data], &["--without-node"], &[]);
     front.line("[coc-server] CoC can't start: ");
     assert_eq!(front.wait().code(), Some(78));
-}
-
-/// The tokens of another Dev Tunnel profile are still Node's to make.
-#[test]
-fn another_dev_tunnel_profile_leaves_phones_unpaired_without_node() {
-    let env = [("SHORTCUTS_PROFILE", "other.json")];
-    let front = Front::without_node(&[], &env);
-    front.line("[devices] phones cannot pair: SHORTCUTS_PROFILE names another Dev Tunnel profile");
-    front.line("[coc-server] ready, without Node");
 }
 
 #[test]
