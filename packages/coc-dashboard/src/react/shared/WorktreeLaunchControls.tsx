@@ -147,8 +147,8 @@ export function WorktreeLaunchControls({
         : tr('shared.theSelectedTargetDoesNotSupport');
 
     return (
-        <div data-testid={`${testIdPrefix}-worktree-controls`} className="rounded border border-[#d0d0d0] dark:border-[#3c3c3c] px-2 py-2 space-y-1.5">
-            <label className="flex items-start gap-2 text-xs text-[#1e1e1e] dark:text-[#cccccc]">
+        <div data-testid={`${testIdPrefix}-worktree-controls`} className="rounded border border-line-strong dark:border-line-dark px-2 py-2 space-y-1.5">
+            <label className="flex items-start gap-2 text-xs text-ink dark:text-ink-dark">
                 <input
                     type="checkbox"
                     data-testid={`${testIdPrefix}-worktree-checkbox`}
@@ -159,21 +159,21 @@ export function WorktreeLaunchControls({
                 />
                 <span>
                     <span className="font-medium">{tr('shared.useIsolatedGitWorktree')}</span>
-                    <span className="block text-[11px] text-[#848484]">
+                    <span className="block text-[11px] text-ink-faint">
                         {tr('shared.runInADedicatedPerRun')}
                     </span>
                 </span>
             </label>
 
             {blocked && (
-                <p className="text-[11px] text-[#848484]" data-testid={`${testIdPrefix}-worktree-unavailable`}>
+                <p className="text-[11px] text-ink-faint" data-testid={`${testIdPrefix}-worktree-unavailable`}>
                     {blockedMessage}
                 </p>
             )}
 
             {isChecked && (
                 <div className="space-y-1 pl-6" data-testid={`${testIdPrefix}-worktree-details`}>
-                    <label className="block text-[11px] text-[#848484]" htmlFor={`${testIdPrefix}-worktree-base-ref`}>
+                    <label className="block text-[11px] text-ink-faint" htmlFor={`${testIdPrefix}-worktree-base-ref`}>
                         {tr('shared.baseRefShaOptional')}
                     </label>
                     <input
@@ -184,7 +184,7 @@ export function WorktreeLaunchControls({
                         disabled={disabled}
                         onChange={(e) => onBaseRefChange(e.target.value)}
                         placeholder={tr('shared.defaultsToCurrentHead')}
-                        className="w-full rounded border border-[#d0d0d0] dark:border-[#4a4a4a] bg-white dark:bg-[#1e1e1e] text-xs text-[#1e1e1e] dark:text-[#cccccc] px-2 py-1 focus:outline-none focus:ring-2 focus:ring-purple-500/30 disabled:opacity-60"
+                        className="w-full rounded border border-line-strong dark:border-[#4a4a4a] bg-white dark:bg-page-dark text-xs text-ink dark:text-ink-dark px-2 py-1 focus:outline-none focus:ring-2 focus:ring-purple-500/30 disabled:opacity-60"
                     />
                     <p className="text-[11px] text-amber-600 dark:text-amber-400" data-testid={`${testIdPrefix}-worktree-dirty-warning`}>
                         {tr('shared.uncommittedChangesInTheSourceCheckout')}

@@ -3,11 +3,12 @@
 //! That both owners answer an agent the same is coc's
 //! `test/conformance/rust-front-agent-machines.conformance.test.ts`.
 
-mod common;
-
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::common;
+use crate::common::remote::Remote;
+use crate::common::{Answers, Front};
 use base64::prelude::{Engine, BASE64_STANDARD};
 use coc_api::v1::PeerEvent;
 use coc_native_core::chat_tools::thread_resolve::ThreadResolveRequests;
@@ -20,8 +21,6 @@ use coc_server::remote_servers::RemoteServers;
 use coc_server::sandboxes::Sandboxes;
 use coc_server::stores::Stores;
 use coc_server::workspace_directory::{Directory, Failed};
-use common::remote::Remote;
-use common::{Answers, Front};
 use serde_json::{json, Value};
 
 /// The other server: `GetSandboxCapacity` is one an older CoC does not take.

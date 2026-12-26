@@ -272,12 +272,12 @@ export function MoveChat({ scope, taskId, choices, bare = false }: { scope: Chat
         }
     };
     return (
-        <div className={cn('flex flex-col gap-1.5', !bare && 'border-t border-[#e0e0e0] pt-3 dark:border-[#2b2b2b]')} data-testid="projects-move-chat">
+        <div className={cn('flex flex-col gap-1.5', !bare && 'border-t border-line pt-3 dark:border-[#2b2b2b]')} data-testid="projects-move-chat">
             {!bare && <div className="text-[12.5px] font-semibold">{scope.kind === 'global' ? tr('projects.moveThisChatIntoAProject') : tr('projects.moveThisChat')}</div>}
-            <p className="m-0 text-[11.5px] text-[#616161] dark:text-[#a0a0a0]">{tr('projects.itsNextTurnRunsWithThe')}</p>
+            <p className="m-0 text-[11.5px] text-ink-soft dark:text-ink-dark-soft">{tr('projects.itsNextTurnRunsWithThe')}</p>
             <div className="flex gap-1.5">
                 <select value={target} onChange={e => setTarget(e.target.value)} aria-label={tr('projects.moveTo')} data-testid="projects-move-target"
-                    className="min-w-0 flex-1 rounded-md border border-[#d4d4d4] bg-white px-2 py-1 text-[12.5px] dark:border-[#3c3c3c] dark:bg-[#252526]">
+                    className="min-w-0 flex-1 rounded-md border border-[#d4d4d4] bg-white px-2 py-1 text-[12.5px] dark:border-line-dark dark:bg-panel-dark">
                     <option value="">{tr('projects.choose')}</option>
                     {options.map(o => <option key={o.selectionId} value={o.selectionId}>{o.name}</option>)}
                 </select>
@@ -298,8 +298,8 @@ export function ContextTab({ scope, taskId, choices, onOpenFileInPanel }: { scop
 
     if (!project) {
         return (
-            <div className="flex flex-col gap-2 p-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-context-global">
-                <div className="font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]">{tr('projects.noProject')}</div>
+            <div className="flex flex-col gap-2 p-3 text-[12.5px] text-ink-soft dark:text-ink-dark-soft" data-testid="projects-context-global">
+                <div className="font-semibold text-ink dark:text-[#e0e0e0]">{tr('projects.noProject')}</div>
                 <p className="m-0">{tr('projects.thisChatBelongsToNoProject')}</p>
                 <p className="m-0">{tr('projects.toWorkOnReposStartThe')}</p>
                 {taskId && <MoveChat scope={scope} taskId={taskId} choices={choices} />}
@@ -315,14 +315,14 @@ export function ContextTab({ scope, taskId, choices, onOpenFileInPanel }: { scop
                 chatId={taskId ?? orchestratorId} onOpenInPanel={onOpenFileInPanel} />}
             {project.kind === 'group' && <ProjectContextPanel project={project} canEdit={canEdit} onChanged={reload} />}
             {project.kind === 'repo' && (
-                <div className="flex flex-col rounded-lg bg-[#f3f3f3] px-3 py-2 text-[12.5px] dark:bg-[#252526]">
+                <div className="flex flex-col rounded-lg bg-panel px-3 py-2 text-[12.5px] dark:bg-panel-dark">
                     <span className="font-medium">{project.name}</span>
-                    {project.rootPath && <span className="truncate text-[11.5px] text-[#616161] dark:text-[#a0a0a0]">{project.rootPath}</span>}
+                    {project.rootPath && <span className="truncate text-[11.5px] text-ink-soft dark:text-ink-dark-soft">{project.rootPath}</span>}
                 </div>
             )}
             {project.kind === 'repo' && canEdit && (
                 <button type="button" onClick={() => setAttachOpen(true)} data-testid="projects-attach-open"
-                    className="self-start rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:border-[#a0a0a0] dark:border-[#3c3c3c]">
+                    className="self-start rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:border-[#a0a0a0] dark:border-line-dark">
                     {tr('projects.attach2')}
                 </button>
             )}
@@ -898,9 +898,9 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
         );
         return (
             <div className="flex min-h-0 flex-1 flex-col" data-testid="projects-panel-artifact">
-                <div className="flex flex-none items-center gap-2 border-b border-[#e0e0e0] px-2 py-1.5 text-[12.5px] dark:border-[#2b2b2b]">
+                <div className="flex flex-none items-center gap-2 border-b border-line px-2 py-1.5 text-[12.5px] dark:border-[#2b2b2b]">
                     <button type="button" onClick={() => setOpenArtifact(null)} aria-label={tr('projects.backToThreads')} data-testid="projects-panel-back"
-                        className="rounded-md px-1.5 text-[16px] leading-none text-[#616161] dark:text-[#a0a0a0] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">‹</button>
+                        className="rounded-md px-1.5 text-[16px] leading-none text-ink-soft dark:text-ink-dark-soft hover:bg-[#ececec] dark:hover:bg-hover-dark">‹</button>
                     <span className="min-w-0 flex-1 truncate font-medium">{openArtifact.title || tr('projects.untitled')}</span>
                 </div>
                 <div className="flex min-h-0 flex-1 flex-col">
@@ -924,21 +924,21 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
             {group && project && <LinkedPlans projectId={project.workspaceId} baseUrl={baseUrl} onOpenThread={actions.onOpen} />}
             {items.length === 0 && newThread && <div className="flex flex-none justify-end p-2">{newThread}</div>}
             {items.length === 0 && chatsLoad && !chatsLoad.loaded && serverOffline
-                ? <div className="px-3 py-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-panel-threads-offline">
+                ? <div className="px-3 py-3 text-[12.5px] text-ink-soft dark:text-ink-dark-soft" data-testid="projects-panel-threads-offline">
                     {tr('projects.serverLabelIsOfflineItsThreadsShow', { serverLabel: project?.serverLabel ?? tr('projects.theServer') })}
                   </div>
                 : items.length === 0 && chatsLoad && !chatsLoad.loaded && chatsLoad.error
                 ? <div className="flex flex-col items-start gap-2 px-3 py-3" data-testid="projects-panel-threads-error">
                     <div role="alert" className="text-[12.5px] text-[#dc2626]">{plainNetworkMessage(chatsLoad.error, project?.serverLabel)}</div>
                     <button type="button" onClick={chatsLoad.retry} data-testid="projects-panel-threads-retry"
-                        className="rounded-md border border-[#e0e0e0] px-3 py-1 text-[12.5px] text-[#333] hover:bg-[#f3f3f3] dark:border-[#3c3c3c] dark:text-[#d0d0d0] dark:hover:bg-[#2a2a2a]">
+                        className="rounded-md border border-line px-3 py-1 text-[12.5px] text-[#333] hover:bg-panel dark:border-line-dark dark:text-[#d0d0d0] dark:hover:bg-hover-dark-soft">
                         {tr('common.retry')}
                     </button>
                   </div>
                 : items.length === 0 && chatsLoad && !chatsLoad.loaded
-                ? <div className="px-3 py-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-panel-threads-loading">{tr('common.loading')}</div>
+                ? <div className="px-3 py-3 text-[12.5px] text-ink-soft dark:text-ink-dark-soft" data-testid="projects-panel-threads-loading">{tr('common.loading')}</div>
                 : items.length === 0
-                ? <div className="px-3 py-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-panel-threads">
+                ? <div className="px-3 py-3 text-[12.5px] text-ink-soft dark:text-ink-dark-soft" data-testid="projects-panel-threads">
                     {group ? tr('projects.noThreadsInThisProjectYet') : tr('projects.thisChatHasNotStartedAny')}
                   </div>
                 : <ThreadList items={rows} taskId={taskId} actions={actions} moreResolved={chatsTruncated} headerAction={newThread} />}
@@ -1022,7 +1022,7 @@ function ResourcePanel({ scope, chats, chatsTruncated, chatsLoad, taskId, choice
     // Without host tabs the panel shows and hides itself, as in the classic look.
     return (
         <>
-        <div className={covers ? 'absolute inset-0 z-20 flex min-w-0 bg-white dark:bg-[#1e1e1e]' : 'flex h-full flex-none'} data-testid="projects-side-panel"
+        <div className={covers ? 'absolute inset-0 z-20 flex min-w-0 bg-white dark:bg-page-dark' : 'flex h-full flex-none'} data-testid="projects-side-panel"
             data-covers={covers ? 'true' : undefined} style={open || !(withThreads || covers) ? undefined : { display: 'none' }}
             onKeyDown={covers ? event => backOnEscape(event, onClose) : undefined}>
             <UnifiedRightPanel
@@ -1111,11 +1111,11 @@ export function ProjectChip({ scope, choices }: { scope: ChatScope; choices: Pro
         <option key={c.selectionId} value={c.selectionId}>{c.selectionId === value && c.serverLabel ? `${c.name} · ${c.serverLabel}` : c.name}</option>
     );
     return (
-        <label className="inline-flex items-center gap-1.5 rounded-full border border-[#d4d4d4] bg-white px-2.5 py-1 text-[12.5px] dark:border-[#3c3c3c] dark:bg-[#252526]">
-            <span className="text-[#616161] dark:text-[#a0a0a0]">{tr('projects.project')}</span>
+        <label className="inline-flex items-center gap-1.5 rounded-full border border-[#d4d4d4] bg-white px-2.5 py-1 text-[12.5px] dark:border-line-dark dark:bg-panel-dark">
+            <span className="text-ink-soft dark:text-ink-dark-soft">{tr('projects.project')}</span>
             <select value={value} data-testid="projects-chip"
                 onChange={e => { window.location.hash = newChatHash(e.target.value); }}
-                className="tap-target max-w-[220px] truncate border-0 bg-transparent font-semibold text-[#1e1e1e] outline-none dark:text-[#e0e0e0]">
+                className="tap-target max-w-[220px] truncate border-0 bg-transparent font-semibold text-ink outline-none dark:text-[#e0e0e0]">
                 <option value={GLOBAL_WORKSPACE_ID}>{tr('projects.noProject')}</option>
                 {scope.kind === 'project' && !choices.some(c => c.selectionId === value) && (
                     <option value={value}>{scope.project.serverLabel ? `${scope.project.name} · ${scope.project.serverLabel}` : scope.project.name}</option>
@@ -1125,7 +1125,7 @@ export function ProjectChip({ scope, choices }: { scope: ChatScope; choices: Pro
                 {listProblem && <option disabled value="">{listProblem === 'loading' ? tr('projects.loadingProjects') : tr('projects.projectsDidNotLoad')}</option>}
             </select>
             {listProblem === 'error' && list.retry && (
-                <button type="button" onClick={() => list.retry?.()} data-testid="projects-chip-retry" className="text-[#5b4bdb] underline dark:text-[#8577f5]">{tr('projects.tryAgain')}</button>
+                <button type="button" onClick={() => list.retry?.()} data-testid="projects-chip-retry" className="text-accent underline dark:text-accent-dark">{tr('projects.tryAgain')}</button>
             )}
         </label>
     );
@@ -1135,9 +1135,9 @@ export function ProjectChip({ scope, choices }: { scope: ChatScope; choices: Pro
 function RepoBackBar({ project, onOpenPanel }: { project: ShellProject; onOpenPanel?: () => void }) {
     const navMenu = useHostedNavMenu();
     return (
-        <div className={cn('flex flex-none items-center border-b border-[#e0e0e0] text-[12.5px] dark:border-[#2b2b2b]', navMenu ? 'h-11 gap-1 px-1' : 'px-3 py-1')} data-testid="projects-repo-back">
+        <div className={cn('flex flex-none items-center border-b border-line text-[12.5px] dark:border-[#2b2b2b]', navMenu ? 'h-11 gap-1 px-1' : 'px-3 py-1')} data-testid="projects-repo-back">
             {navMenu && <NavMenuButton menu={navMenu} />}
-            <a href={projectHash(project.selectionId)} className={cn('min-w-0 truncate rounded-md px-1.5 py-0.5 text-[#616161] no-underline hover:bg-[#ececec] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e]', navMenu && 'py-2 text-[14px]')}>
+            <a href={projectHash(project.selectionId)} className={cn('min-w-0 truncate rounded-md px-1.5 py-0.5 text-ink-soft no-underline hover:bg-[#ececec] dark:text-ink-dark-soft dark:hover:bg-hover-dark', navMenu && 'py-2 text-[14px]')}>
                 {tr('projects.nameChats', { name: project.name })}
             </a>
             {onOpenPanel && <><span className="flex-1" /><NarrowPanelButton onOpen={onOpenPanel} /></>}
@@ -1178,12 +1178,12 @@ export function ProjectThreadBar({ project, title, onBack, onOpenPanel, actionsR
                 <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M13 8H3.5M7.5 3.5 3 8l4.5 4.5" /></svg>
             </button>
             <button type="button" onClick={onBack} data-testid="projects-thread-bar-project"
-                className="flex min-w-0 flex-none items-center gap-1.5 rounded-md px-1 py-0.5 text-[#616161] max-md:min-h-9 max-md:shrink max-md:text-[14px] hover:bg-[#eaeaea] hover:text-[#1e1e1e] dark:text-[#a0a0a0] dark:hover:bg-[#2f2f2f] dark:hover:text-[#e0e0e0]">
+                className="flex min-w-0 flex-none items-center gap-1.5 rounded-md px-1 py-0.5 text-ink-soft max-md:min-h-9 max-md:shrink max-md:text-[14px] hover:bg-[#eaeaea] hover:text-ink dark:text-ink-dark-soft dark:hover:bg-[#2f2f2f] dark:hover:text-[#e0e0e0]">
                 <ProjectIcon icon={project.icon} color={project.color} size="sm" />
                 <span className={cn('truncate', !navMenu && 'max-w-[160px]')}>{project.name}</span>
             </button>
             {!navMenu && <span aria-hidden="true" className="flex-none text-[#9a9a9a]">›</span>}
-            <span className={navMenu ? 'sr-only' : 'min-w-0 truncate font-medium text-[#1e1e1e] dark:text-[#e0e0e0]'} aria-current="page" data-testid="projects-thread-bar-title">{title || tr('projects.thread')}</span>
+            <span className={navMenu ? 'sr-only' : 'min-w-0 truncate font-medium text-ink dark:text-[#e0e0e0]'} aria-current="page" data-testid="projects-thread-bar-title">{title || tr('projects.thread')}</span>
             {(onOpenPanel || actionsRef) && <span className="flex-1" />}
             {actionsRef && <div ref={actionsRef} className="flex flex-none items-center gap-1.5 empty:hidden" />}
             {onOpenPanel && <NarrowPanelButton onOpen={onOpenPanel} />}
@@ -1256,15 +1256,15 @@ export function NewChatPane({ scope, chats, chatsLoad, choices }: { scope: ChatS
     // The chat list: a project's few recent chats, or all of a repo's (searchable).
     const chatList = project && (recent.length > 0 || (isRepo && (query || resolved.length > 0))) ? (
             <div className="mt-2 flex w-full max-w-[640px] flex-col gap-1 text-left" data-testid="projects-landing-chats">
-                <div className="flex items-center gap-2 px-1 text-[11.5px] font-medium text-[#616161] dark:text-[#a0a0a0]">
+                <div className="flex items-center gap-2 px-1 text-[11.5px] font-medium text-ink-soft dark:text-ink-dark-soft">
                     <span className="flex-1">{isRepo ? tr('projects.chatsCount', { count: hasMore && chatsLoad?.total ? chatsLoad.total : chats.length }) : tr('projects.recentChatsInThisProject')}</span>
                     {isRepo && (
                         <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={tr('projects.searchChats')} aria-label={tr('projects.searchChats')}
                             data-testid="projects-repo-chat-search"
-                            className="tap-target w-48 rounded-md border border-[#e0e0e0] bg-white px-2 py-0.5 text-[12px] font-normal outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />
+                            className="tap-target w-48 rounded-md border border-line bg-white px-2 py-0.5 text-[12px] font-normal outline-none focus:border-accent dark:border-line-dark dark:bg-panel-dark" />
                     )}
                 </div>
-                {isRepo && matched.length === 0 && !found.searching && <div className="px-1 py-2 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">{tr('projects.noChatsMatch')}</div>}
+                {isRepo && matched.length === 0 && !found.searching && <div className="px-1 py-2 text-[12.5px] text-ink-soft dark:text-ink-dark-soft">{tr('projects.noChatsMatch')}</div>}
                 {isRepo && found.searching && <div className="px-1 py-1 text-[11.5px] text-[#8a8a8a]" data-testid="projects-repo-chat-searching">{tr('projects.searchingChats')}</div>}
                 {isRepo && found.error && <div role="alert" className="px-1 py-1 text-[12px] text-[#dc2626]" data-testid="projects-repo-chat-search-error">{plainNetworkMessage(found.error, project?.serverLabel)}</div>}
                 {recent.map((chat, index) => {
@@ -1272,10 +1272,10 @@ export function NewChatPane({ scope, chats, chatsLoad, choices }: { scope: ChatS
                     const finished = chat.state === 'done' || chat.state === 'failed';
                     return (
                         <div key={chat.summary.id} className="contents">
-                            {isRepo && index === open.length && <div className="px-1 pt-2 text-[11.5px] font-medium text-[#616161] dark:text-[#a0a0a0]">{tr('projects.resolved')}</div>}
+                            {isRepo && index === open.length && <div className="px-1 pt-2 text-[11.5px] font-medium text-ink-soft dark:text-ink-dark-soft">{tr('projects.resolved')}</div>}
                             <div className="group/chat flex items-center gap-1">
                                 <a href={chatHash(project.selectionId, chat.summary.id)} data-testid="projects-landing-chat"
-                                    className={cn('flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-[#e0e0e0] px-3 py-2 text-[13px] text-[#1e1e1e] no-underline hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:text-[#cccccc]',
+                                    className={cn('flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-line px-3 py-2 text-[13px] text-ink no-underline hover:border-[#a0a0a0] dark:border-line-dark dark:text-ink-dark',
                                         stage === 'resolved' && 'opacity-70')}>
                                     <span className="min-w-0 flex-1 truncate">{chat.title}</span>
                                     {chat.threads.length > 0 && <span className="text-[11px] text-[#8a8a8a]">{tr('projects.countThreads', { count: chat.threads.length })}</span>}
@@ -1284,7 +1284,7 @@ export function NewChatPane({ scope, chats, chatsLoad, choices }: { scope: ChatS
                                 </a>
                                 {isRepo && finished && !project.baseUrl && (
                                     <button type="button" data-testid="projects-chat-resolve" onClick={() => markChat(chat.summary.id, stage !== 'resolved')}
-                                        className="flex-none rounded-md border border-[#d4d4d4] bg-white px-1.5 text-[11px] text-[#616161] hover:border-[#a0a0a0] focus:pointer-events-auto focus:opacity-100 group-hover/chat:pointer-events-auto group-hover/chat:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:pointer-events-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:none)]:min-h-9 [@media(pointer:coarse)]:min-h-9 dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#a0a0a0]">
+                                        className="flex-none rounded-md border border-[#d4d4d4] bg-white px-1.5 text-[11px] text-ink-soft hover:border-[#a0a0a0] focus:pointer-events-auto focus:opacity-100 group-hover/chat:pointer-events-auto group-hover/chat:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:pointer-events-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:none)]:min-h-9 [@media(pointer:coarse)]:min-h-9 dark:border-line-dark dark:bg-panel-dark dark:text-ink-dark-soft">
                                         {stage === 'resolved' ? tr('projects.reopen') : tr('projects.resolve')}
                                     </button>
                                 )}
@@ -1294,7 +1294,7 @@ export function NewChatPane({ scope, chats, chatsLoad, choices }: { scope: ChatS
                 })}
                 {isRepo && resolved.length > 0 && (
                     <button type="button" onClick={() => setShowResolved(v => !v)} data-testid="projects-repo-resolved-toggle"
-                        className="self-start px-1 py-1 text-[11.5px] text-[#616161] hover:underline dark:text-[#a0a0a0]">
+                        className="self-start px-1 py-1 text-[11.5px] text-ink-soft hover:underline dark:text-ink-dark-soft">
                         {showResolved ? tr('projects.hideResolved') : tr('projects.showResolvedCount', { count: resolved.length })}
                     </button>
                 )}
@@ -1302,7 +1302,7 @@ export function NewChatPane({ scope, chats, chatsLoad, choices }: { scope: ChatS
                     <div ref={loadOlderRef} className="flex flex-col items-start gap-1 px-1 py-1">
                         {chatsLoad?.olderError && <div role="alert" className="text-[12px] text-[#dc2626]" data-testid="projects-repo-older-error">{plainNetworkMessage(chatsLoad.olderError, project?.serverLabel)}</div>}
                         <button type="button" onClick={chatsLoad?.loadOlder} disabled={chatsLoad?.loadingOlder} data-testid="projects-repo-show-older"
-                            className="tap-target rounded-md border border-[#d4d4d4] bg-white px-2.5 py-1 text-[12px] text-[#1e1e1e] hover:border-[#a0a0a0] disabled:opacity-60 dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#cccccc]">
+                            className="tap-target rounded-md border border-[#d4d4d4] bg-white px-2.5 py-1 text-[12px] text-ink hover:border-[#a0a0a0] disabled:opacity-60 dark:border-line-dark dark:bg-panel-dark dark:text-ink-dark">
                             {chatsLoad?.loadingOlder ? tr('projects.loadingOlderChats') : tr('projects.showOlderChats')}
                         </button>
                     </div>
@@ -1316,12 +1316,12 @@ export function NewChatPane({ scope, chats, chatsLoad, choices }: { scope: ChatS
             <div className="flex flex-none flex-col items-center gap-2 px-5 pb-3 pt-8 text-center">
                 {project?.kind === 'group' && <ProjectIcon icon={project.icon} color={project.color} size="lg" />}
                 {/* Phones name the project in the top bar: the heading stays for screen readers only. */}
-                <h1 className={cn('m-0 text-[24px] font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]', project && 'max-md:sr-only')}>
+                <h1 className={cn('m-0 text-[24px] font-semibold text-ink dark:text-[#e0e0e0]', project && 'max-md:sr-only')}>
                     {project ? project.name : tr('projects.whatShouldWeWorkOn')}
                 </h1>
                 {project?.archived && <div className="text-[12px] text-[#8a8a8a]" data-testid="projects-archived-note">{tr('projects.archivedUnarchiveItFromItsMenu')}</div>}
                 {project?.serverLabel && (
-                    <div className="flex items-center gap-1.5 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">
+                    <div className="flex items-center gap-1.5 text-[12.5px] text-ink-soft dark:text-ink-dark-soft">
                         <span>{tr('projects.on')}</span>
                         <RemoteStatusDot serverId={project.serverId} label={project.serverLabel} testId="project-remote-status"
                             fallbackStatus={project.connection} fallbackBaseUrl={project.baseUrl} />
@@ -1372,11 +1372,11 @@ export function NarrowThreadsButton({ status, onOpen }: NarrowThreadsEntry) {
     const label = [tr('projects.threads'), working > 0 ? tr('projects.workingWorking', { working }) : '', needsYou > 0 ? tr('projects.countNeedYou', { count: needsYou }) : ''].filter(Boolean).join(', ');
     return (
         <button type="button" onClick={onOpen} aria-label={label} title={label} data-testid="projects-narrow-threads-open"
-            className="flex h-8 flex-none items-center gap-1.5 rounded-full border border-[#d4d4d4] bg-white px-2.5 text-[12px] text-[#333] hover:border-[#a0a0a0] lg:hidden dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#d0d0d0]">
+            className="flex h-8 flex-none items-center gap-1.5 rounded-full border border-[#d4d4d4] bg-white px-2.5 text-[12px] text-[#333] hover:border-[#a0a0a0] lg:hidden dark:border-line-dark dark:bg-panel-dark dark:text-[#d0d0d0]">
             <span className={working > 0 || needsYou > 0 ? 'max-[400px]:sr-only' : undefined}>{tr('projects.threads')}</span>
             {working > 0 && (
                 <span className="flex items-center gap-1" data-testid="projects-narrow-threads-working">
-                    <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#5b4bdb]" />{working}
+                    <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent" />{working}
                 </span>
             )}
             {needsYou > 0 && (
@@ -1395,7 +1395,7 @@ export function ProjectChatHeader({ project, menu, extra, threads }: { project: 
         <div className={cn('flex h-[52px] flex-none items-center border-b border-[#e5e5e5] dark:border-[#2b2b2b]', navMenu ? 'gap-1.5 pl-1 pr-2' : 'gap-2.5 px-3.5')} data-testid="projects-orchestrator-header">
             {navMenu && <NavMenuButton menu={navMenu} />}
             <ProjectIcon icon={project.icon} color={project.color} size="lg" className="max-[400px]:!hidden" />
-            <h1 className="m-0 min-w-0 truncate text-[15px] font-medium text-[#1e1e1e] dark:text-[#e0e0e0]">{project.name}</h1>
+            <h1 className="m-0 min-w-0 truncate text-[15px] font-medium text-ink dark:text-[#e0e0e0]">{project.name}</h1>
             {menu && <ProjectMenuButton project={project} pinned={menu.pinned} onAction={menu.onAction} placement="header" extra={extra} />}
             <RunLocationIcon location={projectRunLocation(project)} size={14} focusable testId="projects-orchestrator-location" />
             <span className="flex-1" />
@@ -1476,7 +1476,7 @@ export function OrchestratorPane({ project, menu, threads }: { project: ShellPro
     const controls = useProjectRunControls(project, paused, !!orchestratorId, reload);
     let body: JSX.Element;
     if (members === null && !error) {
-        body = <div className="p-6 text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-orchestrator-loading">{tr('common.loading')}</div>;
+        body = <div className="p-6 text-[13px] text-ink-soft dark:text-ink-dark-soft" data-testid="projects-orchestrator-loading">{tr('common.loading')}</div>;
     } else if (members === null) {
         // The details never loaded, so whether an orchestrator exists is unknown. Offering the new-orchestrator
         // composer here would start a second one for a project that already has one.
@@ -1484,7 +1484,7 @@ export function OrchestratorPane({ project, menu, threads }: { project: ShellPro
             <div className="flex flex-col items-start gap-2 p-6" data-testid="projects-orchestrator-error">
                 <div role="alert" className="text-[13px] text-[#dc2626]">{error}</div>
                 <button type="button" onClick={reload} data-testid="projects-orchestrator-retry"
-                    className="rounded-md border border-[#e0e0e0] px-3 py-1 text-[13px] text-[#333] hover:bg-[#f3f3f3] dark:border-[#3c3c3c] dark:text-[#d0d0d0] dark:hover:bg-[#2a2a2a]">
+                    className="rounded-md border border-line px-3 py-1 text-[13px] text-[#333] hover:bg-panel dark:border-line-dark dark:text-[#d0d0d0] dark:hover:bg-hover-dark-soft">
                     {tr('common.retry')}
                 </button>
             </div>
@@ -1504,13 +1504,13 @@ export function OrchestratorPane({ project, menu, threads }: { project: ShellPro
                     hero={fill => (
                         <div className="mx-auto w-full max-w-[760px] px-6 pt-4">
                             <DateDivider date={new Date()} />
-                            <p className="m-0 mb-3.5 text-[16px] leading-relaxed text-[#1e1e1e] dark:text-[#e0e0e0]" data-testid="projects-orchestrator-greeting">
+                            <p className="m-0 mb-3.5 text-[16px] leading-relaxed text-ink dark:text-[#e0e0e0]" data-testid="projects-orchestrator-greeting">
                                 {tr('projects.hiExcitedToGetStartedOn', { name: project.name })}
                             </p>
                             <div className="flex flex-col items-start gap-2">
                                 {ORCHESTRATOR_SUGGESTIONS.map(text => (
                                     <button key={text} type="button" onClick={() => fill(text)} data-testid="projects-orchestrator-suggestion"
-                                        className="rounded-[10px] border border-[#e0e0e0] bg-white px-3 py-2 text-left text-[13.5px] text-[#333] hover:border-[#bdbdbd] hover:bg-[#f7f7f7] dark:border-[#3c3c3c] dark:bg-transparent dark:text-[#d0d0d0] dark:hover:bg-[#2a2a2a]">
+                                        className="rounded-[10px] border border-line bg-white px-3 py-2 text-left text-[13.5px] text-[#333] hover:border-[#bdbdbd] hover:bg-[#f7f7f7] dark:border-line-dark dark:bg-transparent dark:text-[#d0d0d0] dark:hover:bg-hover-dark-soft">
                                         {text}
                                     </button>
                                 ))}
@@ -1527,9 +1527,9 @@ export function OrchestratorPane({ project, menu, threads }: { project: ShellPro
             {paused && <ProjectPausedBanner paused={paused} busy={controls.busy === 'resume'} onResume={() => controls.run('resume')} />}
             {controls.note && (
                 <div role={controls.note.error ? 'alert' : 'status'} data-testid="projects-run-note"
-                    className={cn('flex flex-none items-center gap-2 border-b border-[#e5e5e5] px-3.5 py-1.5 text-[12.5px] dark:border-[#2b2b2b]', controls.note.error ? 'text-[#dc2626]' : 'text-[#616161] dark:text-[#a0a0a0]')}>
+                    className={cn('flex flex-none items-center gap-2 border-b border-[#e5e5e5] px-3.5 py-1.5 text-[12.5px] dark:border-[#2b2b2b]', controls.note.error ? 'text-[#dc2626]' : 'text-ink-soft dark:text-ink-dark-soft')}>
                     <span className="min-w-0 flex-1">{controls.note.text}</span>
-                    <button type="button" onClick={controls.clearNote} aria-label={tr('common.dismiss')} className="flex-none px-1 hover:text-[#1e1e1e] dark:hover:text-[#e0e0e0]">×</button>
+                    <button type="button" onClick={controls.clearNote} aria-label={tr('common.dismiss')} className="flex-none px-1 hover:text-ink dark:hover:text-[#e0e0e0]">×</button>
                 </div>
             )}
             {body}
@@ -1801,7 +1801,7 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
                     threadLookupRef={threadLookupRef} threadsRequest={threadsRequest} />}
                 {hasThreads && !panelOpen && (
                     <button type="button" onClick={() => setPanelOpen(true)} data-testid="projects-panel-open"
-                        className="absolute right-3 top-14 z-10 hidden rounded-full border border-[#d4d4d4] bg-white px-3 py-1 text-[12px] shadow-sm hover:border-[#a0a0a0] lg:block dark:border-[#3c3c3c] dark:bg-[#252526]">
+                        className="absolute right-3 top-14 z-10 hidden rounded-full border border-[#d4d4d4] bg-white px-3 py-1 text-[12px] shadow-sm hover:border-[#a0a0a0] lg:block dark:border-line-dark dark:bg-panel-dark">
                         {tr('projects.threads')}
                     </button>
                 )}

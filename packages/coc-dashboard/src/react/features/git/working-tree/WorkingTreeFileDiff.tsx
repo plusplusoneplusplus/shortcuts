@@ -586,15 +586,15 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
         <div className="working-tree-file-diff flex flex-col h-full overflow-hidden" data-testid="working-tree-file-diff"
             onKeyDownCapture={handleDefinitionBackKey}>
             {/* Header bar */}
-            <div className="px-4 py-3 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fafafa] dark:bg-[#252526]" data-testid="working-tree-file-diff-header">
+            <div className="px-4 py-3 border-b border-line dark:border-line-dark bg-[#fafafa] dark:bg-panel-dark" data-testid="working-tree-file-diff-header">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <div className="flex min-w-0 flex-1 items-center gap-1">
-                        <TruncatedPath path={filePath} className="text-sm font-semibold text-[#1e1e1e] dark:text-[#ccc]" />
+                        <TruncatedPath path={filePath} className="text-sm font-semibold text-ink dark:text-ink-dark" />
                         {copyPath.button(filePath, 'working-tree-file-diff-copy-path')}
                     </div>
                     {canSave && isDirty && (
                         <span
-                            className="text-xs text-[#5b4bdb] dark:text-[#8577f5] flex-shrink-0"
+                            className="text-xs text-accent dark:text-accent-dark flex-shrink-0"
                             title={tr('git.unsavedChanges')}
                             aria-label={tr('git.unsavedChanges')}
                             data-testid="working-tree-file-diff-dirty"
@@ -628,7 +628,7 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
                     <DiffViewToggle mode={viewMode} onChange={setViewMode} />
                     {editorSides && <DiffWordWrapToggle />}
                     {stage !== 'unstaged' && (
-                        <span className="text-xs text-[#616161] dark:text-[#999] flex-shrink-0">{STAGE_LABEL[stage]}</span>
+                        <span className="text-xs text-ink-soft dark:text-ink-dark-faint flex-shrink-0">{STAGE_LABEL[stage]}</span>
                     )}
                     {stage !== 'untracked' && (
                         <button
@@ -654,7 +654,7 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
                         onOverwrite={() => void saveEdits(true)}
                     />}
                     {saveError && (
-                        <div className="px-3 py-1 text-xs text-[#d32f2f] dark:text-[#f48771]" data-testid="working-tree-file-diff-save-error">
+                        <div className="px-3 py-1 text-xs text-danger dark:text-danger-dark" data-testid="working-tree-file-diff-save-error">
                             {tr('git.saveFailedSaveError', { saveError })}
                         </div>
                     )}
@@ -683,7 +683,7 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
                         </div>
                     )}
                     {stage === 'staged' && editorSides && !diskMatchesIndex && (
-                        <div className="px-3 py-1 text-xs text-[#616161] dark:text-[#999]" data-testid="working-tree-file-diff-staged-readonly-note">
+                        <div className="px-3 py-1 text-xs text-ink-soft dark:text-ink-dark-faint" data-testid="working-tree-file-diff-staged-readonly-note">
                             {tr('git.fileHasUnstagedChangesEditIt')}
                         </div>
                     )}
@@ -699,10 +699,10 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
                             className="flex flex-col items-start gap-1 px-4 py-4"
                             data-testid="working-tree-file-diff-missing"
                         >
-                            <span className="text-xs font-medium text-[#616161] dark:text-[#999]">
+                            <span className="text-xs font-medium text-ink-soft dark:text-ink-dark-faint">
                                 {tr('git.thisFileNoLongerExistsOn')}
                             </span>
-                            <span className="text-xs text-[#848484]">
+                            <span className="text-xs text-ink-faint">
                                 {tr('git.theChangeListWasOutOf')}
                             </span>
                         </div>
@@ -720,7 +720,7 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
                             />
                         </div>
                     ) : !loading && !error && renameOnly ? (
-                        <div className="text-xs text-[#848484]" data-testid="working-tree-file-diff-empty">{tr('git.renamedWithoutContentChanges')}</div>
+                        <div className="text-xs text-ink-faint" data-testid="working-tree-file-diff-empty">{tr('git.renamedWithoutContentChanges')}</div>
                     ) : editorSides ? (
                         <MonacoFileDiffViewer
                             key={editorGeneration}
@@ -754,12 +754,12 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
                             data-testid="working-tree-file-diff-editor"
                         />
                     ) : loading || editorLoading ? (
-                        <div className="flex items-center gap-2 text-xs text-[#848484]" data-testid="working-tree-file-diff-loading">
+                        <div className="flex items-center gap-2 text-xs text-ink-faint" data-testid="working-tree-file-diff-loading">
                             <Spinner size="sm" />{' '}{tr('git.loadingDiff')}
                         </div>
                     ) : error ? (
                         <div className="flex items-center gap-2" data-testid="working-tree-file-diff-error">
-                            <span className="text-xs text-[#d32f2f] dark:text-[#f48771]">{error}</span>
+                            <span className="text-xs text-danger dark:text-danger-dark">{error}</span>
                             <Button variant="secondary" size="sm" onClick={() => fetchDiff()} data-testid="working-tree-file-diff-retry-btn">{tr('common.retry')}</Button>
                         </div>
                     ) : diff ? (
@@ -784,7 +784,7 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
                             {truncated && !fullRequested && <DiffTruncationBanner totalLines={totalLines} onLoadFull={() => setFullRequested(true)} />}
                         </>
                     ) : (
-                        <div className="text-xs text-[#848484]" data-testid="working-tree-file-diff-empty">{tr('git.noChanges')}</div>
+                        <div className="text-xs text-ink-faint" data-testid="working-tree-file-diff-empty">{tr('git.noChanges')}</div>
                     )}
                 </div>
                 {diff && !loading && !error && classicActive && stage !== 'untracked' && (

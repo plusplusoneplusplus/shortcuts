@@ -71,7 +71,7 @@ function findLineElement(node: Node, boundary: Element | null): Element | null {
 }
 
 function getSideBg(line: { type: string } | null, side: 'left' | 'right'): string {
-    if (!line || line.type === 'empty') return 'bg-[#f0f0f0] dark:bg-[#1a1a1a]';
+    if (!line || line.type === 'empty') return 'bg-hover-soft dark:bg-[#1a1a1a]';
     if (side === 'left'  && line.type === 'removed') return 'bg-[#fecaca] dark:bg-[#4c1d1d]';
     if (side === 'right' && line.type === 'added')   return 'bg-[#d1f7c4] dark:bg-[#1a4731]';
     return '';
@@ -500,7 +500,7 @@ export const SideBySideDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedD
                 return (
                     <div
                         key={rowIdx}
-                        className="flex w-full bg-[#dbedff] dark:bg-[#1d3251] text-[#4a3bcc] dark:text-[#79c0ff] whitespace-pre-wrap break-words"
+                        className="flex w-full bg-[#dbedff] dark:bg-[#1d3251] text-accent-strong dark:text-[#79c0ff] whitespace-pre-wrap break-words"
                         data-hunk-header=""
                         data-file-path={row.filePath ?? undefined}
                         data-diff-line-index={row.originalIndex}
@@ -598,7 +598,7 @@ export const SideBySideDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedD
                     </div>
                     {/* RIGHT column — added or context */}
                     <div
-                        className={`flex w-1/2 min-w-0 border-l border-[#e0e0e0] dark:border-[#3c3c3c] ${rightBg} ${rightHighlight}`}
+                        className={`flex w-1/2 min-w-0 border-l border-line dark:border-line-dark ${rightBg} ${rightHighlight}`}
                         style={selectSide === 'left' ? { userSelect: 'none' } : undefined}
                         data-diff-line-index={rightLine && rightLine.originalIndex !== null ? rightLine.originalIndex : undefined}
                         data-line-type={enableComments && rightLine ? rightLine.type : undefined}
@@ -676,7 +676,7 @@ export const SideBySideDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedD
                     onContextMenu={enableComments ? handleContextMenu : undefined}
                     onDragStart={diffSelectionDragSource ? handleDragStart : undefined}
                     onDragEnd={diffSelectionDragSource ? handleDragEnd : undefined}
-                    className={`font-mono text-xs leading-tight ${showFileBanners ? '' : 'overflow-x-auto '}text-[#1e1e1e] dark:text-[#cccccc] bg-[#f5f5f5] dark:bg-[#2d2d2d] border border-[#e0e0e0] dark:border-[#3c3c3c] rounded`}
+                    className={`font-mono text-xs leading-tight ${showFileBanners ? '' : 'overflow-x-auto '}text-ink dark:text-ink-dark bg-[#f5f5f5] dark:bg-raised-dark border border-line dark:border-line-dark rounded`}
                 >
                     {/* Docked outside the horizontal scroller below — sticky inside it would anchor to a box that
                         never scrolls vertically and never engage (see useDockedFileBanner). Zero-height wrapper, so

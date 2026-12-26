@@ -543,7 +543,7 @@ describe('RepoTabStrip overflow', () => {
             fireEvent.keyDown(dropdown, { key: 'ArrowDown' });
             const items = screen.getAllByTestId('overflow-repo-item');
             // First item should be highlighted
-            expect(items[0].className).toContain('bg-[#5b4bdb]/10');
+            expect(items[0].className).toContain('bg-accent/10');
         });
 
         it('ArrowUp moves highlight up', () => {
@@ -556,7 +556,7 @@ describe('RepoTabStrip overflow', () => {
             fireEvent.keyDown(dropdown, { key: 'ArrowDown' });
             fireEvent.keyDown(dropdown, { key: 'ArrowUp' });
             const items = screen.getAllByTestId('overflow-repo-item');
-            expect(items[0].className).toContain('bg-[#5b4bdb]/10');
+            expect(items[0].className).toContain('bg-accent/10');
         });
 
         it('Enter selects the highlighted repo', () => {
@@ -582,7 +582,7 @@ describe('RepoTabStrip overflow', () => {
             }
             const items = screen.getAllByTestId('overflow-repo-item');
             // Last item should be highlighted
-            expect(items[items.length - 1].className).toContain('bg-[#5b4bdb]/10');
+            expect(items[items.length - 1].className).toContain('bg-accent/10');
         });
 
         it('ArrowUp does not go below index 0', () => {
@@ -595,7 +595,7 @@ describe('RepoTabStrip overflow', () => {
             fireEvent.keyDown(dropdown, { key: 'ArrowUp' });
             const items = screen.getAllByTestId('overflow-repo-item');
             // First item should be highlighted (index 0)
-            expect(items[0].className).toContain('bg-[#5b4bdb]/10');
+            expect(items[0].className).toContain('bg-accent/10');
         });
     });
 

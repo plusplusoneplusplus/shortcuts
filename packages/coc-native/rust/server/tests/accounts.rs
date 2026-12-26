@@ -3,9 +3,7 @@
 //! proxy. The answers are kept in the snapshots of coc's
 //! `rust-front-accounts.conformance.test.ts`.
 
-mod common;
-
-use common::Front;
+use crate::common::Front;
 use serde_json::{json, Value};
 
 fn account(login: &str) -> Value {

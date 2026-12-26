@@ -86,9 +86,9 @@ export function ChatStyleSelector({
                     'ctool shrink-0 inline-flex items-center gap-1 rounded-sm text-[11px]',
                     // Phones show the chosen style ("Direct"), as wide screens do; it truncates only when the row is truly full.
                     mobileTapTarget ? 'h-8 px-2 lg:h-[22px] lg:px-1.5' : 'h-[22px] px-1.5',
-                    'text-[#5a5a5a] dark:text-[#cccccc]',
-                    'hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e]',
-                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50',
+                    'text-[#5a5a5a] dark:text-ink-dark',
+                    'hover:bg-panel dark:hover:bg-hover-dark hover:text-ink',
+                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50',
                     'min-w-0 max-w-[40vw] sm:max-w-[140px] transition-colors',
                     'disabled:opacity-50 disabled:cursor-not-allowed',
                 )}
@@ -99,7 +99,7 @@ export function ChatStyleSelector({
                 aria-describedby={hover.describedBy}
             >
                 <span
-                    className="font-mono text-[10.5px] font-medium text-[#848484] dark:text-[#999] truncate"
+                    className="font-mono text-[10.5px] font-medium text-ink-faint dark:text-ink-dark-faint truncate"
                     data-testid="chat-style-label"
                 >
                     {!compact && <span className={mobileTapTarget ? 'hidden sm:inline' : undefined}>{tr('chat.style')}{' '}</span>}{selectedLabel}
@@ -120,7 +120,7 @@ export function ChatStyleSelector({
                     className={cn(
                         'absolute bottom-full mb-1 left-0 z-[10000]',
                         'min-w-[230px] py-0.5 rounded-md shadow-lg',
-                        'bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c]',
+                        'bg-white dark:bg-panel-dark border border-line dark:border-line-dark',
                     )}
                     role="listbox"
                     aria-label={tr('chat.selectResponseStyle')}
@@ -142,20 +142,20 @@ export function ChatStyleSelector({
                                 className={cn(
                                     'w-full flex items-start gap-1.5 px-2 py-1.5 text-left text-[12px] transition-colors cursor-pointer',
                                     isSelected
-                                        ? 'bg-[#f3f3f3] dark:bg-[#2a2d2e] text-[#1e1e1e] dark:text-[#cccccc]'
-                                        : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e]',
+                                        ? 'bg-panel dark:bg-hover-dark text-ink dark:text-ink-dark'
+                                        : 'text-ink dark:text-ink-dark hover:bg-panel dark:hover:bg-hover-dark',
                                 )}
                                 data-testid={`chat-style-option-${style}`}
                                 data-selected={isSelected ? 'true' : 'false'}
                             >
                                 <span className="min-w-0 flex-1">
                                     <span className="block font-medium leading-tight">{CHAT_STYLE_LABELS[style]}</span>
-                                    <span className="block text-[10.5px] leading-snug text-[#848484] dark:text-[#999]">
+                                    <span className="block text-[10.5px] leading-snug text-ink-faint dark:text-ink-dark-faint">
                                         {CHAT_STYLE_DESCRIPTIONS[style]}
                                     </span>
                                 </span>
                                 {isSelected && (
-                                    <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 mt-0.5 text-[#5b4bdb] dark:text-[#8577f5]">
+                                    <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 mt-0.5 text-accent dark:text-accent-dark">
                                         <path d="M3 8l4 4 6-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                                     </svg>
                                 )}
@@ -165,7 +165,7 @@ export function ChatStyleSelector({
 
                     <div
                         role="presentation"
-                        className="my-0.5 border-t border-[#e0e0e0] dark:border-[#3c3c3c]"
+                        className="my-0.5 border-t border-line dark:border-line-dark"
                     />
                     <button
                         type="button"
@@ -176,8 +176,8 @@ export function ChatStyleSelector({
                         title={tr('chat.editThePromptTextBehindEach')}
                         className={cn(
                             'w-full flex items-center gap-1.5 px-2 py-1.5 text-left text-[12px] transition-colors cursor-pointer',
-                            'text-[#5a5a5a] dark:text-[#999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e]',
-                            'hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',
+                            'text-[#5a5a5a] dark:text-ink-dark-faint hover:bg-panel dark:hover:bg-hover-dark',
+                            'hover:text-ink dark:hover:text-ink-dark',
                         )}
                         data-testid="chat-style-configure"
                     >

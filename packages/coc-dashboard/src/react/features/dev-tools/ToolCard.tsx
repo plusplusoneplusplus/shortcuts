@@ -26,7 +26,7 @@ export interface ToolCardProps {
 export function ToolCard({ id, name, description, expanded, onToggle, children }: ToolCardProps) {
     return (
         <section
-            className="rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] overflow-hidden"
+            className="rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark overflow-hidden"
             data-testid={`dev-tool-card-${id}`}
             data-expanded={expanded ? 'true' : 'false'}
         >
@@ -38,19 +38,19 @@ export function ToolCard({ id, name, description, expanded, onToggle, children }
                 data-testid={`dev-tool-toggle-${id}`}
             >
                 <span
-                    className="text-[10px] text-[#656d76] dark:text-[#999] w-3 flex-shrink-0"
+                    className="text-[10px] text-gh-ink-soft dark:text-ink-dark-faint w-3 flex-shrink-0"
                     aria-hidden="true"
                 >
                     {expanded ? '▼' : '▶'}
                 </span>
                 <span className="min-w-0">
-                    <span className="block text-sm font-medium text-[#1e1e1e] dark:text-[#cccccc]">{name}</span>
-                    <span className="block text-[11px] text-[#656d76] dark:text-[#999] truncate">{description}</span>
+                    <span className="block text-sm font-medium text-ink dark:text-ink-dark">{name}</span>
+                    <span className="block text-[11px] text-gh-ink-soft dark:text-ink-dark-faint truncate">{description}</span>
                 </span>
             </button>
             {expanded && (
                 <div
-                    className="px-3 pb-3 pt-1 border-t border-[#e0e0e0] dark:border-[#3c3c3c]"
+                    className="px-3 pb-3 pt-1 border-t border-line dark:border-line-dark"
                     data-testid={`dev-tool-body-${id}`}
                 >
                     <ErrorBoundary

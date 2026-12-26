@@ -132,7 +132,7 @@ function TaskDelaySection({
 
     return (
         <div className="mt-1 pt-1 border-t border-[#e8e8e8] dark:border-[#3f3f46]">
-            <div className="px-2 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#6e6e6e] dark:text-[#999]">
+            <div className="px-2 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#6e6e6e] dark:text-ink-dark-faint">
                 {tr('chat.delayBetweenTasks')}
             </div>
             {pending && (
@@ -153,7 +153,7 @@ function TaskDelaySection({
                         key={preset.testId}
                         type="button"
                         disabled={submitting}
-                        className="flex w-full items-center justify-between px-2 py-1.5 rounded text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="flex w-full items-center justify-between px-2 py-1.5 rounded text-ink dark:text-ink-dark hover:bg-black/[0.04] dark:hover:bg-white/[0.06] disabled:opacity-50 disabled:cursor-not-allowed"
                         onClick={() => void apply(preset.value)}
                         data-testid={`task-delay-${scope}-${preset.testId}`}
                     >
@@ -166,7 +166,7 @@ function TaskDelaySection({
                 <button
                     type="button"
                     disabled={submitting}
-                    className="flex w-full items-center justify-between px-2 py-1.5 rounded text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="flex w-full items-center justify-between px-2 py-1.5 rounded text-ink dark:text-ink-dark hover:bg-black/[0.04] dark:hover:bg-white/[0.06] disabled:opacity-50 disabled:cursor-not-allowed"
                     onClick={() => setCustomOpen(true)}
                     data-testid={`task-delay-${scope}-custom`}
                 >
@@ -187,14 +187,14 @@ function TaskDelaySection({
                             onChange={(event) => { setCustomValue(event.target.value); setError(null); }}
                             onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); submitCustom(); } }}
                             placeholder={tr('chat.minutes')}
-                            className="w-20 px-1.5 py-0.5 rounded border border-[#d0d0d0] dark:border-[#3f3f46] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] disabled:opacity-50"
+                            className="w-20 px-1.5 py-0.5 rounded border border-line-strong dark:border-[#3f3f46] bg-white dark:bg-page-dark text-ink dark:text-ink-dark disabled:opacity-50"
                             data-testid={`task-delay-${scope}-custom-input`}
                         />
-                        <span className="text-[#6e6e6e] dark:text-[#999]">{tr('chat.minutes2')}</span>
+                        <span className="text-[#6e6e6e] dark:text-ink-dark-faint">{tr('chat.minutes2')}</span>
                         <button
                             type="button"
                             disabled={submitting}
-                            className="px-1.5 py-0.5 rounded text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] disabled:opacity-50"
+                            className="px-1.5 py-0.5 rounded text-ink dark:text-ink-dark hover:bg-black/[0.04] dark:hover:bg-white/[0.06] disabled:opacity-50"
                             onClick={submitCustom}
                             title={tr('chat.applyTaskDelay')}
                             data-testid={`task-delay-${scope}-custom-submit`}
@@ -250,7 +250,7 @@ function PauseDurationSection({
         <>
             {label && (
                 <div
-                    className="px-2 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#6e6e6e] dark:text-[#999]"
+                    className="px-2 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#6e6e6e] dark:text-ink-dark-faint"
                     data-testid={`pause-duration-${testIdScope}-label`}
                 >
                     {label}
@@ -258,7 +258,7 @@ function PauseDurationSection({
             )}
             <button
                 type="button"
-                className="block w-full text-left px-2 py-1.5 rounded text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
+                className="block w-full text-left px-2 py-1.5 rounded text-ink dark:text-ink-dark hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
                 onClick={() => onSelect()}
                 data-testid={`pause-duration-${testIdScope}-indefinite`}
             >
@@ -268,7 +268,7 @@ function PauseDurationSection({
                 <button
                     key={hours}
                     type="button"
-                    className="block w-full text-left px-2 py-1.5 rounded text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
+                    className="block w-full text-left px-2 py-1.5 rounded text-ink dark:text-ink-dark hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
                     onClick={() => onSelect({ durationHours: hours })}
                     data-testid={`pause-duration-${testIdScope}-${hours}h`}
                 >
@@ -278,7 +278,7 @@ function PauseDurationSection({
             {!customOpen ? (
                 <button
                     type="button"
-                    className="block w-full text-left px-2 py-1.5 rounded text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
+                    className="block w-full text-left px-2 py-1.5 rounded text-ink dark:text-ink-dark hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
                     onClick={() => setCustomOpen(true)}
                     data-testid={`pause-duration-${testIdScope}-custom`}
                 >
@@ -297,13 +297,13 @@ function PauseDurationSection({
                             onChange={(e) => { setCustomValue(e.target.value); setCustomError(null); }}
                             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submitCustom(); } }}
                             placeholder={tr('chat.hours2')}
-                            className="w-16 px-1.5 py-0.5 rounded border border-[#d0d0d0] dark:border-[#3f3f46] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc]"
+                            className="w-16 px-1.5 py-0.5 rounded border border-line-strong dark:border-[#3f3f46] bg-white dark:bg-page-dark text-ink dark:text-ink-dark"
                             data-testid={`pause-duration-${testIdScope}-custom-input`}
                         />
-                        <span className="text-[#6e6e6e] dark:text-[#999]">{tr('chat.hours')}</span>
+                        <span className="text-[#6e6e6e] dark:text-ink-dark-faint">{tr('chat.hours')}</span>
                         <button
                             type="button"
-                            className="px-1.5 py-0.5 rounded text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
+                            className="px-1.5 py-0.5 rounded text-ink dark:text-ink-dark hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
                             onClick={submitCustom}
                             title={tr('chat.applyCustomDuration')}
                             data-testid={`pause-duration-${testIdScope}-custom-submit`}
@@ -326,14 +326,14 @@ function PauseDurationSection({
                     <div className="my-1 border-t border-[#e8e8e8] dark:border-[#3f3f46]" />
                     <button
                         type="button"
-                        className="block w-full text-left px-2 py-1.5 rounded text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
+                        className="block w-full text-left px-2 py-1.5 rounded text-ink dark:text-ink-dark hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
                         onClick={() => onSelect({ until: mostConstrainedResetFuture })}
                         data-testid={`pause-duration-${testIdScope}-until-provider-resets`}
                     >
                         <span className="block">
                             {tr('chat.untilIdTypeResets', { id: mostConstrained.provider.id, type: formatQuotaTypeLabel(mostConstrained.quotaType.type) })}
                         </span>
-                        <span className="block text-[10px] text-[#6e6e6e] dark:text-[#999]">
+                        <span className="block text-[10px] text-[#6e6e6e] dark:text-ink-dark-faint">
                             {tr('chat.mostConstrainedResetFutureLeft', { mostConstrainedResetFuture: formatPauseRemaining(mostConstrainedResetFuture, now) })}
                         </span>
                     </button>
@@ -343,12 +343,12 @@ function PauseDurationSection({
                 (mostConstrainedResetFuture === undefined || allConstrainedResetMs !== mostConstrainedResetFuture) && (
                 <button
                     type="button"
-                    className="block w-full text-left px-2 py-1.5 rounded text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
+                    className="block w-full text-left px-2 py-1.5 rounded text-ink dark:text-ink-dark hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
                     onClick={() => onSelect({ until: allConstrainedResetMs })}
                     data-testid={`pause-duration-${testIdScope}-until-all-recover`}
                 >
                     <span className="block">{tr('chat.untilAllQuotasRecover')}</span>
-                    <span className="block text-[10px] text-[#6e6e6e] dark:text-[#999]">
+                    <span className="block text-[10px] text-[#6e6e6e] dark:text-ink-dark-faint">
                         {tr('chat.allConstrainedResetMsLeft', { allConstrainedResetMs: formatPauseRemaining(allConstrainedResetMs, now) })}
                     </span>
                 </button>
@@ -416,7 +416,7 @@ export function PauseDurationMenu({
         <div
             ref={panelRef}
             style={{ position: 'fixed', ...position }}
-            className="z-[10003] w-52 overflow-y-auto overscroll-contain break-words rounded border border-[#d0d0d0] dark:border-[#3f3f46] bg-white dark:bg-[#252526] shadow-lg p-1 text-xs"
+            className="z-[10003] w-52 overflow-y-auto overscroll-contain break-words rounded border border-line-strong dark:border-[#3f3f46] bg-white dark:bg-panel-dark shadow-lg p-1 text-xs"
             data-testid={`pause-duration-menu-${testIdScope}`}
             onClick={(e) => e.stopPropagation()}
         >
@@ -434,13 +434,13 @@ export function PauseDurationMenu({
                         const countdown = formatPauseRemaining(tightest.resetDate, now);
                         return (
                             <div key={provider.id} className="flex items-center gap-1.5 py-0.5" data-testid={`pause-duration-quota-row-${provider.id}`}>
-                                <span className="w-12 shrink-0 text-[10px] text-[#6e6e6e] dark:text-[#999] capitalize">{provider.id}</span>
-                                <div className="flex-1 h-1 rounded-full bg-[#e8e8e8] dark:bg-[#3f3f46] overflow-hidden">
+                                <span className="w-12 shrink-0 text-[10px] text-[#6e6e6e] dark:text-ink-dark-faint capitalize">{provider.id}</span>
+                                <div className="flex-1 h-1 rounded-full bg-hover dark:bg-[#3f3f46] overflow-hidden">
                                     <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: barColor }} />
                                 </div>
                                 <span className="w-8 text-right text-[10px] font-medium" style={{ color: barColor }}>{pct}%</span>
                                 {countdown && (
-                                    <span className="text-[10px] text-[#6e6e6e] dark:text-[#999] whitespace-nowrap">{countdown}</span>
+                                    <span className="text-[10px] text-[#6e6e6e] dark:text-ink-dark-faint whitespace-nowrap">{countdown}</span>
                                 )}
                             </div>
                         );

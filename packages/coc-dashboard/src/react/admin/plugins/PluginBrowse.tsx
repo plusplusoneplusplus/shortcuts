@@ -87,7 +87,7 @@ function PluginCard({ entry, onOpen }: { entry: CatalogEntryView; onOpen: () => 
                 <div className="min-w-0 flex-1">
                     {/* The whole card opens the details; Install sits above this stretched button. */}
                     <button type="button" onClick={onOpen} data-testid="catalog-open"
-                        className="block max-w-full truncate text-left text-sm font-semibold after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-[#5b4bdb]">
+                        className="block max-w-full truncate text-left text-sm font-semibold after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-accent">
                         {title}
                     </button>
                     <div className={cn('truncate text-xs', MUTED)}>{entry.author ?? entry.marketplace}</div>

@@ -11,7 +11,7 @@ const DOT_CLASS: Record<RemoteConnectionDot, string> = {
     connected: 'bg-[#16c060] shadow-[0_0_0_2px_rgba(22,192,96,0.18)]',
     connecting: 'bg-[#e5a92b] animate-pulse shadow-[0_0_0_2px_rgba(229,169,43,0.2)]',
     reconnecting: 'bg-[#e5a92b] animate-pulse shadow-[0_0_0_2px_rgba(229,169,43,0.2)]',
-    offline: 'bg-[#f14c4c] shadow-[0_0_0_2px_rgba(241,76,76,0.18)]',
+    offline: 'bg-danger-bright shadow-[0_0_0_2px_rgba(241,76,76,0.18)]',
 };
 
 export interface RemoteStatusDotProps {

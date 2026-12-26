@@ -590,7 +590,7 @@ export function NotesView({
                     // `relative z-40` keeps the rail painted ABOVE the peek overlay (`z-30`): while hovering floats
                     // the full tree out, the `»` pin button stays uncovered and clickable at a fixed spot instead of
                     // being hidden behind the auto-expanded panel.
-                    className="relative z-40 w-9 flex-shrink-0 border-r border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526] flex flex-col items-center pt-2 gap-1"
+                    className="relative z-40 w-9 flex-shrink-0 border-r border-line dark:border-line-dark bg-panel dark:bg-panel-dark flex flex-col items-center pt-2 gap-1"
                     ref={railRef}
                     data-testid="notes-sidebar-rail"
                     onMouseEnter={hoverPeek.onRailPointerEnter}
@@ -598,7 +598,7 @@ export function NotesView({
                 >
                     <button
                         type="button"
-                        className={`w-7 h-7 flex items-center justify-center rounded text-[#848484] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]${sidebarPeeking ? ' bg-[#e8e8e8] text-[#333] ring-1 ring-[#5b4bdb]/40 dark:bg-[#2d2d2d] dark:text-[#ddd]' : ''}`}
+                        className={`w-7 h-7 flex items-center justify-center rounded text-ink-faint hover:bg-hover dark:hover:bg-raised-dark${sidebarPeeking ? ' bg-hover text-[#333] ring-1 ring-accent/40 dark:bg-raised-dark dark:text-[#ddd]' : ''}`}
                         onClick={isCompact ? () => setCompactSidebarOpen((open) => !open) : toggleSidebarCollapsed}
                         aria-label={railButtonLabel}
                         aria-expanded={isCompact ? compactSidebarOpen : !sidebarCollapsed}
@@ -608,7 +608,7 @@ export function NotesView({
                         »
                     </button>
                     <span
-                        className="mt-1 text-[10px] tracking-wide text-[#848484] select-none"
+                        className="mt-1 text-[10px] tracking-wide text-ink-faint select-none"
                         style={{ writingMode: 'vertical-rl' }}
                     >
                         {tr('notes.notes')}
@@ -666,7 +666,7 @@ export function NotesView({
             {!sidebarCollapsedDesktop && !isMobile && (
                 <div className="relative flex items-stretch flex-shrink-0 group">
                     <div
-                        className={`w-1 self-stretch flex-shrink-0 cursor-col-resize bg-[#e0e0e0] dark:bg-[#3c3c3c] hover:bg-[#5b4bdb]/40 active:bg-[#5b4bdb]/60 transition-colors${sidebarResize.isDragging ? ' bg-[#5b4bdb]/60' : ''}`}
+                        className={`w-1 self-stretch flex-shrink-0 cursor-col-resize bg-line dark:bg-line-dark hover:bg-accent/40 active:bg-accent/60 transition-colors${sidebarResize.isDragging ? ' bg-accent/60' : ''}`}
                         onMouseDown={sidebarResize.handleMouseDown}
                         onTouchStart={sidebarResize.handleTouchStart}
                         data-testid="notes-sidebar-resize-handle"
@@ -679,7 +679,7 @@ export function NotesView({
                         mirroring the split-workspace collapse affordance. */}
                     <button
                         type="button"
-                        className="absolute top-1 -left-6 w-6 h-6 flex items-center justify-center rounded text-[#848484] bg-[#fafafa] dark:bg-[#1e1e1e] border border-[#e0e0e0] dark:border-[#3c3c3c] opacity-0 group-hover:opacity-100 hover:text-[#333] dark:hover:text-[#ddd] transition-opacity z-10"
+                        className="absolute top-1 -left-6 w-6 h-6 flex items-center justify-center rounded text-ink-faint bg-[#fafafa] dark:bg-page-dark border border-line dark:border-line-dark opacity-0 group-hover:opacity-100 hover:text-[#333] dark:hover:text-[#ddd] transition-opacity z-10"
                         onClick={toggleSidebarCollapsed}
                         aria-label={tr('notes.collapseNotesSidebar')}
                         aria-expanded={!sidebarCollapsed}
@@ -694,9 +694,9 @@ export function NotesView({
             {/* Center: editor */}
             <div className="flex-1 flex flex-col min-w-0" data-testid="notes-content">
                 {isMobile && (
-                    <div className="h-10 flex items-center px-3 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
+                    <div className="h-10 flex items-center px-3 border-b border-line dark:border-line-dark">
                         <button
-                            className="tap-target text-xs text-[#5b4bdb] hover:underline"
+                            className="tap-target text-xs text-accent hover:underline"
                             onClick={() => setSidebarOpen(true)}
                             data-testid="notes-mobile-menu-btn"
                         >
@@ -705,7 +705,7 @@ export function NotesView({
                         <div className="flex-1" />
                         {selectedPath && noteViewMode === 'rich' && (
                             <button
-                                className="text-xs text-[#5b4bdb] hover:underline"
+                                className="text-xs text-accent hover:underline"
                                 onClick={() => setCommentsPanelOpen((v) => !v)}
                                 data-testid="notes-mobile-comments-btn"
                             >
@@ -746,7 +746,7 @@ export function NotesView({
             {commentsVisible && (
                 <>
                     <div
-                        className={`w-1 self-stretch flex-shrink-0 cursor-col-resize bg-[#e0e0e0] dark:bg-[#3c3c3c] hover:bg-[#5b4bdb]/40 active:bg-[#5b4bdb]/60 transition-colors${commentsPanelResize.isDragging ? ' bg-[#5b4bdb]/60' : ''}`}
+                        className={`w-1 self-stretch flex-shrink-0 cursor-col-resize bg-line dark:bg-line-dark hover:bg-accent/40 active:bg-accent/60 transition-colors${commentsPanelResize.isDragging ? ' bg-accent/60' : ''}`}
                         onMouseDown={commentsPanelResize.handleMouseDown}
                         onTouchStart={commentsPanelResize.handleTouchStart}
                         data-testid="notes-comments-resize-handle"
@@ -757,11 +757,11 @@ export function NotesView({
                     />
                     <div
                         style={{ width: commentsPanelResize.width, minWidth: commentsPanelResize.width }}
-                        className="flex-shrink-0 overflow-y-auto bg-white dark:bg-[#1e1e1e]"
+                        className="flex-shrink-0 overflow-y-auto bg-white dark:bg-page-dark"
                         data-testid="comments-panel"
                     >
-                        <div className="flex items-center justify-between px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
-                            <span className="text-xs font-semibold text-[#616161] dark:text-[#ccc] uppercase tracking-wide">
+                        <div className="flex items-center justify-between px-3 py-2 border-b border-line dark:border-line-dark">
+                            <span className="text-xs font-semibold text-ink-soft dark:text-ink-dark uppercase tracking-wide">
                                 {tr('notes.comments')}
                             </span>
                             <button
@@ -806,7 +806,7 @@ export function NotesView({
             {chatVisible && noteChatPresentation === 'side-panel' && (
                 <>
                     <div
-                        className={`w-1 self-stretch flex-shrink-0 cursor-col-resize bg-[#e0e0e0] dark:bg-[#3c3c3c] hover:bg-[#5b4bdb]/40 active:bg-[#5b4bdb]/60 transition-colors${chatPanelResize.isDragging ? ' bg-[#5b4bdb]/60' : ''}`}
+                        className={`w-1 self-stretch flex-shrink-0 cursor-col-resize bg-line dark:bg-line-dark hover:bg-accent/40 active:bg-accent/60 transition-colors${chatPanelResize.isDragging ? ' bg-accent/60' : ''}`}
                         onMouseDown={chatPanelResize.handleMouseDown}
                         onTouchStart={chatPanelResize.handleTouchStart}
                         data-testid="notes-chat-resize-handle"
@@ -817,7 +817,7 @@ export function NotesView({
                     />
                     <div
                         style={{ width: chatPanelResize.width, minWidth: chatPanelResize.width }}
-                        className="flex-shrink-0 overflow-hidden bg-white dark:bg-[#1e1e1e]"
+                        className="flex-shrink-0 overflow-hidden bg-white dark:bg-page-dark"
                         data-testid="note-chat-panel-container"
                     >
                         {noteChatPinned && noteChatIsDesktop ? (

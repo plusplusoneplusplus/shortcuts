@@ -1,16 +1,14 @@
 //! `GetServer` answered here: what comes from this process and what Node is
 //! asked for.
 
-mod common;
-
 use std::path::Path;
 
+use crate::common::{Answers, Front};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process_ops::{insert_process_json, register_workspace_json};
 use coc_server::live_config::LiveConfig;
 use coc_server::stores::Stores;
-use common::{Answers, Front};
 use serde_json::{json, Value};
 
 const GET: &str = "ServerService/GetServer";

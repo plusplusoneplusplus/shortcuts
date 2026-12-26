@@ -51,25 +51,25 @@ function PopOutGitReviewContent({ params }: { params: PopOutGitReviewParams }) {
 
     return (
         <ToastProvider value={{ addToast, removeToast, toasts }}>
-            <div className="flex flex-col h-dvh bg-white dark:bg-[#1e1e1e]" data-testid="popout-git-review-shell">
+            <div className="flex flex-col h-dvh bg-white dark:bg-page-dark" data-testid="popout-git-review-shell">
                 {/* Minimal top bar */}
-                <div className="shrink-0 flex flex-col px-4 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f8f8f8] dark:bg-[#252526]">
+                <div className="shrink-0 flex flex-col px-4 border-b border-line dark:border-line-dark bg-[#f8f8f8] dark:bg-panel-dark">
                     {/* Primary title row */}
                     <div className="flex items-center justify-between" style={{ minHeight: 44 }}>
                         <div className="flex flex-1 items-center gap-2 min-w-0">
                             <span className="text-sm">📝</span>
-                            <span className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] truncate" title={commitTitle || prTitle || popOutGitReviewLabel(params)} data-testid="popout-git-review-title">
+                            <span className="text-sm font-semibold text-ink dark:text-ink-dark truncate" title={commitTitle || prTitle || popOutGitReviewLabel(params)} data-testid="popout-git-review-title">
                                 {commitTitle || prTitle || popOutGitReviewLabel(params)}
                             </span>
                             {(commitTitle || prTitle) && (
-                                <span className="shrink-0 text-xs text-[#848484]" data-testid="popout-git-review-identifier">{popOutGitReviewLabel(params)}</span>
+                                <span className="shrink-0 text-xs text-ink-faint" data-testid="popout-git-review-identifier">{popOutGitReviewLabel(params)}</span>
                             )}
                         </div>
                         {params.reviewType === 'pr' && prTitle && (
                             <button
                                 type="button"
                                 onClick={() => setTitleExpanded(prev => !prev)}
-                                className="ml-2 shrink-0 text-[#848484] hover:text-[#1e1e1e] dark:text-[#666] dark:hover:text-[#ccc] transition-colors"
+                                className="ml-2 shrink-0 text-ink-faint hover:text-ink dark:text-[#666] dark:hover:text-ink-dark transition-colors"
                                 aria-label={titleExpanded ? tr('layout.collapsePrTitle') : tr('layout.expandPrTitle')}
                                 data-testid="popout-pr-title-toggle"
                             >
@@ -84,7 +84,7 @@ function PopOutGitReviewContent({ params }: { params: PopOutGitReviewParams }) {
                     {/* Collapsible PR title row */}
                     {params.reviewType === 'pr' && prTitle && titleExpanded && (
                         <div
-                            className="pb-2 text-xs text-[#616161] dark:text-[#9d9d9d] truncate"
+                            className="pb-2 text-xs text-ink-soft dark:text-ink-dark-muted truncate"
                             data-testid="popout-pr-title-description"
                             title={prTitle}
                         >
@@ -121,7 +121,7 @@ export function PopOutGitReviewShell() {
 
     if (!params) {
         return (
-            <div className="flex items-center justify-center h-dvh text-sm text-[#848484]">
+            <div className="flex items-center justify-center h-dvh text-sm text-ink-faint">
                 {tr(hasInvalidHashPath(hash) ? 'layout.invalidLink' : 'layout.invalidPopOutUrl')}
             </div>
         );

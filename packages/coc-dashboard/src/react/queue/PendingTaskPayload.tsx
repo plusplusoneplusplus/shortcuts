@@ -7,8 +7,8 @@ import { tr } from '../../i18n';
 export function MetaRow({ label, value, breakAll }: { label: string; value: string; breakAll?: boolean }) {
     return (
         <>
-            <span className="text-[#848484]">{label}</span>
-            <span className={`text-[#1e1e1e] dark:text-[#cccccc] ${breakAll ? 'break-all' : ''}`}>{value}</span>
+            <span className="text-ink-faint">{label}</span>
+            <span className={`text-ink dark:text-ink-dark ${breakAll ? 'break-all' : ''}`}>{value}</span>
         </>
     );
 }
@@ -16,7 +16,7 @@ export function MetaRow({ label, value, breakAll }: { label: string; value: stri
 export function FilePathValue({ label, value }: { label: string; value: string }) {
     return (
         <>
-            <span className="text-[#848484]">{label}</span>
+            <span className="text-ink-faint">{label}</span>
             <FilePathLink path={value} />
         </>
     );
@@ -61,8 +61,8 @@ export function PendingTaskPayload({ task }: { task: any }) {
                 <div>
                     {payload.prompt && (
                         <>
-                            <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2">{tr('tasks.followUpMessage')}</h3>
-                            <pre className="max-h-96 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc] bg-[#f3f3f3] dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c]">
+                            <h3 className="text-sm font-semibold text-ink dark:text-ink-dark mb-2">{tr('tasks.followUpMessage')}</h3>
+                            <pre className="max-h-96 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-ink dark:text-ink-dark bg-panel dark:bg-panel-dark border border-line dark:border-line-dark">
                                 {payload.prompt}
                             </pre>
                         </>
@@ -79,7 +79,7 @@ export function PendingTaskPayload({ task }: { task: any }) {
             const tg = ctx.taskGeneration;
             return (
                 <div>
-                    <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2">{tr('tasks.taskGenerationDetails')}</h3>
+                    <h3 className="text-sm font-semibold text-ink dark:text-ink-dark mb-2">{tr('tasks.taskGenerationDetails')}</h3>
                     <div className="grid grid-cols-[140px_1fr] gap-x-4 gap-y-2 text-sm mb-3">
                         {tg.name && <MetaRow label={tr('tasks.taskName')} value={tg.name} />}
                         {tg.targetFolder && <FilePathValue label={tr('tasks.targetFolder')} value={tg.targetFolder} />}
@@ -89,8 +89,8 @@ export function PendingTaskPayload({ task }: { task: any }) {
                     </div>
                     {payload.prompt && (
                         <>
-                            <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2">{tr('tasks.prompt')}</h3>
-                            <pre className="max-h-96 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc] bg-[#f3f3f3] dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c]">
+                            <h3 className="text-sm font-semibold text-ink dark:text-ink-dark mb-2">{tr('tasks.prompt')}</h3>
+                            <pre className="max-h-96 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-ink dark:text-ink-dark bg-panel dark:bg-panel-dark border border-line dark:border-line-dark">
                                 {payload.prompt}
                             </pre>
                         </>
@@ -105,7 +105,7 @@ export function PendingTaskPayload({ task }: { task: any }) {
             const commentIds = Array.isArray(rc.commentIds) ? rc.commentIds : [];
             return (
                 <div>
-                    <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2">{tr('tasks.resolveCommentsDetails')}</h3>
+                    <h3 className="text-sm font-semibold text-ink dark:text-ink-dark mb-2">{tr('tasks.resolveCommentsDetails')}</h3>
                     <div className="grid grid-cols-[140px_1fr] gap-x-4 gap-y-2 text-sm mb-3">
                         {rc.filePath && <FilePathValue label={tr('tasks.document')} value={rc.filePath} />}
                         {!rc.filePath && rc.documentUri && <MetaRow label={tr('tasks.document')} value={rc.documentUri} breakAll />}
@@ -119,16 +119,16 @@ export function PendingTaskPayload({ task }: { task: any }) {
                     </div>
                     {payload.prompt && (
                         <>
-                            <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2">{tr('tasks.fullPrompt')}</h3>
-                            <pre className="max-h-96 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc] bg-[#f3f3f3] dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c] mb-3">
+                            <h3 className="text-sm font-semibold text-ink dark:text-ink-dark mb-2">{tr('tasks.fullPrompt')}</h3>
+                            <pre className="max-h-96 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-ink dark:text-ink-dark bg-panel dark:bg-panel-dark border border-line dark:border-line-dark mb-3">
                                 {payload.prompt}
                             </pre>
                         </>
                     )}
                     {rc.documentContent && (
                         <details className="mt-2">
-                            <summary className="cursor-pointer text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{tr('tasks.documentSnapshot')}</summary>
-                            <pre className="max-h-72 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc] bg-[#f3f3f3] dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c] mt-2">
+                            <summary className="cursor-pointer text-sm font-semibold text-ink dark:text-ink-dark">{tr('tasks.documentSnapshot')}</summary>
+                            <pre className="max-h-72 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-ink dark:text-ink-dark bg-panel dark:bg-panel-dark border border-line dark:border-line-dark mt-2">
                                 {rc.documentContent}
                             </pre>
                         </details>
@@ -150,16 +150,16 @@ export function PendingTaskPayload({ task }: { task: any }) {
                 )}
                 {payload.prompt && (
                     <>
-                        <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2">{tr('tasks.prompt')}</h3>
-                        <pre className="max-h-96 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc] bg-[#f3f3f3] dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c]">
+                        <h3 className="text-sm font-semibold text-ink dark:text-ink-dark mb-2">{tr('tasks.prompt')}</h3>
+                        <pre className="max-h-96 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-ink dark:text-ink-dark bg-panel dark:bg-panel-dark border border-line dark:border-line-dark">
                             {payload.prompt}
                         </pre>
                     </>
                 )}
                 {ctx.blocks?.map((b: any, i: number) => (
                     <details key={i} className="mt-3">
-                        <summary className="cursor-pointer text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{b.label || tr('tasks.context')}</summary>
-                        <pre className="max-h-72 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc] bg-[#f3f3f3] dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c] mt-2">
+                        <summary className="cursor-pointer text-sm font-semibold text-ink dark:text-ink-dark">{b.label || tr('tasks.context')}</summary>
+                        <pre className="max-h-72 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-ink dark:text-ink-dark bg-panel dark:bg-panel-dark border border-line dark:border-line-dark mt-2">
                             {b.content}
                         </pre>
                     </details>
@@ -172,8 +172,8 @@ export function PendingTaskPayload({ task }: { task: any }) {
     if (Object.keys(payload).length > 0) {
         return (
             <div>
-                <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2">{tr('tasks.payload')}</h3>
-                <pre className="max-h-96 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc] bg-[#f3f3f3] dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c]">
+                <h3 className="text-sm font-semibold text-ink dark:text-ink-dark mb-2">{tr('tasks.payload')}</h3>
+                <pre className="max-h-96 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-ink dark:text-ink-dark bg-panel dark:bg-panel-dark border border-line dark:border-line-dark">
                     {JSON.stringify(payload, null, 2)}
                 </pre>
                 {imagesSection}

@@ -114,7 +114,7 @@ export function NotesChatHeader({
 
     return (
         <div
-            className="grid h-8 flex-shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b border-[#e0e0e0] px-3 dark:border-[#3c3c3c]"
+            className="grid h-8 flex-shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b border-line px-3 dark:border-line-dark"
             data-testid="notes-chat-header"
         >
             <div className="flex min-w-0 items-center gap-2">
@@ -122,7 +122,7 @@ export function NotesChatHeader({
                     🤖
                 </span>
                 <span
-                    className="min-w-0 truncate text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc]"
+                    className="min-w-0 truncate text-xs font-semibold text-ink dark:text-ink-dark"
                     title={contextLabel}
                     data-testid="notes-chat-header-context"
                 >
@@ -141,7 +141,7 @@ export function NotesChatHeader({
                 {chatMetadata && (
                     <ChatMetadataButton
                         {...chatMetadata}
-                        triggerClassName="inline-flex h-6 w-6 items-center justify-center rounded text-[12px] font-semibold italic text-[#848484] hover:bg-black/[0.06] hover:text-[#1e1e1e] dark:hover:bg-white/[0.08] dark:hover:text-[#cccccc]"
+                        triggerClassName="inline-flex h-6 w-6 items-center justify-center rounded text-[12px] font-semibold italic text-ink-faint hover:bg-black/[0.06] hover:text-ink dark:hover:bg-white/[0.08] dark:hover:text-ink-dark"
                     />
                 )}
                 {windowMode === 'lens' && onPin && (
@@ -149,7 +149,7 @@ export function NotesChatHeader({
                         type="button"
                         onClick={onPin}
                         aria-label={tr('notes.pinToSidePanel')}
-                        className="inline-flex h-6 w-6 items-center justify-center rounded text-[#5b4bdb] hover:bg-black/[0.06] dark:text-[#8577f5] dark:hover:bg-white/[0.08]"
+                        className="inline-flex h-6 w-6 items-center justify-center rounded text-accent hover:bg-black/[0.06] dark:text-accent-dark dark:hover:bg-white/[0.08]"
                         data-testid="notes-chat-pin-btn"
                         title={tr('notes.pinToSidePanel')}
                     >
@@ -161,7 +161,7 @@ export function NotesChatHeader({
                         type="button"
                         onClick={onMinimize}
                         aria-label={tr('notes.minimizeChatLens')}
-                        className="inline-flex h-6 w-6 items-center justify-center rounded text-[#5b4bdb] hover:bg-black/[0.06] dark:text-[#8577f5] dark:hover:bg-white/[0.08]"
+                        className="inline-flex h-6 w-6 items-center justify-center rounded text-accent hover:bg-black/[0.06] dark:text-accent-dark dark:hover:bg-white/[0.08]"
                         data-testid="notes-chat-minimize-btn"
                         title={tr('notes.minimizeChatLens')}
                     >
@@ -172,7 +172,7 @@ export function NotesChatHeader({
                     <button
                         type="button"
                         onClick={onUnpin}
-                        className="rounded px-1.5 py-0.5 text-[11px] font-medium text-[#5b4bdb] hover:bg-black/[0.06] dark:text-[#8577f5] dark:hover:bg-white/[0.08]"
+                        className="rounded px-1.5 py-0.5 text-[11px] font-medium text-accent hover:bg-black/[0.06] dark:text-accent-dark dark:hover:bg-white/[0.08]"
                         data-testid="notes-chat-unpin-btn"
                         title={tr('notes.unpinFromSidePanel')}
                     >
@@ -188,7 +188,7 @@ export function NotesChatHeader({
                             'inline-flex h-6 w-6 items-center justify-center rounded ' +
                             (isSwitched
                                 ? 'text-[#9a6700] hover:bg-black/[0.06] dark:text-[#d29922] dark:hover:bg-white/[0.08]'
-                                : 'text-[#5b4bdb] hover:bg-black/[0.06] dark:text-[#8577f5] dark:hover:bg-white/[0.08]')
+                                : 'text-accent hover:bg-black/[0.06] dark:text-accent-dark dark:hover:bg-white/[0.08]')
                         }
                         data-testid="notes-chat-path-ref"
                         data-switched={isSwitched ? 'true' : 'false'}
@@ -203,7 +203,7 @@ export function NotesChatHeader({
                     type="button"
                     onClick={onClose}
                     aria-label={tr('notes.closeNotesChat')}
-                    className="rounded px-1 py-0.5 text-xs text-[#848484] hover:bg-black/[0.06] hover:text-[#1e1e1e] dark:hover:bg-white/[0.08] dark:hover:text-white"
+                    className="rounded px-1 py-0.5 text-xs text-ink-faint hover:bg-black/[0.06] hover:text-ink dark:hover:bg-white/[0.08] dark:hover:text-white"
                     data-testid="note-chat-close-btn"
                     title={tr('common.close')}
                 >
@@ -233,13 +233,13 @@ export function NotesChatScopeToggle({ scope, onScopeChange, sectionAvailable = 
     const segmentClass = (active: boolean, disabled = false): string =>
         'rounded-full px-1.5 py-px text-[10px] transition-colors '
         + (active
-            ? 'bg-[#5b4bdb] text-white font-medium'
+            ? 'bg-accent text-white font-medium'
             : disabled
                 ? 'cursor-not-allowed text-[#b0b0b0] dark:text-[#5a5a5a]'
-                : 'text-[#848484] hover:text-[#333] dark:hover:text-white hover:bg-white/70 dark:hover:bg-[#333]');
+                : 'text-ink-faint hover:text-[#333] dark:hover:text-white hover:bg-white/70 dark:hover:bg-[#333]');
 
     return (
-        <div className="inline-flex items-center gap-px rounded-full bg-[#f0f0f0] p-px dark:bg-[#2a2a2a]" data-testid="chat-scope-toggle">
+        <div className="inline-flex items-center gap-px rounded-full bg-hover-soft p-px dark:bg-hover-dark-soft" data-testid="chat-scope-toggle">
             <button
                 type="button"
                 className={segmentClass(scope === 'per-note')}

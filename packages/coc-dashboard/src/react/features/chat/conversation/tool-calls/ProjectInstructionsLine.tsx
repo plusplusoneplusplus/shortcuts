@@ -70,12 +70,12 @@ export function ProjectInstructionsLine({ wsId, turnIndex, cleared }: { wsId?: s
                 {isNew && (
                     <>
                         <span aria-hidden>·</span>
-                        <span className="text-[#5b4bdb] dark:text-[#8577f5]" data-testid="project-instructions-line-new">{tr('chat.new2')}</span>
+                        <span className="text-accent dark:text-accent-dark" data-testid="project-instructions-line-new">{tr('chat.new2')}</span>
                     </>
                 )}
                 {open && wsId && (
                     <button type="button" onClick={() => open(wsId)} data-testid="project-instructions-manage"
-                        className="ml-1.5 cursor-pointer border-0 bg-transparent p-0 text-[13px] text-[#404040] underline underline-offset-[3px] hover:text-[#1e1e1e] dark:text-[#c8c8c8] dark:hover:text-white">
+                        className="ml-1.5 cursor-pointer border-0 bg-transparent p-0 text-[13px] text-[#404040] underline underline-offset-[3px] hover:text-ink dark:text-[#c8c8c8] dark:hover:text-white">
                         {tr('chat.manage')}
                     </button>
                 )}

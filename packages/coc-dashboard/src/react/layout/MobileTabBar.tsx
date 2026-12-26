@@ -62,7 +62,7 @@ export function MobileTabBar({
     return (
         <>
             <nav
-                className="h-10 flex items-stretch border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526]"
+                className="h-10 flex items-stretch border-b border-line dark:border-line-dark bg-panel dark:bg-panel-dark"
                 aria-label={tr('layout.repoTabNavigation')}
                 data-testid="mobile-tab-bar"
             >
@@ -71,7 +71,7 @@ export function MobileTabBar({
                         <div className="flex-shrink-0 flex items-center px-2 max-w-[88px] min-w-0 overflow-hidden">
                             {leadingSlot}
                         </div>
-                        <div className="w-px self-stretch bg-[#e0e0e0] dark:bg-[#474749] my-1.5 flex-shrink-0" />
+                        <div className="w-px self-stretch bg-line dark:bg-[#474749] my-1.5 flex-shrink-0" />
                     </>
                 )}
                 {pinnedTabItems.map(t => {
@@ -84,7 +84,7 @@ export function MobileTabBar({
                             aria-current={active ? 'page' : undefined}
                             className={cn(
                                 'flex-1 flex flex-col items-center justify-center gap-0.5',
-                                active ? 'text-[#5b4bdb] bg-[#5b4bdb]/10 dark:bg-[#5b4bdb]/15 rounded-lg' : 'text-[#616161] dark:text-[#999999]'
+                                active ? 'text-accent bg-accent/10 dark:bg-accent/15 rounded-lg' : 'text-ink-soft dark:text-ink-dark-faint'
                             )}
                             onClick={() => handleTabChange(t.key)}
                         >
@@ -92,7 +92,7 @@ export function MobileTabBar({
                                 {t.label}
                                 {badgeCount > 0 && (
                                     <span
-                                        className="text-[9px] bg-[#5b4bdb] text-white px-1 py-px rounded-full leading-none"
+                                        className="text-[9px] bg-accent text-white px-1 py-px rounded-full leading-none"
                                         data-testid={`mobile-tab-badge-${t.key}`}
                                     >
                                         {badgeCount}
@@ -108,7 +108,7 @@ export function MobileTabBar({
                         aria-expanded={moreOpen}
                         className={cn(
                             'flex-1 flex flex-col items-center justify-center gap-0.5',
-                            isMoreActive ? 'text-[#5b4bdb] bg-[#5b4bdb]/10 dark:bg-[#5b4bdb]/15 rounded-lg' : 'text-[#616161] dark:text-[#999999]'
+                            isMoreActive ? 'text-accent bg-accent/10 dark:bg-accent/15 rounded-lg' : 'text-ink-soft dark:text-ink-dark-faint'
                         )}
                         onClick={() => setMoreOpen(true)}
                         data-testid="mobile-tab-more-btn"
@@ -125,7 +125,7 @@ export function MobileTabBar({
                             {actions.map((action, i) => (
                                 <button
                                     key={i}
-                                    className="w-full text-left px-4 min-h-[44px] flex items-center text-sm text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10"
+                                    className="w-full text-left px-4 min-h-[44px] flex items-center text-sm text-ink dark:text-ink-dark hover:bg-accent/10"
                                     onClick={() => { setMoreOpen(false); action.onClick(); }}
                                     data-testid={`mobile-tab-action-${i}`}
                                 >
@@ -133,7 +133,7 @@ export function MobileTabBar({
                                     {action.label}
                                 </button>
                             ))}
-                            <div className="h-px bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-4 my-1" />
+                            <div className="h-px bg-line dark:bg-line-dark mx-4 my-1" />
                         </>
                     )}
                     {moreTabItems.map(t => {
@@ -145,8 +145,8 @@ export function MobileTabBar({
                                 className={cn(
                                     'w-full text-left px-4 py-2 text-sm min-h-[44px] flex items-center',
                                     active
-                                        ? 'text-[#5b4bdb] font-medium'
-                                        : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10'
+                                        ? 'text-accent font-medium'
+                                        : 'text-ink dark:text-ink-dark hover:bg-accent/10'
                                 )}
                                 onClick={() => handleTabChange(t.key)}
                                 data-testid={`mobile-tab-more-item-${t.key}`}

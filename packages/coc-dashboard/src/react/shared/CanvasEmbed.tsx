@@ -66,7 +66,7 @@ function CanvasDocumentPreview({ canvas }: { canvas: CanvasDoc }) {
 
     return (
         <section data-testid="canvas-embed-document">
-            <div className="px-3 pt-2 text-xs text-[#657188] dark:text-[#a0a0a0]">{label}</div>
+            <div className="px-3 pt-2 text-xs text-[#657188] dark:text-ink-dark-soft">{label}</div>
             {isCode
                 ? <pre className="m-0 max-h-96 overflow-auto whitespace-pre-wrap p-3 text-xs">{canvas.content}</pre>
                 : <div className="max-h-96 overflow-auto p-3 text-xs"><MarkdownView html={html} hideSectionCopy /></div>}
@@ -124,7 +124,7 @@ function CanvasEmbedOpenAction({
     return (
         <button
             type="button"
-            className="shrink-0 rounded px-1.5 py-1 text-[11px] text-[#657188] hover:bg-[#eef1f6] hover:text-[#172033] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb] dark:text-[#a0a0a0] dark:hover:bg-[#2d2d2d] dark:hover:text-[#cccccc]"
+            className="shrink-0 rounded px-1.5 py-1 text-[11px] text-[#657188] hover:bg-[#eef1f6] hover:text-[#172033] focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent dark:text-ink-dark-soft dark:hover:bg-raised-dark dark:hover:text-ink-dark"
             onClick={() => (host && input ? openUnifiedPanelTab(host.workspaceId, input) : thread?.({ artifactId: canvasId, title }, workspaceId))}
             data-testid="canvas-embed-open-in-panel"
             title={tr('shared.openAsATabInThe')}
@@ -245,14 +245,14 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState, sourceOwne
     return (
         <div
             ref={setWrapperEl}
-            className="my-3 overflow-hidden rounded-md border border-[#dce3ee] dark:border-[#3c3c3c]"
+            className="my-3 overflow-hidden rounded-md border border-[#dce3ee] dark:border-line-dark"
             data-testid={isKusto ? 'canvas-embed-kusto' : 'canvas-embed'}
             data-expanded={expanded ? 'true' : 'false'}
         >
-            <div className={`flex w-full items-center gap-2 bg-[#f7f9fc] px-3 py-1 text-xs text-[#172033] dark:bg-[#252526] dark:text-[#cccccc] ${expanded ? 'border-b border-[#dce3ee] dark:border-[#3c3c3c]' : ''}`}>
+            <div className={`flex w-full items-center gap-2 bg-[#f7f9fc] px-3 py-1 text-xs text-[#172033] dark:bg-panel-dark dark:text-ink-dark ${expanded ? 'border-b border-[#dce3ee] dark:border-line-dark' : ''}`}>
                 <button
                     type="button"
-                    className={`flex min-w-0 items-center gap-2 rounded py-1 text-left hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb] ${isKusto && expanded ? 'max-w-[45%]' : 'flex-1'}`}
+                    className={`flex min-w-0 items-center gap-2 rounded py-1 text-left hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ${isKusto && expanded ? 'max-w-[45%]' : 'flex-1'}`}
                     onClick={() => {
                         setUserExpanded(!expanded);
                         disclosureState?.onChange(!expanded);
@@ -262,10 +262,10 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState, sourceOwne
                     data-testid={isKusto ? 'canvas-embed-kusto-toggle' : 'canvas-embed-toggle'}
                     title={title}
                 >
-                    <span className="text-[10px] text-[#848484]" aria-hidden="true">{expanded ? '▾' : '▸'}</span>
+                    <span className="text-[10px] text-ink-faint" aria-hidden="true">{expanded ? '▾' : '▸'}</span>
                     <span className="min-w-0 truncate font-semibold">{title}</span>
                 </button>
-                {canvas && <span className="shrink-0 text-[10px] text-[#657188] dark:text-[#a0a0a0]">{type === 'code' ? canvasLanguageOf(canvas) || tr('shared.code2') : type}</span>}
+                {canvas && <span className="shrink-0 text-[10px] text-[#657188] dark:text-ink-dark-soft">{type === 'code' ? canvasLanguageOf(canvas) || tr('shared.code2') : type}</span>}
                 {isKusto && (
                     <>
                         <div
@@ -275,7 +275,7 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState, sourceOwne
                             {...(!expanded ? { inert: '' } : {})}
                             data-testid="canvas-embed-kusto-connection-slot"
                         />
-                        <span className="shrink-0 text-[10px] text-[#657188] dark:text-[#a0a0a0]" data-testid="canvas-embed-kusto-summary">{summary}</span>
+                        <span className="shrink-0 text-[10px] text-[#657188] dark:text-ink-dark-soft" data-testid="canvas-embed-kusto-summary">{summary}</span>
                     </>
                 )}
                 {canvas && (
@@ -293,9 +293,9 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState, sourceOwne
                 {error ? (
                     <div className="p-3 text-xs text-red-500" data-testid="canvas-embed-error">{tr('shared.failedToLoadCanvasError', { error })}</div>
                 ) : !canvas ? (
-                    <div className="p-3 text-xs text-[#848484]" data-testid="canvas-embed-loading">{tr('shared.loadingCanvas')}</div>
+                    <div className="p-3 text-xs text-ink-faint" data-testid="canvas-embed-loading">{tr('shared.loadingCanvas')}</div>
                 ) : type === 'copilot-extension' ? (
-                    <div className="p-3 text-xs text-[#848484]">{tr('shared.openInTheCoCDesktopApp')}</div>
+                    <div className="p-3 text-xs text-ink-faint">{tr('shared.openInTheCoCDesktopApp')}</div>
                 ) : type === 'excalidraw' ? (
                     <ExcalidrawPreview workspaceId={workspaceId} canvasId={canvasId} canvas={canvas} />
                 ) : type === 'image' ? (

@@ -58,7 +58,7 @@ function PrefixHints({ testId }: { testId: string }) {
         <span className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1" data-testid={testId}>
             {PREFIX_HINTS.map(({ prefix, label }) => (
                 <span key={prefix} className="whitespace-nowrap">
-                    <code className="rounded bg-[#e8e8e8] dark:bg-[#3c3c3c] px-1 text-[#555] dark:text-[#d4d4d4]">
+                    <code className="rounded bg-hover dark:bg-line-dark px-1 text-[#555] dark:text-[#d4d4d4]">
                         {prefix}
                     </code>{' '}
                     {label}
@@ -119,7 +119,7 @@ export function highlightMatches(target: string, indices: readonly number[]): (s
     for (let i = 0; i < target.length; i++) {
         if (marked.has(i)) {
             if (buf) { parts.push(buf); buf = ''; }
-            parts.push(<span key={keyIdx++} className="text-[#5b4bdb] dark:text-[#8577f5] font-semibold">{target[i]}</span>);
+            parts.push(<span key={keyIdx++} className="text-accent dark:text-accent-dark font-semibold">{target[i]}</span>);
         } else {
             buf += target[i];
         }
@@ -452,7 +452,7 @@ export function QuickOpen({
             <div
                 className={cn(
                     'mt-[10vh] w-[90vw] max-w-[600px] h-fit max-h-[60vh] flex flex-col',
-                    'bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c]',
+                    'bg-white dark:bg-panel-dark border border-line dark:border-line-dark',
                     'rounded-md shadow-xl overflow-hidden',
                 )}
                 onClick={e => e.stopPropagation()}
@@ -464,12 +464,12 @@ export function QuickOpen({
                     : (scope.kind === 'repo-group' ? tr('repoDetail.openFileInGroupName', { groupName: scope.groupName }) : tr('repoDetail.openFile'))}
             >
                 {scope.kind === 'repo-group' && (
-                    <div className="px-3 pt-2 text-xs font-medium text-[#616161] dark:text-[#c8c8c8]">
+                    <div className="px-3 pt-2 text-xs font-medium text-ink-soft dark:text-[#c8c8c8]">
                         {symbolsMode ? tr('repoDetail.goToSymbolIn') : tr('repoDetail.openFileIn')} {scope.groupName}
                     </div>
                 )}
                 {/* Search input */}
-                <div className="flex items-center px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
+                <div className="flex items-center px-3 py-2 border-b border-line dark:border-line-dark">
                     <span className="text-[#999] dark:text-[#888] mr-2 text-sm">🔍</span>
                     <input
                         ref={inputRef}
@@ -479,7 +479,7 @@ export function QuickOpen({
                         onKeyDown={handleKeyDown}
                         placeholder={symbolsMode ? tr('repoDetail.searchSymbolsByName') : tr('repoDetail.searchFilesByName')}
                         className={cn(
-                            'flex-1 bg-transparent text-sm text-[#1e1e1e] dark:text-[#cccccc]',
+                            'flex-1 bg-transparent text-sm text-ink dark:text-ink-dark',
                             'outline-none border-none placeholder-[#999] dark:placeholder-[#888]',
                         )}
                         data-testid="quick-open-input"
@@ -515,13 +515,13 @@ export function QuickOpen({
                     {/* Only blank out while the first search of a query is in flight — once results exist they stay
                         rendered, so typing never flickers. */}
                     {parsed.lineTarget !== undefined ? (
-                        <div className="flex items-center justify-center py-4 text-sm text-[#848484]" data-testid="quick-open-line-target">
+                        <div className="flex items-center justify-center py-4 text-sm text-ink-faint" data-testid="quick-open-line-target">
                             {onLineSelect
                                 ? tr('repoDetail.pressToGoToLineLineTarget', { lineTarget: parsed.lineTarget })
                                 : tr('repoDetail.openAFileFirstToJump')}
                         </div>
                     ) : !parsed.term && (symbolsMode || scope.kind === 'repo-group') ? (
-                        <div className="flex flex-col items-center justify-center gap-1.5 py-4 text-sm text-[#848484]" data-testid="quick-open-empty-query">
+                        <div className="flex flex-col items-center justify-center gap-1.5 py-4 text-sm text-ink-faint" data-testid="quick-open-empty-query">
                             <span>
                                 {symbolsMode
                                     ? tr('repoDetail.typeToSearchSymbols')
@@ -532,24 +532,24 @@ export function QuickOpen({
                             </span>
                         </div>
                     ) : symbolsMode && symbols.unavailable ? (
-                        <div className="flex flex-col items-center justify-center gap-1 py-4 px-3 text-center text-sm text-[#848484]" data-testid="quick-open-unavailable">
+                        <div className="flex flex-col items-center justify-center gap-1 py-4 px-3 text-center text-sm text-ink-faint" data-testid="quick-open-unavailable">
                             <span>{symbols.unavailable.detail}</span>
                             {symbols.unavailable.recoveryCommand && (
-                                <code className="text-xs text-[#616161] dark:text-[#c8c8c8]">
+                                <code className="text-xs text-ink-soft dark:text-[#c8c8c8]">
                                     {symbols.unavailable.recoveryCommand}
                                 </code>
                             )}
                         </div>
                     ) : symbolsMode && symbols.indexing && rows.length === 0 ? (
-                        <div className="flex items-center justify-center py-4 text-sm text-[#848484]" data-testid="quick-open-indexing">
+                        <div className="flex items-center justify-center py-4 text-sm text-ink-faint" data-testid="quick-open-indexing">
                             {tr('repoDetail.indexing')}
                         </div>
                     ) : (symbolsMode ? symbols.loading : loading) && rows.length === 0 ? (
-                        <div className="flex items-center justify-center py-4 text-sm text-[#848484]">
+                        <div className="flex items-center justify-center py-4 text-sm text-ink-faint">
                             {symbolsMode ? tr('repoDetail.searchingSymbols') : tr('repoDetail.searchingFiles')}
                         </div>
                     ) : error ? (
-                        <div className="flex flex-col items-center justify-center gap-2 py-4 text-sm text-[#b42318] dark:text-[#f48771]" data-testid="quick-open-error">
+                        <div className="flex flex-col items-center justify-center gap-2 py-4 text-sm text-[#b42318] dark:text-danger-dark" data-testid="quick-open-error">
                             <span>{error}</span>
                             <button
                                 className="rounded border border-current px-2 py-0.5 text-xs"
@@ -559,11 +559,11 @@ export function QuickOpen({
                             </button>
                         </div>
                     ) : (symbolsMode ? symbols.status : groupStatus) === 'no-searchable-members' ? (
-                        <div className="flex items-center justify-center py-4 text-sm text-[#848484]" data-testid="quick-open-no-members">
+                        <div className="flex items-center justify-center py-4 text-sm text-ink-faint" data-testid="quick-open-no-members">
                             {tr('repoDetail.thisProjectHasNoSearchableRepositories')}
                         </div>
                     ) : rows.length === 0 ? (
-                        <div className="flex items-center justify-center py-4 text-sm text-[#848484]" data-testid="quick-open-no-results">
+                        <div className="flex items-center justify-center py-4 text-sm text-ink-faint" data-testid="quick-open-no-results">
                             {symbolsMode
                                 ? tr('repoDetail.noSymbolsFound')
                                 : scope.kind === 'repo-group' ? tr('repoDetail.noFilesFoundInThisProject') : tr('repoDetail.noMatchingFiles')}
@@ -583,8 +583,8 @@ export function QuickOpen({
                                     className={cn(
                                         'flex items-center px-3 py-1.5 cursor-pointer text-sm',
                                         idx === highlightIndex
-                                            ? 'bg-[#5b4bdb]/10 dark:bg-[#5b4bdb]/20'
-                                            : 'hover:bg-[#f5f5f5] dark:hover:bg-[#2a2d2e]',
+                                            ? 'bg-accent/10 dark:bg-accent/20'
+                                            : 'hover:bg-[#f5f5f5] dark:hover:bg-hover-dark',
                                     )}
                                     onClick={() => void handleSelect(result)}
                                     onMouseEnter={() => setHighlightIndex(idx)}
@@ -614,7 +614,7 @@ export function QuickOpen({
                                     )}
                                     {symbol ? (
                                         <span
-                                            className="min-w-0 truncate font-medium text-[#1e1e1e] dark:text-[#cccccc]"
+                                            className="min-w-0 truncate font-medium text-ink dark:text-ink-dark"
                                             data-testid={`quick-open-symbol-name-${idx}`}
                                         >
                                             {highlightMatches(symbol.name, symbol.indices ?? [])}
@@ -625,21 +625,21 @@ export function QuickOpen({
                                             indices={matched.name}
                                             testId={`quick-open-file-name-${idx}`}
                                             suffixTestId={`quick-open-file-suffix-${idx}`}
-                                            className="shrink font-medium text-[#1e1e1e] dark:text-[#cccccc]"
+                                            className="shrink font-medium text-ink dark:text-ink-dark"
                                         />
                                     )}
                                     {symbol?.containerName && (
-                                        <span className="ml-2 text-xs text-[#848484] truncate flex-shrink-0">
+                                        <span className="ml-2 text-xs text-ink-faint truncate flex-shrink-0">
                                             {symbol.containerName}
                                         </span>
                                     )}
                                     {!symbol && dirName(result.path) && (
-                                        <span className="ml-2 min-w-0 flex-1 truncate text-xs text-[#848484]">
+                                        <span className="ml-2 min-w-0 flex-1 truncate text-xs text-ink-faint">
                                             {highlightMatches(dirName(result.path), matched.dir)}
                                         </span>
                                     )}
                                     {symbol && (
-                                        <span className="ml-auto flex min-w-0 items-center pl-2 text-xs text-[#848484]">
+                                        <span className="ml-auto flex min-w-0 items-center pl-2 text-xs text-ink-faint">
                                             <FileNameIcon
                                                 fileName={fileName(symbol.path)}
                                                 showTitle={false}
@@ -663,7 +663,7 @@ export function QuickOpen({
                                     )}
                                     {repoName && (
                                         <span className={cn(
-                                            'rounded bg-[#e8e8e8] dark:bg-[#3c3c3c] px-1.5 py-0.5 text-[10px] text-[#555] dark:text-[#d4d4d4]',
+                                            'rounded bg-hover dark:bg-line-dark px-1.5 py-0.5 text-[10px] text-[#555] dark:text-[#d4d4d4]',
                                             symbol ? 'ml-2 flex-shrink-0' : 'ml-auto',
                                         )} data-testid={`quick-open-repo-${idx}`}>
                                             {repoName}
@@ -676,7 +676,7 @@ export function QuickOpen({
                 </div>
 
                 {/* Footer hint */}
-                <div className="flex items-center justify-between px-3 py-1 border-t border-[#e0e0e0] dark:border-[#3c3c3c] text-[10px] text-[#848484]">
+                <div className="flex items-center justify-between px-3 py-1 border-t border-line dark:border-line-dark text-[10px] text-ink-faint">
                     <span className="flex items-center gap-2">
                         {parsed.filterLabel
                             ? <span>{parsed.filterLabel} ·</span>

@@ -241,7 +241,7 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
         if (phase === 'pick') {
             return (
                 <div className="flex flex-col gap-2">
-                    <p className="text-xs text-[#616161] dark:text-[#999]">
+                    <p className="text-xs text-ink-soft dark:text-ink-dark-faint">
                         {tr('repos.selectAParentFolderCoCWill')}
                     </p>
 
@@ -249,14 +249,14 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
                     <div
                         id="folder-browser"
                         data-testid="folder-browser"
-                        className="border border-[#e0e0e0] dark:border-[#3c3c3c] rounded p-2 max-h-52 overflow-y-auto text-xs"
+                        className="border border-line dark:border-line-dark rounded p-2 max-h-52 overflow-y-auto text-xs"
                     >
-                        <div className="flex items-center gap-1 mb-1 text-[10px] text-[#848484] truncate" id="folder-breadcrumb">
+                        <div className="flex items-center gap-1 mb-1 text-[10px] text-ink-faint truncate" id="folder-breadcrumb">
                             {browserPath || '…'}
                         </div>
                         <RepositoryBrowseRoots browser={browser} />
                         {browserLoading ? (
-                            <div className="text-[#848484]">{tr('common.loading')}</div>
+                            <div className="text-ink-faint">{tr('common.loading')}</div>
                         ) : (
                             <>
                                 {browserError && (
@@ -264,25 +264,25 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
                                 )}
                                 {browserParent && (
                                     <div
-                                        className="px-1 py-0.5 cursor-pointer hover:bg-[#e8e8e8] dark:hover:bg-[#333] rounded"
+                                        className="px-1 py-0.5 cursor-pointer hover:bg-hover dark:hover:bg-[#333] rounded"
                                         onClick={() => navigateTo(browserParent)}
                                     >
                                         📁 ..
                                     </div>
                                 )}
                                 {browserEntries.length === 0 && !browserError && (
-                                    <div className="text-[#848484]">{tr('repos.noSubdirectories')}</div>
+                                    <div className="text-ink-faint">{tr('repos.noSubdirectories')}</div>
                                 )}
                                 {browserEntries.map(entry => (
                                     <div
                                         key={entry.name}
-                                        className="folder-browser-entry flex items-center gap-1 px-1 py-0.5 cursor-pointer hover:bg-[#e8e8e8] dark:hover:bg-[#333] rounded"
+                                        className="folder-browser-entry flex items-center gap-1 px-1 py-0.5 cursor-pointer hover:bg-hover dark:hover:bg-[#333] rounded"
                                         data-testid="folder-browser-entry"
                                         onClick={() => navigateTo(joinBrowserPath(browserPath, entry.name))}
                                     >
                                         📁 <span>{entry.name}</span>
                                         {entry.isGitRepo && (
-                                            <span className="text-[10px] px-1 bg-[#e0e0e0] dark:bg-[#3c3c3c] rounded">{tr('repos.git')}</span>
+                                            <span className="text-[10px] px-1 bg-line dark:bg-line-dark rounded">{tr('repos.git')}</span>
                                         )}
                                     </div>
                                 ))}
@@ -292,7 +292,7 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
 
                     {/* Selected path display */}
                     {browserPath && (
-                        <div className="text-[11px] text-[#1e1e1e] dark:text-[#cccccc] bg-[#f3f3f3] dark:bg-[#2d2d2d] px-2 py-1 rounded truncate">
+                        <div className="text-[11px] text-ink dark:text-ink-dark bg-panel dark:bg-raised-dark px-2 py-1 rounded truncate">
                             📁 {browserPath}
                         </div>
                     )}
@@ -312,12 +312,12 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
         if (phase === 'checklist') {
             return (
                 <div className="flex flex-col gap-2">
-                    <div className="flex items-center justify-between text-xs text-[#616161] dark:text-[#999]">
+                    <div className="flex items-center justify-between text-xs text-ink-soft dark:text-ink-dark-faint">
                         <span><Tr k="repos.foundCountRepositoriesInBrowserPath" vars={{ count: repos.length, browserPath }} tags={{ b: <strong />, span: <span className="font-mono" /> }} /></span>
                         {repos.length > 0 && (
                             <button
                                 type="button"
-                                className="text-[#5b4bdb] hover:underline text-[11px]"
+                                className="text-accent hover:underline text-[11px]"
                                 onClick={toggleAll}
                             >
                                 {checked.size === repos.length ? tr('repos.deselectAll') : tr('repos.selectAll')}
@@ -326,18 +326,18 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
                     </div>
 
                     {repos.length === 0 ? (
-                        <div className="text-xs text-[#848484] py-4 text-center" data-testid="no-repos-found">
+                        <div className="text-xs text-ink-faint py-4 text-center" data-testid="no-repos-found">
                             {tr('repos.noNewGitRepositoriesFoundAll')}
                         </div>
                     ) : (
                         <div
-                            className="border border-[#e0e0e0] dark:border-[#3c3c3c] rounded max-h-52 overflow-y-auto"
+                            className="border border-line dark:border-line-dark rounded max-h-52 overflow-y-auto"
                             data-testid="repo-checklist"
                         >
                             {repos.map(repo => (
                                 <label
                                     key={repo.path}
-                                    className="flex items-center gap-2 px-3 py-1.5 cursor-pointer hover:bg-[#f5f5f5] dark:hover:bg-[#2a2a2a] text-xs"
+                                    className="flex items-center gap-2 px-3 py-1.5 cursor-pointer hover:bg-[#f5f5f5] dark:hover:bg-hover-dark-soft text-xs"
                                 >
                                     <input
                                         type="checkbox"
@@ -345,8 +345,8 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
                                         onChange={() => toggleCheck(repo.path)}
                                         data-testid={`repo-check-${repo.name}`}
                                     />
-                                    <span className="font-medium text-[#1e1e1e] dark:text-[#cccccc]">{repo.name}</span>
-                                    <span className="text-[#848484] truncate">{repo.path}</span>
+                                    <span className="font-medium text-ink dark:text-ink-dark">{repo.name}</span>
+                                    <span className="text-ink-faint truncate">{repo.path}</span>
                                 </label>
                             ))}
                         </div>
@@ -359,12 +359,12 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
             const selected = repos.filter(r => checked.has(r.path));
             return (
                 <div className="flex flex-col gap-2 py-2">
-                    <div className="text-sm text-[#1e1e1e] dark:text-[#cccccc]" data-testid="adding-progress">
+                    <div className="text-sm text-ink dark:text-ink-dark" data-testid="adding-progress">
                         {tr('repos.addingAddingIdxOfCount', { addingIdx, count: selected.length })}
                     </div>
-                    <div className="h-1.5 rounded bg-[#e0e0e0] dark:bg-[#3c3c3c] overflow-hidden">
+                    <div className="h-1.5 rounded bg-line dark:bg-line-dark overflow-hidden">
                         <div
-                            className="h-full bg-[#5b4bdb] transition-all duration-200"
+                            className="h-full bg-accent transition-all duration-200"
                             style={{ width: `${Math.round((addingIdx / selected.length) * 100)}%` }}
                         />
                     </div>
@@ -376,7 +376,7 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
         const addedCount = added.length;
         return (
             <div className="flex flex-col gap-2 py-2" data-testid="adding-done">
-                <div className="text-sm text-[#1e1e1e] dark:text-[#cccccc]">
+                <div className="text-sm text-ink dark:text-ink-dark">
                     {addedCount > 0 && (
                         <span className="text-green-700 dark:text-green-400">
                             {tr('repos.addedCountRepositories', { count: addedCount })}
@@ -384,7 +384,7 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
                     )}
                 </div>
                 {addedCount > 0 && (
-                    <div className="text-xs text-[#616161] dark:text-[#999]" data-testid="added-list">
+                    <div className="text-xs text-ink-soft dark:text-ink-dark-faint" data-testid="added-list">
                         {tr('repos.addedAdded', { added: added.join(', ') })}
                     </div>
                 )}
@@ -395,7 +395,7 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
                     </div>
                 )}
                 {notAdded.length > 0 && (
-                    <div className="text-xs text-[#616161] dark:text-[#999]" data-testid="not-added-list">
+                    <div className="text-xs text-ink-soft dark:text-ink-dark-faint" data-testid="not-added-list">
                         {tr('repos.notAddedCountNotAdded', { count: notAdded.length, notAdded: notAdded.join(', ') })}
                     </div>
                 )}

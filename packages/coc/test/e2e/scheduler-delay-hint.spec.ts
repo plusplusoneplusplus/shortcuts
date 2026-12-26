@@ -18,7 +18,7 @@ test.beforeAll(async () => {
                     const [minutes, setMinutes] = React.useState({ all: 15, autopilot: 7 });
                     window.delays = setMinutes;
                     return <div id="toolbar" className="scheduler-delay-toolbar" style={{ width: '100%' }}>
-                        <div className="inline-flex h-7 rounded-md border bg-white dark:bg-[#1e1e1e]">
+                        <div className="inline-flex h-7 rounded-md border bg-white dark:bg-page-dark">
                             {['all', 'autopilot'].map(scope => {
                                 const label = schedulerDelayLabel(minutes[scope], scope);
                                 return <button key={scope} title={label || undefined} aria-label={label || undefined}

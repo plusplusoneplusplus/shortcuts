@@ -93,12 +93,12 @@ function PopOutMarkdownContent({ params }: { params: PopOutMarkdownParams }) {
 
     return (
         <ToastProvider value={{ addToast, removeToast, toasts }}>
-            <div className="flex flex-col h-dvh bg-white dark:bg-[#1e1e1e]" data-testid="popout-markdown-shell">
+            <div className="flex flex-col h-dvh bg-white dark:bg-page-dark" data-testid="popout-markdown-shell">
                 {/* Minimal top bar */}
-                <div className="flex items-center justify-between px-4 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f8f8f8] dark:bg-[#252526]" style={{ minHeight: 44 }}>
+                <div className="flex items-center justify-between px-4 border-b border-line dark:border-line-dark bg-[#f8f8f8] dark:bg-panel-dark" style={{ minHeight: 44 }}>
                     <div className="flex items-center gap-2 min-w-0">
                         <span className="text-sm">📄</span>
-                        <span className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] truncate" title={params.displayPath}>
+                        <span className="text-sm font-semibold text-ink dark:text-ink-dark truncate" title={params.displayPath}>
                             {params.displayPath.replace(/\\/g, '/').split('/').pop() || params.filePath}
                         </span>
                     </div>
@@ -126,7 +126,7 @@ export function PopOutMarkdownShell() {
 
     if (!params) {
         return (
-            <div className="flex items-center justify-center h-dvh text-sm text-[#848484]">
+            <div className="flex items-center justify-center h-dvh text-sm text-ink-faint">
                 {tr('layout.invalidPopOutUrl')}
             </div>
         );

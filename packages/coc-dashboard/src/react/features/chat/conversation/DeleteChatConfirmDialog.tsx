@@ -43,7 +43,7 @@ export function DeleteChatConfirmDialog({ open, pending = false, error, onConfir
                 <p>
                     {tr('chat.thisPermanentlyDeletesTheChatAnd')}
                 </p>
-                <p className="text-[#848484]">
+                <p className="text-ink-faint">
                     {tr('chat.filesBranchesCommitsAndPullRequests')}
                 </p>
                 {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}

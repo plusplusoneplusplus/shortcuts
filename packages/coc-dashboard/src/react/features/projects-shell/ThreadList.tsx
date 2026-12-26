@@ -299,7 +299,7 @@ function ViewOptionsButton({ view, onChange }: { view: ThreadViewOptions; onChan
     useDismiss(open, [ref], () => setOpen(false));
     const option = (selected: boolean, label: string, onClick: () => void, testId: string) => (
         <button type="button" role="menuitemradio" aria-checked={selected} onClick={onClick} data-testid={testId}
-            className="flex w-full items-center justify-between rounded-md px-2.5 py-1 text-left text-[12.5px] hover:bg-[#e8e8e8] dark:hover:bg-[#37373d]">
+            className="flex w-full items-center justify-between rounded-md px-2.5 py-1 text-left text-[12.5px] hover:bg-hover dark:hover:bg-[#37373d]">
             <span>{label}</span>{selected && <span aria-hidden="true">✓</span>}
         </button>
     );
@@ -308,20 +308,20 @@ function ViewOptionsButton({ view, onChange }: { view: ThreadViewOptions; onChan
         <div ref={ref} className="relative flex-none">
             <button type="button" onClick={() => setOpen(o => !o)} aria-label={tr('projects.viewOptions')} aria-haspopup="menu" aria-expanded={open} title={tr('projects.viewOptions')}
                 data-testid="projects-thread-view-btn"
-                className={cn('flex h-[30px] w-[30px] items-center justify-center rounded-lg text-[#616161] hover:bg-[#ececec] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e]', (open || !isDefault) && 'bg-[#ececec] dark:bg-[#2a2d2e]')}>
+                className={cn('flex h-[30px] w-[30px] items-center justify-center rounded-lg text-ink-soft hover:bg-[#ececec] dark:text-ink-dark-soft dark:hover:bg-hover-dark', (open || !isDefault) && 'bg-[#ececec] dark:bg-hover-dark')}>
                 <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M2.5 4h11M4.5 8h7M6.5 12h3" /></svg>
             </button>
             {open && (
                 <div role="menu" aria-label={tr('projects.viewOptions')} data-testid="projects-thread-view-menu"
-                    className="absolute right-0 top-9 z-[1002] w-[200px] rounded-[10px] border border-[#d0d0d0] bg-white p-1 shadow-xl dark:border-[#3c3c3c] dark:bg-[#252526]">
+                    className="absolute right-0 top-9 z-[1002] w-[200px] rounded-[10px] border border-line-strong bg-white p-1 shadow-xl dark:border-line-dark dark:bg-panel-dark">
                     <div className="px-2.5 pb-0.5 pt-1 text-[11px] text-[#8a8a8a]">{tr('projects.groupBy')}</div>
                     {(Object.keys(GROUP_BY_LABELS) as ThreadGroupBy[]).map(g => option(view.groupBy === g, GROUP_BY_LABELS[g], () => onChange({ ...view, groupBy: g }), `projects-thread-group-${g}`))}
-                    <div className="mx-1.5 my-1 h-px bg-[#e0e0e0] dark:bg-[#3c3c3c]" />
+                    <div className="mx-1.5 my-1 h-px bg-line dark:bg-line-dark" />
                     <div className="px-2.5 pb-0.5 pt-1 text-[11px] text-[#8a8a8a]">{tr('projects.sortBy')}</div>
                     {(Object.keys(SORT_BY_LABELS) as ThreadSortBy[]).map(s => option(view.sortBy === s, SORT_BY_LABELS[s], () => onChange({ ...view, sortBy: s }), `projects-thread-sort-${s}`))}
-                    <div className="mx-1.5 my-1 h-px bg-[#e0e0e0] dark:bg-[#3c3c3c]" />
+                    <div className="mx-1.5 my-1 h-px bg-line dark:bg-line-dark" />
                     <button type="button" role="menuitem" disabled={isDefault} onClick={() => onChange(DEFAULT_THREAD_VIEW)} data-testid="projects-thread-view-reset"
-                        className="w-full rounded-md px-2.5 py-1 text-left text-[12.5px] hover:bg-[#e8e8e8] disabled:text-[#a0a0a0] disabled:hover:bg-transparent dark:hover:bg-[#37373d]">
+                        className="w-full rounded-md px-2.5 py-1 text-left text-[12.5px] hover:bg-hover disabled:text-[#a0a0a0] disabled:hover:bg-transparent dark:hover:bg-[#37373d]">
                         {tr('projects.resetToDefaults')}
                     </button>
                 </div>
@@ -355,7 +355,7 @@ function RenameField({ title, onSubmit, onDone }: { title: string; onSubmit: (ti
         <span className="flex min-w-0 flex-1 flex-col">
             <input ref={ref} value={value} onChange={e => setValue(e.target.value)} aria-label={tr('projects.threadTitle')} data-testid="projects-thread-rename-input" maxLength={80}
                 onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') submit(); if (e.key === 'Escape') onDone(); }} onBlur={submit}
-                className="w-full rounded-md border border-[#5b4bdb] bg-white px-1.5 py-0.5 text-[13px] outline-none dark:bg-[#252526]" />
+                className="w-full rounded-md border border-accent bg-white px-1.5 py-0.5 text-[13px] outline-none dark:bg-panel-dark" />
             {error && <span role="alert" className="text-[11.5px] text-[#dc2626]">{error}</span>}
         </span>
     );
@@ -405,19 +405,19 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
             <div className="flex flex-none items-center gap-1 p-2">
                 <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={tr('projects.searchThreads')} aria-label={tr('projects.searchThreads')}
                     data-testid="projects-panel-search"
-                    className="min-w-0 flex-1 rounded-lg border border-[#e0e0e0] bg-white px-3 py-1.5 text-[12.5px] outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />
+                    className="min-w-0 flex-1 rounded-lg border border-line bg-white px-3 py-1.5 text-[12.5px] outline-none focus:border-accent dark:border-line-dark dark:bg-panel-dark" />
                 {headerAction}
                 <ViewOptionsButton view={view} onChange={changeView} />
             </div>
             <div className="relative min-h-0 flex-1 overflow-y-auto px-2 pb-2" data-testid="projects-panel-threads">
                 {groups.length === 0 && (
-                    <div className="px-2 py-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">{query ? tr('projects.noThreadsMatch') : tr('projects.noThreadsYet')}</div>
+                    <div className="px-2 py-3 text-[12.5px] text-ink-soft dark:text-ink-dark-soft">{query ? tr('projects.noThreadsMatch') : tr('projects.noThreadsYet')}</div>
                 )}
                 {groups.map(group => (
                     <div key={group.label || 'all'} data-testid="projects-panel-group">
                         {group.label && (
                             <button type="button" ref={motion.ref('header', group.label)} onClick={() => toggleGroup(group.label)} aria-expanded={!isCollapsed(group.label)}
-                                className="flex w-full items-center gap-1 px-2 pb-1 pt-2.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
+                                className="flex w-full items-center gap-1 px-2 pb-1 pt-2.5 text-[12px] text-ink-soft dark:text-ink-dark-soft">
                                 <span>{group.label} · {group.items.length}{moreResolved && group.label === tr('projects.resolved') ? '+' : ''}</span>
                                 <span aria-hidden="true" className="text-[10px]">{isCollapsed(group.label) ? '›' : '⌄'}</span>
                             </button>
@@ -426,8 +426,8 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                             const menuItems = threadMenuItems(item, actions);
                             return (
                                 <div key={item.id} ref={motion.ref('row', item.id)} data-testid="projects-panel-thread-item"
-                                    className={cn('group/thread relative flex items-start rounded-lg hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]',
-                                        item.id === taskId && 'bg-[#e8e8e8] dark:bg-[#2f2f33]')}>
+                                    className={cn('group/thread relative flex items-start rounded-lg hover:bg-[#ececec] dark:hover:bg-hover-dark',
+                                        item.id === taskId && 'bg-hover dark:bg-[#2f2f33]')}>
                                     <span ref={motion.ref('dot', item.id)} className="mt-2 flex h-5 w-7 flex-none items-center justify-center"><ThreadStageDot stage={itemStage(item)} failed={item.state === 'failed'} host={item.hostState} /></span>
                                     {renaming === item.id && actions.onRename
                                         ? <span className="flex min-w-0 flex-1 py-2 pr-2"><RenameField title={item.title} onSubmit={title => actions.onRename!(item.id, title)} onDone={() => setRenaming(null)} /></span>
@@ -436,12 +436,12 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                                             <button type="button" onClick={() => actions.onOpen(item.id)} data-testid="projects-panel-thread-row"
                                                 className={cn('flex min-w-0 flex-1 items-start gap-2.5 rounded-lg py-2 pr-2 text-left', menuItems.length > 0 && '[@media(hover:none)]:pr-12 [@media(pointer:coarse)]:pr-12')}>
                                                 <span className="flex min-w-0 flex-1 flex-col">
-                                                    <span className={cn('truncate text-[13px] text-[#1e1e1e] dark:text-[#e0e0e0]', item.unread ? 'font-semibold' : 'font-medium')}>{item.title}</span>
-                                                    {item.subtitle && <span data-testid="projects-thread-status" className="truncate text-[12px] text-[#616161] dark:text-[#a0a0a0]">{item.subtitle}</span>}
+                                                    <span className={cn('truncate text-[13px] text-ink dark:text-[#e0e0e0]', item.unread ? 'font-semibold' : 'font-medium')}>{item.title}</span>
+                                                    {item.subtitle && <span data-testid="projects-thread-status" className="truncate text-[12px] text-ink-soft dark:text-ink-dark-soft">{item.subtitle}</span>}
                                                     <ListStallHint status={item.state === 'working' ? 'running' : undefined} lastOutputAt={item.lastOutputAt} />
                                                 </span>
                                                 <span className={cn('flex flex-none items-center gap-1.5 text-[11px] text-[#8a8a8a]', menuItems.length > 0 && '[@media(hover:hover)_and_(pointer:fine)]:group-hover/thread:invisible')}>
-                                                    {item.unread && <span role="img" aria-label={tr('projects.unread')} data-testid="projects-thread-unread" className="h-2 w-2 rounded-full bg-[#5b4bdb]" />}
+                                                    {item.unread && <span role="img" aria-label={tr('projects.unread')} data-testid="projects-thread-unread" className="h-2 w-2 rounded-full bg-accent" />}
                                                     {item.pinnedAt && <PinGlyph />}
                                                     {item.location && <RunLocationIcon location={item.location} testId="projects-thread-location" />}
                                                     {item.remindAt
@@ -463,7 +463,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                         })}
                         {!(group.label && isCollapsed(group.label)) && group.items.length > GROUP_PAGE_SIZE && (
                             <button type="button" onClick={() => showAll(group.label, !expanded.has(group.label))} data-testid="projects-thread-show-more"
-                                className="mx-auto block rounded-md px-2 py-1 text-[12.5px] text-[#1e1e1e] hover:bg-[#ececec] dark:text-[#e0e0e0] dark:hover:bg-[#2a2d2e]">
+                                className="mx-auto block rounded-md px-2 py-1 text-[12.5px] text-ink hover:bg-[#ececec] dark:text-[#e0e0e0] dark:hover:bg-hover-dark">
                                 {expanded.has(group.label) ? tr('common.showLess') : tr('common.showMore')}
                             </button>
                         )}
@@ -541,7 +541,7 @@ function ThreadArtifactTiles({ artifacts, onOpen }: { artifacts: ThreadArtifact[
                         <span className="block rounded-md group-hover:ring-2 group-hover:ring-[#ede9fe] dark:group-hover:ring-[#3b3360]">
                             <ArtifactThumbnail artifact={a} workspaceId={a.source?.workspaceId} width={84} height={54} fallback={artifactIcon(a.kind)} />
                         </span>
-                        <span className="mt-0.5 block truncate text-[10.5px] text-[#616161] dark:text-[#a0a0a0]">{a.title || tr('projects.untitled')}</span>
+                        <span className="mt-0.5 block truncate text-[10.5px] text-ink-soft dark:text-ink-dark-soft">{a.title || tr('projects.untitled')}</span>
                     </button>
                 </div>
             ))}
@@ -549,7 +549,7 @@ function ThreadArtifactTiles({ artifacts, onOpen }: { artifacts: ThreadArtifact[
                 <HoverCard openOnClick testId="projects-thread-artifacts-trigger" className="inline-flex"
                     card={close => <ThreadArtifactsCard artifacts={artifacts} onOpen={artifact => { close(); onOpen(artifact); }} />}>
                     <button type="button" aria-haspopup="true" aria-label={tr('projects.countArtifacts', { count: artifacts.length })} data-testid="projects-thread-artifacts-more"
-                        className="flex h-[54px] w-[54px] items-center justify-center rounded-md border border-[#e0e0e0] bg-[#fafafa] text-[12px] text-[#616161] hover:bg-[#ececec] dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e]">
+                        className="flex h-[54px] w-[54px] items-center justify-center rounded-md border border-line bg-[#fafafa] text-[12px] text-ink-soft hover:bg-[#ececec] dark:border-line-dark dark:bg-panel-dark dark:text-ink-dark-soft dark:hover:bg-hover-dark">
                         +{rest}
                     </button>
                 </HoverCard>
@@ -569,7 +569,7 @@ function ThreadArtifactsCard({ artifacts, onOpen }: { artifacts: ThreadArtifact[
                 {artifacts.map(a => (
                     <li key={a.id}>
                         <button type="button" onClick={() => onOpen(a)} data-testid={`projects-thread-artifact-${a.id}`}
-                            className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] text-[#1e1e1e] outline-none hover:bg-[#f0efec] focus-visible:bg-[#f0efec] dark:text-[#e0e0e0] dark:hover:bg-[#363633] dark:focus-visible:bg-[#363633]">
+                            className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] text-ink outline-none hover:bg-[#f0efec] focus-visible:bg-[#f0efec] dark:text-[#e0e0e0] dark:hover:bg-[#363633] dark:focus-visible:bg-[#363633]">
                             <ArtifactThumbnail artifact={a} workspaceId={a.source?.workspaceId} width={56} height={36} fallback={artifactIcon(a.kind)} />
                             <span className="min-w-0 flex-1 truncate">{a.title || tr('projects.untitled')}</span>
                         </button>
@@ -621,7 +621,7 @@ export function ThreadOutputsBar({ item, onOpenArtifact }: { item: ThreadItem; o
             {shown.map(a => (
                 <span role="listitem" key={a.id} className="min-w-0 shrink-0">
                     <button type="button" onClick={() => onOpenArtifact!(a)} data-testid="projects-thread-outputs-artifact" title={a.title || tr('projects.untitled')}
-                        className="inline-flex max-w-[200px] items-center gap-1 rounded-full border border-[#e0e0e0] px-2 py-0.5 text-[11.5px] text-[#1e1e1e] hover:bg-[#ececec] dark:border-[#3c3c3c] dark:text-[#e0e0e0] dark:hover:bg-[#2a2d2e]">
+                        className="inline-flex max-w-[200px] items-center gap-1 rounded-full border border-line px-2 py-0.5 text-[11.5px] text-ink hover:bg-[#ececec] dark:border-line-dark dark:text-[#e0e0e0] dark:hover:bg-hover-dark">
                         {artifactIcon(a.kind)}<span className="truncate">{a.title || tr('projects.untitled')}</span>
                     </button>
                 </span>
@@ -630,7 +630,7 @@ export function ThreadOutputsBar({ item, onOpenArtifact }: { item: ThreadItem; o
                 <HoverCard openOnClick testId="projects-thread-outputs-trigger" className="inline-flex shrink-0"
                     card={close => <ThreadArtifactsCard artifacts={artifacts} onOpen={artifact => { close(); onOpenArtifact!(artifact); }} />}>
                     <button type="button" aria-haspopup="true" aria-label={tr('projects.countArtifacts', { count: artifacts.length })} data-testid="projects-thread-outputs-more"
-                        className="inline-flex items-center rounded-full border border-[#e0e0e0] px-2 py-0.5 text-[11.5px] text-[#616161] hover:bg-[#ececec] dark:border-[#3c3c3c] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e]">
+                        className="inline-flex items-center rounded-full border border-line px-2 py-0.5 text-[11.5px] text-ink-soft hover:bg-[#ececec] dark:border-line-dark dark:text-ink-dark-soft dark:hover:bg-hover-dark">
                         +{rest}
                     </button>
                 </HoverCard>

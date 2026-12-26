@@ -363,14 +363,14 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
                         ] as const}
                     />
                     {store === 'repo' && (
-                        <span className="text-[10px] text-[#616161] dark:text-[#999]" data-testid="prompt-store-repo-hint"><Tr k="schedules.savedToGithubSchedulesCommitTo" tags={{ code: <code className="font-mono" /> }} /></span>
+                        <span className="text-[10px] text-ink-soft dark:text-ink-dark-faint" data-testid="prompt-store-repo-hint"><Tr k="schedules.savedToGithubSchedulesCommitTo" tags={{ code: <code className="font-mono" /> }} /></span>
                     )}
                 </div>
             )}
 
             {/* Header */}
             <div className="flex items-center justify-between">
-                <div className="text-sm font-medium text-[#1e1e1e] dark:text-[#cccccc]">
+                <div className="text-sm font-medium text-ink dark:text-ink-dark">
                     {formMode === 'edit' ? tr('schedules.editRoutine') : tr('schedules.newRoutine')}
                 </div>
                 <SegmentedControl
@@ -387,15 +387,15 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
             {/* Starter templates (create only) */}
             {formMode === 'create' && !isScript && (
                 <div className="flex flex-col gap-1.5" data-testid="automation-templates">
-                    <span className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">{tr('schedules.startFromATemplate')}</span>
+                    <span className="text-xs font-medium text-ink dark:text-ink-dark">{tr('schedules.startFromATemplate')}</span>
                     <div className="flex flex-wrap gap-1.5">
                         {AUTOMATION_TEMPLATES.map(t => (
                             <button
                                 key={t.id}
                                 type="button"
                                 className={'text-[11px] px-2 py-1 rounded-full border ' + (templateId === t.id
-                                    ? 'border-[#5b4bdb] bg-[#e8f3fc] dark:bg-[#5b4bdb]/20 text-[#5b4bdb]'
-                                    : 'border-[#d0d0d0] dark:border-[#555] text-[#1e1e1e] dark:text-[#ccc] hover:border-[#5b4bdb]')}
+                                    ? 'border-accent bg-[#e8f3fc] dark:bg-accent/20 text-accent'
+                                    : 'border-line-strong dark:border-line-dark-strong text-ink dark:text-ink-dark hover:border-accent')}
                                 aria-pressed={templateId === t.id}
                                 onClick={() => applyTemplate(t)}
                                 data-testid={`automation-template-${t.id}`}
@@ -405,15 +405,15 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
                         ))}
                     </div>
                     {events.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1 text-[11px] text-[#616161] dark:text-[#999]" data-testid="template-events">
+                        <div className="flex flex-wrap items-center gap-1 text-[11px] text-ink-soft dark:text-ink-dark-faint" data-testid="template-events">
                             <span>{tr('schedules.runsOn')}</span>
                             {events.map((e, i) => (
-                                <span key={i} className="px-[7px] py-px rounded-full bg-[#eeecfc] dark:bg-[#2b2752] text-[#5b4bdb] dark:text-[#4fc3f7]">
+                                <span key={i} className="px-[7px] py-px rounded-full bg-accent-tint dark:bg-[#2b2752] text-accent dark:text-[#4fc3f7]">
                                     {describeEventTrigger(e)}
                                 </span>
                             ))}
                             {chatPolicy === 'one-per-item' && <span data-testid="template-chat-policy">{tr('schedules.oneChatPerPrOrIssue')}</span>}
-                            <button type="button" className="text-[#5b4bdb] hover:underline" onClick={() => setEvents([])} data-testid="template-events-clear">
+                            <button type="button" className="text-accent hover:underline" onClick={() => setEvents([])} data-testid="template-events-clear">
                                 {tr('common.remove')}
                             </button>
                         </div>
@@ -422,9 +422,9 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
             )}
 
             <label className="flex flex-col gap-1">
-                <span className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">{tr('common.name')}</span>
+                <span className="text-xs font-medium text-ink dark:text-ink-dark">{tr('common.name')}</span>
                 <input
-                    className="text-xs px-2.5 py-2 border border-[#d0d0d0] dark:border-[#555] rounded bg-white dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#ccc]"
+                    className="text-xs px-2.5 py-2 border border-line-strong dark:border-line-dark-strong rounded bg-white dark:bg-hover-dark-soft text-ink dark:text-ink-dark"
                     placeholder="daily-code-review"
                     value={name}
                     onChange={e => setName(e.target.value)}
@@ -435,10 +435,10 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
             {/* Instructions */}
             <div className="flex flex-col gap-1">
                 <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">{isScript ? tr('schedules.command') : tr('schedules.instructions')}</span>
+                    <span className="text-xs font-medium text-ink dark:text-ink-dark">{isScript ? tr('schedules.command') : tr('schedules.instructions')}</span>
                     {!isScript && <button
                         type="button"
-                        className="text-[10px] text-[#5b4bdb] hover:underline disabled:opacity-40 disabled:no-underline disabled:cursor-not-allowed"
+                        className="text-[10px] text-accent hover:underline disabled:opacity-40 disabled:no-underline disabled:cursor-not-allowed"
                         onClick={() => setRefineOpen(o => !o)}
                         disabled={!instructions.trim()}
                         aria-expanded={refineOpen}
@@ -449,7 +449,7 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
                     </button>}
                 </div>
                 <textarea
-                    className="text-xs px-2.5 py-2 border border-[#d0d0d0] dark:border-[#555] rounded bg-white dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#ccc] resize-y min-h-[96px]"
+                    className="text-xs px-2.5 py-2 border border-line-strong dark:border-line-dark-strong rounded bg-white dark:bg-hover-dark-soft text-ink dark:text-ink-dark resize-y min-h-[96px]"
                     placeholder={isScript ? tr('schedules.npmRunNightly') : tr('schedules.reviewOpenPRsAndSummarizeAny')}
                     value={instructions}
                     onChange={e => setInstructions(e.target.value)}
@@ -468,9 +468,9 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
                         onChange={setChatMode}
                     />
                     <label className="flex items-center gap-1 text-xs">
-                        <span className="text-[#616161] dark:text-[#999]">{tr('schedules.provider')}</span>
+                        <span className="text-ink-soft dark:text-ink-dark-faint">{tr('schedules.provider')}</span>
                         <select
-                            className="px-1.5 py-0.5 border border-[#d0d0d0] dark:border-[#555] rounded bg-white dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#ccc] text-[10px]"
+                            className="px-1.5 py-0.5 border border-line-strong dark:border-line-dark-strong rounded bg-white dark:bg-hover-dark-soft text-ink dark:text-ink-dark text-[10px]"
                             value={provider}
                             onChange={e => handleProviderChange(e.target.value as ConcreteChatProvider | '')}
                             data-testid="prompt-provider-select"
@@ -480,9 +480,9 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
                         </select>
                     </label>
                     <label className="flex items-center gap-1 text-xs">
-                        <span className="text-[#616161] dark:text-[#999]">{tr('common.model')}</span>
+                        <span className="text-ink-soft dark:text-ink-dark-faint">{tr('common.model')}</span>
                         <select
-                            className="px-1.5 py-0.5 border border-[#d0d0d0] dark:border-[#555] rounded bg-white dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#ccc] text-[10px]"
+                            className="px-1.5 py-0.5 border border-line-strong dark:border-line-dark-strong rounded bg-white dark:bg-hover-dark-soft text-ink dark:text-ink-dark text-[10px]"
                             value={model}
                             onChange={e => setModel(e.target.value)}
                             data-testid="prompt-model-select"
@@ -505,7 +505,7 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
             </div>
 
             <div className="flex flex-col gap-2">
-                <span className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">{tr('schedules.schedule')}</span>
+                <span className="text-xs font-medium text-ink dark:text-ink-dark">{tr('schedules.schedule')}</span>
                 <div className="flex flex-wrap gap-1.5" data-testid="prompt-schedule-chips">
                     {PROMPT_SCHEDULE_PRESETS.map(p => (
                         <button
@@ -514,8 +514,8 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
                             className={cn(
                                 'text-[11px] px-2.5 py-1 rounded-full border transition-colors',
                                 preset === p.value
-                                    ? 'border-[#5b4bdb] bg-[#5b4bdb]/10 text-[#5b4bdb] font-medium'
-                                    : 'border-[#d0d0d0] dark:border-[#555] text-[#616161] dark:text-[#999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2a2a]',
+                                    ? 'border-accent bg-accent/10 text-accent font-medium'
+                                    : 'border-line-strong dark:border-line-dark-strong text-ink-soft dark:text-ink-dark-faint hover:bg-panel dark:hover:bg-hover-dark-soft',
                             )}
                             onClick={() => setPreset(p.value)}
                             data-testid={`prompt-preset-${p.value}`}
@@ -527,9 +527,9 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
 
                 {showTimePicker && (
                     <div className="flex items-center gap-2 text-xs" data-testid="prompt-time-picker">
-                        <span className="text-[#616161] dark:text-[#999]">{tr('schedules.at')}</span>
+                        <span className="text-ink-soft dark:text-ink-dark-faint">{tr('schedules.at')}</span>
                         <select
-                            className="px-1.5 py-1 border border-[#d0d0d0] dark:border-[#555] rounded bg-white dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#ccc]"
+                            className="px-1.5 py-1 border border-line-strong dark:border-line-dark-strong rounded bg-white dark:bg-hover-dark-soft text-ink dark:text-ink-dark"
                             value={hour}
                             onChange={e => setHour(parseInt(e.target.value, 10))}
                             data-testid="prompt-hour-select"
@@ -538,9 +538,9 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
                                 <option key={i} value={i}>{String(i).padStart(2, '0')}</option>
                             ))}
                         </select>
-                        <span className="text-[#616161] dark:text-[#999]">:</span>
+                        <span className="text-ink-soft dark:text-ink-dark-faint">:</span>
                         <select
-                            className="px-1.5 py-1 border border-[#d0d0d0] dark:border-[#555] rounded bg-white dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#ccc]"
+                            className="px-1.5 py-1 border border-line-strong dark:border-line-dark-strong rounded bg-white dark:bg-hover-dark-soft text-ink dark:text-ink-dark"
                             value={minute}
                             onChange={e => setMinute(parseInt(e.target.value, 10))}
                             data-testid="prompt-minute-select"
@@ -549,15 +549,15 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
                                 <option key={m} value={m}>{String(m).padStart(2, '0')}</option>
                             ))}
                         </select>
-                        <span className="text-[11px] text-[#616161] dark:text-[#999]" data-testid="prompt-clock-note">{describeClockNote({ serverZone })}</span>
+                        <span className="text-[11px] text-ink-soft dark:text-ink-dark-faint" data-testid="prompt-clock-note">{describeClockNote({ serverZone })}</span>
                     </div>
                 )}
 
                 {preset === 'hourly' && (
                     <div className="flex items-center gap-2 text-xs" data-testid="prompt-minute-picker">
-                        <span className="text-[#616161] dark:text-[#999]">{tr('schedules.atMinute')}</span>
+                        <span className="text-ink-soft dark:text-ink-dark-faint">{tr('schedules.atMinute')}</span>
                         <select
-                            className="px-1.5 py-1 border border-[#d0d0d0] dark:border-[#555] rounded bg-white dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#ccc]"
+                            className="px-1.5 py-1 border border-line-strong dark:border-line-dark-strong rounded bg-white dark:bg-hover-dark-soft text-ink dark:text-ink-dark"
                             value={minute}
                             onChange={e => setMinute(parseInt(e.target.value, 10))}
                             data-testid="prompt-hourly-minute-select"
@@ -579,8 +579,8 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
                                 className={cn(
                                     'text-[10px] px-2 py-0.5 rounded-full border transition-colors',
                                     dayOfWeek === d.value
-                                        ? 'border-[#5b4bdb] bg-[#5b4bdb]/10 text-[#5b4bdb] font-medium'
-                                        : 'border-[#d0d0d0] dark:border-[#555] text-[#616161] dark:text-[#999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2a2a]',
+                                        ? 'border-accent bg-accent/10 text-accent font-medium'
+                                        : 'border-line-strong dark:border-line-dark-strong text-ink-soft dark:text-ink-dark-faint hover:bg-panel dark:hover:bg-hover-dark-soft',
                                 )}
                                 onClick={() => setDayOfWeek(d.value)}
                                 data-testid={`prompt-day-${d.short.toLowerCase()}`}
@@ -593,7 +593,7 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
 
                 {/* Custom schedule trigger panel */}
                 {preset === 'custom' && (
-                    <div className="rounded border border-[#d0d0d0] dark:border-[#555] p-2" data-testid="prompt-custom-schedule">
+                    <div className="rounded border border-line-strong dark:border-line-dark-strong p-2" data-testid="prompt-custom-schedule">
                         <ScheduleTriggerPanel
                             mode={customTimingMode}
                             onModeChange={setCustomTimingMode}
@@ -609,7 +609,7 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
                     </div>
                 )}
 
-                <div className="text-[11px] text-[#5b4bdb] dark:text-[#4fc3f7]" data-testid="prompt-schedule-summary">
+                <div className="text-[11px] text-accent dark:text-[#4fc3f7]" data-testid="prompt-schedule-summary">
                     {scheduleSummary} {modeSummary}
                 </div>
             </div>
@@ -618,7 +618,7 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
             <div className="flex flex-col gap-2">
                 <button
                     type="button"
-                    className="flex items-center gap-1 text-xs text-[#616161] dark:text-[#999] hover:text-[#1e1e1e] dark:hover:text-[#ccc]"
+                    className="flex items-center gap-1 text-xs text-ink-soft dark:text-ink-dark-faint hover:text-ink dark:hover:text-ink-dark"
                     onClick={() => setOptionsOpen(o => !o)}
                     aria-expanded={optionsOpen}
                     data-testid="prompt-options-toggle"
@@ -628,11 +628,11 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
                 </button>
 
                 {optionsOpen && (
-                    <div className="flex flex-col gap-2 pl-3 border-l-2 border-[#e0e0e0] dark:border-[#3c3c3c]" data-testid="prompt-options-panel">
+                    <div className="flex flex-col gap-2 pl-3 border-l-2 border-line dark:border-line-dark" data-testid="prompt-options-panel">
                         <label className="flex flex-col gap-1">
-                            <span className="text-[10px] text-[#616161] dark:text-[#999]">{isScript ? tr('schedules.workingDirectory') : tr('schedules.outputFolder')}</span>
+                            <span className="text-[10px] text-ink-soft dark:text-ink-dark-faint">{isScript ? tr('schedules.workingDirectory') : tr('schedules.outputFolder')}</span>
                             <input
-                                className="text-xs px-2 py-1.5 border border-[#d0d0d0] dark:border-[#555] rounded bg-white dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#ccc]"
+                                className="text-xs px-2 py-1.5 border border-line-strong dark:border-line-dark-strong rounded bg-white dark:bg-hover-dark-soft text-ink dark:text-ink-dark"
                                 placeholder={isScript ? tr('schedules.repositoryRoot') : defaultOutputFolder(workspaceId)}
                                 value={isScript ? workingDirectory : outputFolder}
                                 onChange={e => (isScript ? setWorkingDirectory : setOutputFolder)(e.target.value)}
@@ -640,9 +640,9 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
                             />
                         </label>
                         <label className="flex items-center gap-2 text-xs">
-                            <span className="text-[#616161] dark:text-[#999]">{tr('schedules.onFailure2')}</span>
+                            <span className="text-ink-soft dark:text-ink-dark-faint">{tr('schedules.onFailure2')}</span>
                             <select
-                                className="flex-1 px-2 py-1 border border-[#d0d0d0] dark:border-[#555] rounded bg-white dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#ccc]"
+                                className="flex-1 px-2 py-1 border border-line-strong dark:border-line-dark-strong rounded bg-white dark:bg-hover-dark-soft text-ink dark:text-ink-dark"
                                 value={onFailure}
                                 onChange={e => setOnFailure(e.target.value)}
                                 data-testid="prompt-on-failure"

@@ -83,7 +83,7 @@ export function RepoMentionMenu({
                 const sectionHeader = member.remoteServer && members[i - 1]?.remoteServer !== member.remoteServer
                     ? (
                         <div
-                            className="px-2 pt-1.5 pb-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#848484] dark:text-[#999] truncate"
+                            className="px-2 pt-1.5 pb-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-faint dark:text-ink-dark-faint truncate"
                             data-testid="repo-mention-remote-header"
                         >
                             {tr('chat.remoteRemoteServer', { remoteServer: member.remoteServer })}
@@ -102,7 +102,7 @@ export function RepoMentionMenu({
                         className={popupRowClass(isHighlighted)}
                         onMouseDown={e => { e.preventDefault(); onSelect(repoMentionText(member)); }}
                     >
-                        <PopupGlyph className="text-[#848484] dark:text-[#999]">
+                        <PopupGlyph className="text-ink-faint dark:text-ink-dark-faint">
                             <path d="M2 3.5A1.5 1.5 0 0 1 3.5 2h7A1.5 1.5 0 0 1 12 3.5V14l-4.25-2.25L3.5 14V3.5Z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
                         </PopupGlyph>
                         <span className="font-medium leading-tight truncate">{member.name}</span>

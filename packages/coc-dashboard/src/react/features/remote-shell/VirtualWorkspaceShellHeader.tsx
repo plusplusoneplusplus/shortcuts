@@ -86,7 +86,7 @@ export function VirtualWorkspaceShellHeader({ config, repos, onSelectRepo, hideI
                     <>
                         {wsl && <WslBadge distro={wsl.distro} />}
                         {offline && (
-                            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[#848484]/10 text-[#848484] dark:text-[#666] flex-shrink-0">
+                            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[#848484]/10 text-ink-faint dark:text-[#666] flex-shrink-0">
                                 {tr('layout.offline')}
                             </span>
                         )}
@@ -116,7 +116,7 @@ export function VirtualWorkspaceShellHeader({ config, repos, onSelectRepo, hideI
                     aria-label={tr('layout.labelSwitchRepository', { label: config.label })}
                     title={tr('layout.switchRepository')}
                     onClick={toggle}
-                    className="inline-flex items-center gap-1.5 h-[26px] px-2.5 rounded-md border border-[#d0d7de] dark:border-[#3c3c3c] bg-[#f6f8fa] dark:bg-[#2a2a2a] text-[13px] font-semibold text-[#1f2328] dark:text-[#cccccc] hover:bg-[#eaeef2] dark:hover:bg-[#333] transition-colors"
+                    className="inline-flex items-center gap-1.5 h-[26px] px-2.5 rounded-md border border-gh-line dark:border-line-dark bg-gh-panel dark:bg-hover-dark-soft text-[13px] font-semibold text-gh-ink dark:text-ink-dark hover:bg-[#eaeef2] dark:hover:bg-[#333] transition-colors"
                 >
                     <span aria-hidden>{config.icon}</span>
                     <span className="max-w-[140px] truncate">{config.label}</span>
@@ -155,7 +155,7 @@ export function VirtualWorkspaceShellHeader({ config, repos, onSelectRepo, hideI
                 </RepoPickerPopover>
             </div>
 
-            {visibleTabs.length > 0 && <span className="w-px h-[18px] bg-[#d8dee4] dark:bg-[#3c3c3c] flex-shrink-0" aria-hidden />}
+            {visibleTabs.length > 0 && <span className="w-px h-[18px] bg-[#d8dee4] dark:bg-line-dark flex-shrink-0" aria-hidden />}
             </>
             )}
 
@@ -174,8 +174,8 @@ export function VirtualWorkspaceShellHeader({ config, repos, onSelectRepo, hideI
                             className={
                                 'relative inline-flex items-center gap-1.5 h-[26px] px-2.5 rounded-md text-[13px] whitespace-nowrap shrink-0 transition-colors ' +
                                 (isActive
-                                    ? 'font-bold text-[#5b4bdb] dark:text-[#79c0ff] shadow-[inset_0_-2px_0_#5b4bdb] dark:shadow-[inset_0_-2px_0_#8577f5]'
-                                    : 'font-semibold text-[#656d76] dark:text-[#999] hover:text-[#1f2328] dark:hover:text-[#cccccc] hover:bg-[#f6f8fa] dark:hover:bg-[#2a2a2a]')
+                                    ? 'font-bold text-accent dark:text-[#79c0ff] shadow-[inset_0_-2px_0_#5b4bdb] dark:shadow-[inset_0_-2px_0_#8577f5]'
+                                    : 'font-semibold text-gh-ink-soft dark:text-ink-dark-faint hover:text-gh-ink dark:hover:text-ink-dark hover:bg-gh-panel dark:hover:bg-hover-dark-soft')
                             }
                         >
                             {t.label}
@@ -194,7 +194,7 @@ export function VirtualWorkspaceShellHeader({ config, repos, onSelectRepo, hideI
                             title={action.title}
                             onClick={() => runAction(action)}
                             disabled={running}
-                            className="inline-flex items-center gap-1.5 h-[26px] px-2.5 rounded-md border border-[#d0d7de] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[12px] font-semibold text-[#1f2328] dark:text-[#cccccc] hover:bg-[#f6f8fa] dark:hover:bg-[#2a2a2a] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                            className="inline-flex items-center gap-1.5 h-[26px] px-2.5 rounded-md border border-gh-line dark:border-line-dark bg-white dark:bg-page-dark text-[12px] font-semibold text-gh-ink dark:text-ink-dark hover:bg-gh-panel dark:hover:bg-hover-dark-soft disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                         >
                             {running ? action.busyLabel : action.idleLabel}
                         </button>
@@ -203,7 +203,7 @@ export function VirtualWorkspaceShellHeader({ config, repos, onSelectRepo, hideI
                 {statusMsg && (
                     <span
                         data-testid={`${prefix}-shell-status`}
-                        className="text-[11px] text-[#656d76] dark:text-[#999] ml-0.5 whitespace-nowrap"
+                        className="text-[11px] text-gh-ink-soft dark:text-ink-dark-faint ml-0.5 whitespace-nowrap"
                     >
                         {statusMsg}
                     </span>

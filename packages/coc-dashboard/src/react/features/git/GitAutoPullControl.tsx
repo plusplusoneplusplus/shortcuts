@@ -138,7 +138,7 @@ export function GitAutoPullControl({ value, onChange, status, compact, embedded 
         <div className="relative inline-flex shrink-0" ref={rootRef} data-testid="git-autopull-control">
             <button
                 type="button"
-                className={`tap-target justify-center inline-flex shrink-0 items-center gap-1 whitespace-nowrap hover:bg-[#f3f3f3] dark:hover:bg-[#3c3c3c] transition-colors disabled:opacity-50 ${embedded ? 'h-full rounded-r-md border-l border-[#e0e0e0] dark:border-[#3c3c3c]' : 'rounded-md border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#2d2d2d]'} ${enabled ? 'text-[#16825d]' : 'text-[#616161] dark:text-[#999]'} ${compact ? `${embedded ? '' : 'h-[18px] '}px-1 text-[10px] leading-[16px]` : `${embedded ? '' : 'h-6 '}px-1.5 text-[11px] leading-[22px]`}`}
+                className={`tap-target justify-center inline-flex shrink-0 items-center gap-1 whitespace-nowrap hover:bg-panel dark:hover:bg-line-dark transition-colors disabled:opacity-50 ${embedded ? 'h-full rounded-r-md border-l border-line dark:border-line-dark' : 'rounded-md border border-line-strong dark:border-line-dark bg-white dark:bg-raised-dark'} ${enabled ? 'text-success' : 'text-ink-soft dark:text-ink-dark-faint'} ${compact ? `${embedded ? '' : 'h-[18px] '}px-1 text-[10px] leading-[16px]` : `${embedded ? '' : 'h-6 '}px-1.5 text-[11px] leading-[22px]`}`}
                 onClick={toggleOpen}
                 title={title}
                 data-testid="git-autopull-toggle"
@@ -168,7 +168,7 @@ export function GitAutoPullControl({ value, onChange, status, compact, embedded 
 
             {open && (
                 <div
-                    className="absolute right-0 top-full mt-1 z-30 min-w-[140px] bg-[#f5f5f5] dark:bg-[#2d2d2d] border border-[#d0d0d0] dark:border-[#555] rounded shadow-md py-1"
+                    className="absolute right-0 top-full mt-1 z-30 min-w-[140px] bg-[#f5f5f5] dark:bg-raised-dark border border-line-strong dark:border-line-dark-strong rounded shadow-md py-1"
                     data-testid="git-autopull-dropdown"
                 >
                     <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-[#999] dark:text-[#777]">
@@ -176,7 +176,7 @@ export function GitAutoPullControl({ value, onChange, status, compact, embedded 
                     </div>
                     <button
                         type="button"
-                        className={`flex w-full items-center justify-between gap-2 px-3 py-1 text-xs hover:bg-[#e0e0e0] dark:hover:bg-[#3c3c3c] transition-colors ${!enabled ? 'font-semibold text-[#16825d]' : 'text-[#1e1e1e] dark:text-[#ccc]'}`}
+                        className={`flex w-full items-center justify-between gap-2 px-3 py-1 text-xs hover:bg-line dark:hover:bg-line-dark transition-colors ${!enabled ? 'font-semibold text-success' : 'text-ink dark:text-ink-dark'}`}
                         onClick={selectOff}
                         data-testid="git-autopull-option-off"
                     >
@@ -189,7 +189,7 @@ export function GitAutoPullControl({ value, onChange, status, compact, embedded 
                             <button
                                 key={presetMinutes}
                                 type="button"
-                                className={`flex w-full items-center justify-between gap-2 px-3 py-1 text-xs hover:bg-[#e0e0e0] dark:hover:bg-[#3c3c3c] transition-colors ${selected ? 'font-semibold text-[#16825d]' : 'text-[#1e1e1e] dark:text-[#ccc]'}`}
+                                className={`flex w-full items-center justify-between gap-2 px-3 py-1 text-xs hover:bg-line dark:hover:bg-line-dark transition-colors ${selected ? 'font-semibold text-success' : 'text-ink dark:text-ink-dark'}`}
                                 onClick={() => selectPreset(presetMinutes)}
                                 data-testid={`git-autopull-option-${presetMinutes}`}
                             >
@@ -198,7 +198,7 @@ export function GitAutoPullControl({ value, onChange, status, compact, embedded 
                             </button>
                         );
                     })}
-                    <div className="mt-1 border-t border-[#e0e0e0] dark:border-[#3c3c3c] px-3 pb-1 pt-1">
+                    <div className="mt-1 border-t border-line dark:border-line-dark px-3 pb-1 pt-1">
                         <label className="mb-1 block text-[10px] text-[#999] dark:text-[#777]" htmlFor="git-autopull-custom-input">
                             {tr('git.customHours')}
                         </label>
@@ -212,14 +212,14 @@ export function GitAutoPullControl({ value, onChange, status, compact, embedded 
                                 value={customText}
                                 onChange={e => { setCustomText(e.target.value); if (customError) setCustomError(false); }}
                                 onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); applyCustom(); } }}
-                                className={`w-16 rounded border bg-white px-1 py-0.5 text-xs text-[#1e1e1e] dark:bg-[#1e1e1e] dark:text-[#ccc] ${customError ? 'border-[#d32f2f]' : 'border-[#d0d0d0] dark:border-[#3c3c3c]'}`}
+                                className={`w-16 rounded border bg-white px-1 py-0.5 text-xs text-ink dark:bg-page-dark dark:text-ink-dark ${customError ? 'border-danger' : 'border-line-strong dark:border-line-dark'}`}
                                 data-testid="git-autopull-custom-input"
                                 aria-label={tr('git.customAutoPullHours')}
                                 aria-invalid={customError}
                             />
                             <button
                                 type="button"
-                                className="rounded bg-[#5b4bdb] px-2 py-0.5 text-xs text-white transition-colors hover:bg-[#4a3bcc]"
+                                className="rounded bg-accent px-2 py-0.5 text-xs text-white transition-colors hover:bg-accent-strong"
                                 onClick={applyCustom}
                                 data-testid="git-autopull-custom-apply"
                             >
@@ -227,7 +227,7 @@ export function GitAutoPullControl({ value, onChange, status, compact, embedded 
                             </button>
                         </div>
                         {customError && (
-                            <div className="mt-1 text-[10px] text-[#d32f2f]" data-testid="git-autopull-custom-error">
+                            <div className="mt-1 text-[10px] text-danger" data-testid="git-autopull-custom-error">
                                 {tr('git.enterAWholeNumber1Auto', { AUTO_PULL_MAX_CUSTOM_HOURS })}
                             </div>
                         )}
@@ -236,7 +236,7 @@ export function GitAutoPullControl({ value, onChange, status, compact, embedded 
                     {/* Read-only view of the server's schedule and last result. */}
                     {(nextRunLabel || lastRunLabel) && (
                         <div
-                            className="mt-1 border-t border-[#e0e0e0] dark:border-[#3c3c3c] px-3 pb-1 pt-1 text-[10px] text-[#999] dark:text-[#777]"
+                            className="mt-1 border-t border-line dark:border-line-dark px-3 pb-1 pt-1 text-[10px] text-[#999] dark:text-[#777]"
                             data-testid="git-autopull-status"
                         >
                             {nextRunLabel && (

@@ -223,8 +223,8 @@ export function AgentTreeMenu({ root, selectedAgentId, mapOpen, onSelectAgent, o
                 title={tr('chat.browseSubAgents')}
                 className={cn(
                     'mr-1 inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium transition-colors',
-                    'border-[#e0e0e0] bg-[#f3f3f3] text-[#444] hover:text-[#1e1e1e]',
-                    'dark:border-[#3c3c3c] dark:bg-[#2a2a2b] dark:text-[#cccccc]',
+                    'border-line bg-panel text-[#444] hover:text-ink',
+                    'dark:border-line-dark dark:bg-[#2a2a2b] dark:text-ink-dark',
                 )}
             >
                 <AcIcons.Tree size={13} />
@@ -232,7 +232,7 @@ export function AgentTreeMenu({ root, selectedAgentId, mapOpen, onSelectAgent, o
                 <span
                     className={cn(
                         'inline-flex min-w-[1.25rem] items-center justify-center rounded-full px-1.5 py-px text-[10px] leading-4',
-                        'bg-white text-[#6b6b6b] dark:bg-[#1e1e1e] dark:text-[#bdbdbd]',
+                        'bg-white text-[#6b6b6b] dark:bg-page-dark dark:text-[#bdbdbd]',
                     )}
                     data-testid="agent-tree-count"
                 >
@@ -244,7 +244,7 @@ export function AgentTreeMenu({ root, selectedAgentId, mapOpen, onSelectAgent, o
             {open && (
                 <div
                     data-testid="agent-tree-popover"
-                    className="absolute right-0 top-[calc(100%+6px)] z-30 flex min-w-[360px] flex-col overflow-hidden rounded-lg border border-[#e0e0e0] bg-white shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526]"
+                    className="absolute right-0 top-[calc(100%+6px)] z-30 flex min-w-[360px] flex-col overflow-hidden rounded-lg border border-line bg-white shadow-lg dark:border-line-dark dark:bg-panel-dark"
                 >
                     <div role="tree" aria-label={tr('chat.agentRuns')} className="max-h-[340px] overflow-y-auto py-1">
                         {rows.map((row, index) => {
@@ -268,8 +268,8 @@ export function AgentTreeMenu({ root, selectedAgentId, mapOpen, onSelectAgent, o
                                     className={cn(
                                         'flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs outline-none',
                                         selected
-                                            ? 'bg-[#eef3fb] text-[#1e1e1e] dark:bg-[#2a3344] dark:text-[#cccccc]'
-                                            : 'text-[#444] hover:bg-[#f5f5f5] focus:bg-[#f5f5f5] dark:text-[#bbb] dark:hover:bg-[#2a2a2a] dark:focus:bg-[#2a2a2a]',
+                                            ? 'bg-[#eef3fb] text-ink dark:bg-[#2a3344] dark:text-ink-dark'
+                                            : 'text-[#444] hover:bg-[#f5f5f5] focus:bg-[#f5f5f5] dark:text-[#bbb] dark:hover:bg-hover-dark-soft dark:focus:bg-hover-dark-soft',
                                     )}
                                     style={{ paddingLeft: 12 + row.depth * 18 }}
                                 >
@@ -285,14 +285,14 @@ export function AgentTreeMenu({ root, selectedAgentId, mapOpen, onSelectAgent, o
                                     >
                                         <Twisty open={row.expanded} visible={row.hasChildren} />
                                     </span>
-                                    <span className="shrink-0 text-[#6b6b6b] dark:text-[#9d9d9d]"><Icon size={14} /></span>
+                                    <span className="shrink-0 text-[#6b6b6b] dark:text-ink-dark-muted"><Icon size={14} /></span>
                                     <span className="min-w-0 flex-1">
                                         <span className="block truncate font-medium">{isRoot ? tr('chat.mainThread') : node.name}</span>
-                                        <span className="block truncate text-[10px] text-[#8a8a8a] dark:text-[#9d9d9d]">
+                                        <span className="block truncate text-[10px] text-[#8a8a8a] dark:text-ink-dark-muted">
                                             {isRoot ? tr('chat.orchestrator') : node.role}
                                         </span>
                                     </span>
-                                    <span className="hidden max-w-[64px] shrink-0 truncate text-[10px] tabular-nums text-[#8a8a8a] dark:text-[#9d9d9d] sm:inline">
+                                    <span className="hidden max-w-[64px] shrink-0 truncate text-[10px] tabular-nums text-[#8a8a8a] dark:text-ink-dark-muted sm:inline">
                                         {durationText(node)}
                                     </span>
                                     <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', statusDot(node.status))} />
@@ -300,7 +300,7 @@ export function AgentTreeMenu({ root, selectedAgentId, mapOpen, onSelectAgent, o
                             );
                         })}
                     </div>
-                    <div className="flex items-center justify-between gap-3 border-t border-[#ededed] px-3 py-2 text-[10.5px] text-[#8a8a8a] dark:border-[#333] dark:text-[#9d9d9d]">
+                    <div className="flex items-center justify-between gap-3 border-t border-[#ededed] px-3 py-2 text-[10.5px] text-[#8a8a8a] dark:border-[#333] dark:text-ink-dark-muted">
                         <span>{footerText}</span>
                         {totalRuns > 6 && (
                             <button
@@ -314,8 +314,8 @@ export function AgentTreeMenu({ root, selectedAgentId, mapOpen, onSelectAgent, o
                                 className={cn(
                                     'inline-flex shrink-0 items-center gap-1 rounded border px-2 py-1 text-[10.5px] font-medium',
                                     mapOpen
-                                        ? 'border-[#8bb7f0] bg-[#eef3fb] text-[#1e1e1e] dark:border-[#3f5f8f] dark:bg-[#2a3344] dark:text-[#cccccc]'
-                                        : 'border-[#e0e0e0] text-[#555] hover:bg-[#f5f5f5] dark:border-[#3c3c3c] dark:text-[#cccccc] dark:hover:bg-[#2a2a2a]',
+                                        ? 'border-[#8bb7f0] bg-[#eef3fb] text-ink dark:border-[#3f5f8f] dark:bg-[#2a3344] dark:text-ink-dark'
+                                        : 'border-line text-[#555] hover:bg-[#f5f5f5] dark:border-line-dark dark:text-ink-dark dark:hover:bg-hover-dark-soft',
                                 )}
                             >
                                 <AcIcons.Expand size={11} />{tr('chat.openMap')}

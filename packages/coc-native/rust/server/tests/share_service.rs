@@ -3,12 +3,14 @@
 //! OneDrive (`mock-onedrive`), a minimal one in memory (`memory_storage`) and
 //! buckets (`bucket_server`).
 
+#[path = "bucket_server/mod.rs"]
 mod bucket_server;
-mod common;
+#[path = "memory_storage/mod.rs"]
 mod memory_storage;
 
 use std::sync::Arc;
 
+use crate::common::{Answers, Front};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use bucket_server::{BucketServer, BUCKET, SECRET};
@@ -19,7 +21,6 @@ use coc_server::storage_accounts::buckets;
 use coc_server::storage_accounts::microsoft::{App, MOCK_ENV};
 use coc_server::storage_accounts::provider::StorageApp;
 use coc_server::stores::Stores;
-use common::{Answers, Front};
 use hyper::Method;
 use memory_storage::Memory;
 use mock_onedrive::{MockOneDrive, Trouble, PERSONAL, WORK};

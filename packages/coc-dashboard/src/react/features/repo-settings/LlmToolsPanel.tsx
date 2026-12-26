@@ -33,7 +33,7 @@ function ToolParams({ tool }: { tool: Extension }) {
     if (params === undefined) {
         return (
             <span
-                className="text-[10px] italic text-[#848484]"
+                className="text-[10px] italic text-ink-faint"
                 data-testid={`llm-tool-params-empty-${tool.name}`}
             >
                 {tr('repoSettings.parametersUnavailable')}
@@ -44,7 +44,7 @@ function ToolParams({ tool }: { tool: Extension }) {
     if (params.length === 0) {
         return (
             <span
-                className="text-[10px] italic text-[#848484]"
+                className="text-[10px] italic text-ink-faint"
                 data-testid={`llm-tool-params-empty-${tool.name}`}
             >
                 {tr('repoSettings.noParameters')}
@@ -63,7 +63,7 @@ function ToolParams({ tool }: { tool: Extension }) {
                 aria-expanded={expanded}
                 aria-controls={panelId}
                 aria-label={tr('repoSettings.toolCountParameters', { count, tool: toolLabel(tool) })}
-                className="inline-flex w-fit items-center gap-1 rounded text-[10px] text-[#5b4bdb] hover:underline focus:outline-none focus-visible:ring-1 focus-visible:ring-[#5b4bdb] dark:text-[#8577f5]"
+                className="inline-flex w-fit items-center gap-1 rounded text-[10px] text-accent hover:underline focus:outline-none focus-visible:ring-1 focus-visible:ring-accent dark:text-accent-dark"
                 data-testid={`llm-tool-params-toggle-${tool.name}`}
             >
                 <span
@@ -83,7 +83,7 @@ function ToolParams({ tool }: { tool: Extension }) {
                     {params.map(param => (
                         <code
                             key={param.name}
-                            className="font-mono text-[10px] leading-tight text-[#1e1e1e] dark:text-[#cccccc]"
+                            className="font-mono text-[10px] leading-tight text-ink dark:text-ink-dark"
                             data-testid={`llm-tool-param-${tool.name}-${param.name}`}
                         >
                             {formatParam(param)}
@@ -180,7 +180,7 @@ export function LlmToolsPanel({ workspaceId }: LlmToolsPanelProps) {
     };
 
     if (loading) {
-        return <div className="text-xs text-[#848484]" data-testid="llm-tools-loading">{tr('common.loadingDots')}</div>;
+        return <div className="text-xs text-ink-faint" data-testid="llm-tools-loading">{tr('common.loadingDots')}</div>;
     }
 
     return (
@@ -191,11 +191,11 @@ export function LlmToolsPanel({ workspaceId }: LlmToolsPanelProps) {
                     return (
                         <div
                             key={tool.name}
-                            className={`rounded border border-[#e0e0e0] dark:border-[#3c3c3c] transition-colors ${enabled ? '' : 'opacity-60'}`}
+                            className={`rounded border border-line dark:border-line-dark transition-colors ${enabled ? '' : 'opacity-60'}`}
                             data-testid={`llm-tool-row-${tool.name}`}
                         >
                             <label
-                                className="flex items-start gap-2 px-2.5 py-1.5 rounded-t cursor-pointer hover:bg-[#f5f5f5] dark:hover:bg-[#2a2a2a] transition-colors"
+                                className="flex items-start gap-2 px-2.5 py-1.5 rounded-t cursor-pointer hover:bg-[#f5f5f5] dark:hover:bg-hover-dark-soft transition-colors"
                                 data-testid={`llm-tool-label-${tool.name}`}
                             >
                                 <input
@@ -207,7 +207,7 @@ export function LlmToolsPanel({ workspaceId }: LlmToolsPanelProps) {
                                     data-testid={`llm-tool-toggle-${tool.name}`}
                                 />
                                 <div className={`relative flex-shrink-0 w-7 h-4 mt-0.5 rounded-full transition-colors ${
-                                    enabled ? 'bg-[#5b4bdb]' : 'bg-[#ccc] dark:bg-[#555]'
+                                    enabled ? 'bg-accent' : 'bg-[#ccc] dark:bg-[#555]'
                                 } ${saving ? 'opacity-50' : ''}`}>
                                     <div className={`absolute top-[2px] w-3 h-3 rounded-full bg-white shadow transition-transform ${
                                         enabled ? 'translate-x-[14px]' : 'translate-x-[2px]'
@@ -215,23 +215,23 @@ export function LlmToolsPanel({ workspaceId }: LlmToolsPanelProps) {
                                 </div>
                                 <div className="flex-1 min-w-0">
                                     <div className="flex items-center gap-1.5">
-                                        <span className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc] truncate">
+                                        <span className="text-xs font-medium text-ink dark:text-ink-dark truncate">
                                             {toolLabel(tool)}
                                         </span>
                                         {!(tool.llmTool?.enabledByDefault ?? true) && (
-                                            <span className="flex-shrink-0 text-[9px] text-[#848484] bg-[#f3f3f3] dark:bg-[#333] px-1 rounded">
+                                            <span className="flex-shrink-0 text-[9px] text-ink-faint bg-panel dark:bg-[#333] px-1 rounded">
                                                 {tr('repoSettings.off')}
                                             </span>
                                         )}
                                     </div>
-                                    <p className="text-[10px] leading-tight text-[#848484] mt-0.5 line-clamp-2">{serverText(tool.description)}</p>
+                                    <p className="text-[10px] leading-tight text-ink-faint mt-0.5 line-clamp-2">{serverText(tool.description)}</p>
                                 </div>
                             </label>
                             <div className="pl-[46px] pr-2.5 pb-1.5 flex flex-col gap-1">
                                 <ToolParams tool={tool} />
                                 {tool.llmTool?.approvalGateable && (
                                     <label
-                                        className={`inline-flex w-fit items-center gap-1.5 text-[10px] text-[#1e1e1e] dark:text-[#cccccc] ${enabled ? 'cursor-pointer' : 'cursor-not-allowed'}`}
+                                        className={`inline-flex w-fit items-center gap-1.5 text-[10px] text-ink dark:text-ink-dark ${enabled ? 'cursor-pointer' : 'cursor-not-allowed'}`}
                                         title={enabled ? tr('repoSettings.askBeforeThisToolRunsOn') : tr('repoSettings.enableTheToolToRequireApproval')}
                                         data-testid={`llm-tool-approval-label-${tool.name}`}
                                     >

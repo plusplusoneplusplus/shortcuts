@@ -1155,7 +1155,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         return (
             <ChatPreferencesProvider key={cacheKey} workspaceId={workspaceId} archiveScopeKey={unresolvedRemote ? undefined : cacheKey}>
                 <ChatPrefsSync history={history} workspaceId={workspaceId} />
-                <div className="p-4 text-sm text-[#848484]">{tr('chat.loadingQueue')}</div>
+                <div className="p-4 text-sm text-ink-faint">{tr('chat.loadingQueue')}</div>
             </ChatPreferencesProvider>
         );
     }
@@ -1331,7 +1331,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                             data-pane-focus={focusedPane === 'detail' ? 'true' : undefined}
                             className={cn(
                                 'flex-1 flex flex-col overflow-hidden outline-none',
-                                focusedPane === 'detail' && 'ring-1 ring-[#5b4bdb]/30',
+                                focusedPane === 'detail' && 'ring-1 ring-accent/30',
                             )}
                             data-testid="activity-detail-panel"
                             data-pane="detail"
@@ -1376,7 +1376,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                             data-pane-focus={focusedPane === 'list' ? 'true' : undefined}
                             className={cn(
                                 'flex-1 flex flex-col overflow-hidden outline-none',
-                                focusedPane === 'list' && 'ring-1 ring-[#5b4bdb]/30',
+                                focusedPane === 'list' && 'ring-1 ring-accent/30',
                             )}
                             data-testid="activity-mobile-list"
                         >
@@ -1397,14 +1397,14 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                 {/* Collapsed rail — a thin strip with an expand affordance. Hovering it floats the full list open as a
                     temporary peek. */}
                 <div
-                    className="w-9 flex-shrink-0 border-r border-[#e0e0e0] dark:border-[#3c3c3c] flex flex-col items-center pt-2"
+                    className="w-9 flex-shrink-0 border-r border-line dark:border-line-dark flex flex-col items-center pt-2"
                     data-testid="activity-list-collapsed"
                     onMouseEnter={hoverPeek.onRailPointerEnter}
                     onMouseLeave={hoverPeek.onRailPointerLeave}
                 >
                     <button
                         type="button"
-                        className="w-7 h-7 flex items-center justify-center rounded text-[#848484] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]"
+                        className="w-7 h-7 flex items-center justify-center rounded text-ink-faint hover:bg-hover dark:hover:bg-raised-dark"
                         onClick={handleNewChat}
                         aria-label={tr('chat.startANewConversation')}
                         title={tr('chat.startANewConversation')}
@@ -1416,7 +1416,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                     </button>
                     <button
                         type="button"
-                        className="mt-1 w-7 h-7 flex items-center justify-center rounded text-[#848484] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]"
+                        className="mt-1 w-7 h-7 flex items-center justify-center rounded text-ink-faint hover:bg-hover dark:hover:bg-raised-dark"
                         onClick={() => toggleListCollapsed(false)}
                         aria-label={tr('chat.showChatList')}
                         title={tr('chat.showChatList')}
@@ -1425,7 +1425,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                         »
                     </button>
                     <span
-                        className="mt-2 text-[10px] tracking-wide text-[#848484] select-none"
+                        className="mt-2 text-[10px] tracking-wide text-ink-faint select-none"
                         style={{ writingMode: 'vertical-rl' }}
                     >
                         {tr('chat.chats')}
@@ -1438,8 +1438,8 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                         ref={peekPanelRef}
                         className={cn(
                             'absolute inset-y-0 left-0 z-30 flex flex-col overflow-hidden',
-                            'border-r border-[#e0e0e0] dark:border-[#3c3c3c]',
-                            'bg-[#fafafa] dark:bg-[#1e1e1e] shadow-xl',
+                            'border-r border-line dark:border-line-dark',
+                            'bg-[#fafafa] dark:bg-page-dark shadow-xl',
                             'transition-transform duration-200 ease-out',
                             peekVisible ? 'translate-x-0' : '-translate-x-full',
                         )}
@@ -1463,8 +1463,8 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                     aria-label={tr('chat.chatList')}
                     data-pane-focus={focusedPane === 'list' ? 'true' : undefined}
                     className={cn(
-                        'flex-shrink-0 border-r border-[#e0e0e0] dark:border-[#3c3c3c] flex flex-col overflow-hidden outline-none',
-                        focusedPane === 'list' && 'ring-1 ring-inset ring-[#5b4bdb]/30',
+                        'flex-shrink-0 border-r border-line dark:border-line-dark flex flex-col overflow-hidden outline-none',
+                        focusedPane === 'list' && 'ring-1 ring-inset ring-accent/30',
                     )}
                     style={{ width: leftPanelWidth }}
                     data-testid="activity-list-panel"
@@ -1478,7 +1478,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                 {/* Resize handle + collapse affordance */}
                 <div className="relative flex items-stretch flex-shrink-0 group">
                     <div
-                        className="flex items-center justify-center w-1 cursor-col-resize hover:bg-[#5b4bdb]/30 active:bg-[#5b4bdb]/50 transition-colors h-full"
+                        className="flex items-center justify-center w-1 cursor-col-resize hover:bg-accent/30 active:bg-accent/50 transition-colors h-full"
                         onMouseDown={handleMouseDown}
                         onTouchStart={handleTouchStart}
                         data-testid="activity-resize-handle"
@@ -1489,7 +1489,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                     />
                     <button
                         type="button"
-                        className="absolute top-1 -left-6 w-6 h-6 flex items-center justify-center rounded text-[#848484] bg-[#fafafa] dark:bg-[#1e1e1e] border border-[#e0e0e0] dark:border-[#3c3c3c] opacity-0 group-hover:opacity-100 hover:text-[#333] dark:hover:text-[#ddd] transition-opacity"
+                        className="absolute top-1 -left-6 w-6 h-6 flex items-center justify-center rounded text-ink-faint bg-[#fafafa] dark:bg-page-dark border border-line dark:border-line-dark opacity-0 group-hover:opacity-100 hover:text-[#333] dark:hover:text-[#ddd] transition-opacity"
                         onClick={() => toggleListCollapsed(true)}
                         aria-label={tr('chat.hideChatList')}
                         title={tr('chat.hideChatList')}
@@ -1510,7 +1510,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                 data-pane-focus={focusedPane === 'detail' ? 'true' : undefined}
                 className={cn(
                     'flex-1 min-w-0 overflow-hidden flex flex-col outline-none',
-                    focusedPane === 'detail' && 'ring-1 ring-inset ring-[#5b4bdb]/30',
+                    focusedPane === 'detail' && 'ring-1 ring-inset ring-accent/30',
                 )}
                 data-testid="activity-detail-panel"
                 data-pane="detail"

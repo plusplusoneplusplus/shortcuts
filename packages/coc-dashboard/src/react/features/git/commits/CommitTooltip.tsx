@@ -64,7 +64,7 @@ export function CommitTooltip({ commit, anchorRect, onMouseEnter, onMouseLeave, 
     return createPortal(
         <div
             ref={tooltipRef}
-            className="fixed z-[10003] w-[480px] max-w-[calc(100vw-32px)] max-h-[300px] overflow-y-auto bg-white dark:bg-[#2d2d2d] border border-[#e0e0e0] dark:border-[#555] rounded-lg shadow-lg p-3 select-text cursor-text"
+            className="fixed z-[10003] w-[480px] max-w-[calc(100vw-32px)] max-h-[300px] overflow-y-auto bg-white dark:bg-raised-dark border border-line dark:border-line-dark-strong rounded-lg shadow-lg p-3 select-text cursor-text"
             style={{ top: position.top, left: position.left }}
             data-testid="commit-tooltip"
             onMouseEnter={onMouseEnter}
@@ -75,15 +75,15 @@ export function CommitTooltip({ commit, anchorRect, onMouseEnter, onMouseLeave, 
             onMouseDown={(e) => e.stopPropagation()}
         >
             {/* Full subject */}
-            <div className="text-xs font-semibold text-[#1e1e1e] dark:text-[#ccc] mb-2 break-words" data-testid="tooltip-subject">
+            <div className="text-xs font-semibold text-ink dark:text-ink-dark mb-2 break-words" data-testid="tooltip-subject">
                 {commit.subject}
             </div>
 
-            <div className="flex flex-col gap-1 text-[11px] text-[#616161] dark:text-[#999] mb-2" data-testid="tooltip-metadata">
-                <div><Tr k="git.authorAuthor" vars={{ author: commit.author }} tags={{ b: <strong className="text-[#1e1e1e] dark:text-[#ccc]" /> }} />{commit.authorEmail && <span className="ml-1 text-[#616161] dark:text-[#999]">&lt;{commit.authorEmail}&gt;</span>}</div>
+            <div className="flex flex-col gap-1 text-[11px] text-ink-soft dark:text-ink-dark-faint mb-2" data-testid="tooltip-metadata">
+                <div><Tr k="git.authorAuthor" vars={{ author: commit.author }} tags={{ b: <strong className="text-ink dark:text-ink-dark" /> }} />{commit.authorEmail && <span className="ml-1 text-ink-soft dark:text-ink-dark-faint">&lt;{commit.authorEmail}&gt;</span>}</div>
                 <div>{tr('git.dateFormattedDate', { formattedDate })}</div>
                 <div className="flex items-center gap-1">
-                    {tr('git.hash')}{' '}<span className="font-mono text-[#5b4bdb] dark:text-[#8577f5]">{commit.hash.substring(0, 8)}</span>
+                    {tr('git.hash')}{' '}<span className="font-mono text-accent dark:text-accent-dark">{commit.hash.substring(0, 8)}</span>
                     <Button variant="secondary" size="sm" onClick={handleCopyHash} data-testid="tooltip-copy-hash-btn">
                         {copied ? tr('common.copiedExclaim') : tr('common.copy')}
                     </Button>
@@ -117,8 +117,8 @@ export function CommitTooltip({ commit, anchorRect, onMouseEnter, onMouseLeave, 
 
             {/* Body / description */}
             {commit.body && (
-                <div className="border-t border-[#e0e0e0] dark:border-[#3c3c3c] pt-2 mt-1" data-testid="tooltip-body">
-                    <pre className="text-[11px] text-[#1e1e1e] dark:text-[#ccc] whitespace-pre-wrap font-sans leading-relaxed m-0 max-h-[120px] overflow-y-auto">{commit.body}</pre>
+                <div className="border-t border-line dark:border-line-dark pt-2 mt-1" data-testid="tooltip-body">
+                    <pre className="text-[11px] text-ink dark:text-ink-dark whitespace-pre-wrap font-sans leading-relaxed m-0 max-h-[120px] overflow-y-auto">{commit.body}</pre>
                 </div>
             )}
         </div>,

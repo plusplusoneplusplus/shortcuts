@@ -11,7 +11,7 @@ describe('a reply stored as "(No text response)" with emptyReplyNote', () => {
         render(<ConversationTurnBubble emptyReplyNote turn={{ role: 'assistant', content: '(No text response)', streaming: false, timeline: [] }} />);
         const note = screen.getByTestId('empty-reply-note');
         expect(note.textContent).toBe('Finished without a written answer.');
-        expect(note.className).toContain('text-[#848484]');
+        expect(note.className).toContain('text-ink-faint');
         expect(note.className).not.toContain('text-xs');
         expect(screen.queryByText('(No text response)')).toBeNull();
         expect(screen.getByTestId('bubble-more-btn')).toBeTruthy();

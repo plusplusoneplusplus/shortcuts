@@ -279,17 +279,17 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
             }
         >
             <div className="flex flex-col gap-2">
-                <label className="text-xs font-medium text-[#616161] dark:text-[#999]" htmlFor="repo-group-name-input">{tr('repos.projectName')}</label>
+                <label className="text-xs font-medium text-ink-soft dark:text-ink-dark-faint" htmlFor="repo-group-name-input">{tr('repos.projectName')}</label>
                 <input
                     id="repo-group-name-input"
                     data-testid="repo-group-name-input"
                     value={name}
                     onChange={e => setName(e.target.value)}
                     placeholder={tr('repos.eGPlatformRepos')}
-                    className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb]"
+                    className="px-2 py-1 text-sm rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark text-ink dark:text-ink-dark outline-none focus:border-accent"
                 />
 
-                <label className="text-xs font-medium text-[#616161] dark:text-[#999]" htmlFor="repo-group-server-select">{tr('repos.server')}</label>
+                <label className="text-xs font-medium text-ink-soft dark:text-ink-dark-faint" htmlFor="repo-group-server-select">{tr('repos.server')}</label>
                 <select
                     id="repo-group-server-select"
                     data-testid="repo-group-server-select"
@@ -297,26 +297,26 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
                     disabled={editing}
                     title={editing ? tr('repos.aProjectsServerCannotBeChanged') : undefined}
                     onChange={e => changeServer(e.target.value)}
-                    className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb] disabled:opacity-60"
+                    className="px-2 py-1 text-sm rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark text-ink dark:text-ink-dark outline-none focus:border-accent disabled:opacity-60"
                 >
                     {serverChoices.map(option => (
                         <option key={option.id} value={option.id}>{option.label}</option>
                     ))}
                 </select>
 
-                <div className="text-xs font-medium text-[#616161] dark:text-[#999]">{tr('repos.memberRepos')}</div>
+                <div className="text-xs font-medium text-ink-soft dark:text-ink-dark-faint">{tr('repos.memberRepos')}</div>
                 {sharing.access?.exclusiveWriter && <p className="text-xs">{tr('repos.sharedAdditionsStartReadOnlyTo')}</p>}
                 {!sharing.access && !sharing.error && <p role="status" className="text-xs">{tr('repos.checkingSharingWithTheOwningServer')}</p>}
                 {sharing.error && <p role="status" className="text-xs">{sharing.error}</p>}
                 {loading ? (
-                    <div className="text-xs text-[#848484] py-2">{tr('common.loading')}</div>
+                    <div className="text-xs text-ink-faint py-2">{tr('common.loading')}</div>
                 ) : options.length === 0 ? (
-                    <div className="text-xs text-[#848484] py-2" data-testid="repo-group-no-repos">
+                    <div className="text-xs text-ink-faint py-2" data-testid="repo-group-no-repos">
                         {tr('repos.noRegisteredReposAvailableAddA')}
                     </div>
                 ) : (
                     <div
-                        className="border border-[#e0e0e0] dark:border-[#3c3c3c] rounded max-h-52 overflow-y-auto"
+                        className="border border-line dark:border-line-dark rounded max-h-52 overflow-y-auto"
                         data-testid="repo-group-member-list"
                     >
                         {options.map(option => (
@@ -324,7 +324,7 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
                             // every keystroke's click toggling the checkbox.
                             <div
                                 key={option.workspaceId}
-                                className="flex flex-col gap-0.5 px-3 py-1.5 hover:bg-[#f5f5f5] dark:hover:bg-[#2a2a2a] text-xs"
+                                className="flex flex-col gap-0.5 px-3 py-1.5 hover:bg-[#f5f5f5] dark:hover:bg-hover-dark-soft text-xs"
                             >
                                 <label
                                     className="flex flex-wrap items-center gap-2 cursor-pointer min-w-0"
@@ -338,7 +338,7 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
                                         onChange={() => toggleMember(option.workspaceId)}
                                         data-testid={`repo-group-member-check-${option.workspaceId}`}
                                     />
-                                    <span className="font-medium text-[#1e1e1e] dark:text-[#cccccc] break-words min-w-0">{option.name}</span>
+                                    <span className="font-medium text-ink dark:text-ink-dark break-words min-w-0">{option.name}</span>
                                     {option.staleReason && (
                                         <span
                                             data-testid="repo-group-stale-badge"
@@ -351,7 +351,7 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
                                         </span>
                                     )}
                                     {option.rootPath && (
-                                        <span className="text-[#848484] truncate min-w-0">{option.rootPath}</span>
+                                        <span className="text-ink-faint truncate min-w-0">{option.rootPath}</span>
                                     )}
                                 </label>
                                 {(sharing.access?.exclusiveWriter || conflicts.some(conflict => conflict.repoId === option.workspaceId)) && (
@@ -377,10 +377,10 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
                                             const value = e.target.value;
                                             setDescriptions(prev => ({ ...prev, [option.workspaceId]: value }));
                                         }}
-                                        className="ml-5 px-1.5 py-0.5 rounded border border-transparent bg-transparent text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#a0a0a0] dark:placeholder:text-[#6a6a6a] outline-none hover:border-[#e0e0e0] dark:hover:border-[#3c3c3c] focus:border-[#5b4bdb] focus:bg-white dark:focus:bg-[#1e1e1e]"
+                                        className="ml-5 px-1.5 py-0.5 rounded border border-transparent bg-transparent text-ink dark:text-ink-dark placeholder:text-[#a0a0a0] dark:placeholder:text-[#6a6a6a] outline-none hover:border-line dark:hover:border-line-dark focus:border-accent focus:bg-white dark:focus:bg-page-dark"
                                     />
                                     <label
-                                        className="ml-5 flex items-center gap-1.5 w-fit text-[11px] text-[#616161] dark:text-[#999] cursor-pointer"
+                                        className="ml-5 flex items-center gap-1.5 w-fit text-[11px] text-ink-soft dark:text-ink-dark-faint cursor-pointer"
                                         htmlFor={`repo-group-member-read-only-${option.workspaceId}`}
                                     >
                                         <input

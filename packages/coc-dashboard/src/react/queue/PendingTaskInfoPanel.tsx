@@ -41,7 +41,7 @@ export function PendingTaskInfoPanel({ task: sourceTask, workspaceId, sourceSele
 
     if (!task) {
         return (
-            <div className="flex items-center gap-2 text-[#848484] text-sm">
+            <div className="flex items-center gap-2 text-ink-faint text-sm">
                 <Spinner size="sm" />{' '}{tr('tasks.loadingTaskInfo')}
             </div>
         );
@@ -65,7 +65,7 @@ export function PendingTaskInfoPanel({ task: sourceTask, workspaceId, sourceSele
         <div className="pending-task-info space-y-5">
             <div className="flex items-center gap-2">
                 <span className="text-2xl">⏳</span>
-                <h2 className="text-lg font-semibold text-[#1e1e1e] dark:text-[#cccccc] m-0">{name}</h2>
+                <h2 className="text-lg font-semibold text-ink dark:text-ink-dark m-0">{name}</h2>
             </div>
 
             {/* Metadata grid */}
@@ -79,7 +79,7 @@ export function PendingTaskInfoPanel({ task: sourceTask, workspaceId, sourceSele
                 {effortTier && <MetaRow label={tr('tasks.effortTier')} value={effortTier} />}
                 {(providerBadgeProvider || (task.status === 'queued' && task.type === 'chat')) && (
                     <>
-                        <span className="text-[#848484]">{tr('tasks.provider')}</span>
+                        <span className="text-ink-faint">{tr('tasks.provider')}</span>
                         <span>{task.status === 'queued' && task.type === 'chat' && !task.payload?.processId && !task.payload?.resumedFrom
                             ? <QueuedTaskProvider task={task} workspaceId={workspaceId ?? task.repoId}
                                 sourceSelectionId={sourceSelectionId} sourceBaseUrl={sourceBaseUrl}
@@ -99,25 +99,25 @@ export function PendingTaskInfoPanel({ task: sourceTask, workspaceId, sourceSele
             {/* Resolved Prompt (async-loaded) */}
             {resolvedPrompt && (resolvedPrompt.resolvedPrompt || resolvedPrompt.planFileContent || resolvedPrompt.promptFileContent) && (
                 <details className="mt-4" data-testid="pending-task-resolved-prompt">
-                    <summary className="cursor-pointer text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{tr('tasks.fullPromptResolved')}</summary>
+                    <summary className="cursor-pointer text-sm font-semibold text-ink dark:text-ink-dark">{tr('tasks.fullPromptResolved')}</summary>
                     {resolvedPrompt.planFileContent && (
                         <div className="mt-2">
-                            <span className="text-xs text-[#848484] font-semibold">{tr('tasks.planFileContent')}</span>
-                            <pre className="max-h-96 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc] bg-[#f3f3f3] dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c] mt-1">
+                            <span className="text-xs text-ink-faint font-semibold">{tr('tasks.planFileContent')}</span>
+                            <pre className="max-h-96 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-ink dark:text-ink-dark bg-panel dark:bg-panel-dark border border-line dark:border-line-dark mt-1">
                                 {resolvedPrompt.planFileContent}
                             </pre>
                         </div>
                     )}
                     {resolvedPrompt.promptFileContent && (
                         <div className="mt-2">
-                            <span className="text-xs text-[#848484] font-semibold">{tr('tasks.promptFileContent')}</span>
-                            <pre className="max-h-96 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc] bg-[#f3f3f3] dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c] mt-1">
+                            <span className="text-xs text-ink-faint font-semibold">{tr('tasks.promptFileContent')}</span>
+                            <pre className="max-h-96 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-ink dark:text-ink-dark bg-panel dark:bg-panel-dark border border-line dark:border-line-dark mt-1">
                                 {resolvedPrompt.promptFileContent}
                             </pre>
                         </div>
                     )}
                     {resolvedPrompt.resolvedPrompt && !resolvedPrompt.planFileContent && !resolvedPrompt.promptFileContent && (
-                        <pre className="max-h-96 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc] bg-[#f3f3f3] dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c] mt-2">
+                        <pre className="max-h-96 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-ink dark:text-ink-dark bg-panel dark:bg-panel-dark border border-line dark:border-line-dark mt-2">
                             {resolvedPrompt.resolvedPrompt}
                         </pre>
                     )}

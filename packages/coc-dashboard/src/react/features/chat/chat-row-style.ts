@@ -12,14 +12,14 @@ export const CHAT_ROW_LAYOUT_CLASSES = cn(
     'grid items-center gap-2 px-4 py-2 md:px-3 md:py-1',
     'grid-cols-[10px_20px_minmax(0,1fr)_auto]',
     'text-[12.5px] min-h-[40px] md:min-h-0 md:h-[26px]',
-    'border-b border-[#e0e0e0]/60 dark:border-[#3c3c3c]/60',
+    'border-b border-line/60 dark:border-line-dark/60',
     'hover:bg-[#f5f5f5] dark:hover:bg-[#2a2a2b]',
 );
 
 /** Selected (open) row highlight, excluding multi-select. */
 export const CHAT_ROW_SELECTED_CLASSES = cn(
-    'bg-[#5b4bdb]/[0.08] dark:bg-[#8577f5]/[0.10] ring-2 ring-[#5b4bdb]/40 dark:ring-[#8577f5]/40',
-    'before:content-[""] before:absolute before:left-0 before:top-0 before:bottom-0 before:w-[2px] before:bg-[#5b4bdb] dark:before:bg-[#8577f5]',
+    'bg-accent/[0.08] dark:bg-accent-dark/[0.10] ring-2 ring-accent/40 dark:ring-accent-dark/40',
+    'before:content-[""] before:absolute before:left-0 before:top-0 before:bottom-0 before:w-[2px] before:bg-accent dark:before:bg-accent-dark',
 );
 
 /**
@@ -33,11 +33,11 @@ export function getChatRowModeBadgeClasses(modeKey: ChatRowModeKey, isGroupChild
         modeKey === 'ask' ? 'rounded-full' : 'rounded-[3px]',
         !isGroupChild && modeKey === 'ask' && 'text-amber-600 dark:text-amber-400 border-amber-400/70 dark:border-amber-500/60 bg-amber-50/60 dark:bg-amber-500/10',
         !isGroupChild && modeKey === 'auto' && 'text-emerald-600 dark:text-emerald-400 border-emerald-500/70 dark:border-emerald-500/60 bg-emerald-50/60 dark:bg-emerald-500/10',
-        !isGroupChild && modeKey === 'script' && 'text-[#1e1e1e] dark:text-[#dcdcdc] border-[#3c3c3c]/55 dark:border-[#9d9d9d]/45 bg-[#1e1e1e]/[0.06] dark:bg-[#dcdcdc]/[0.06]',
+        !isGroupChild && modeKey === 'script' && 'text-ink dark:text-[#dcdcdc] border-[#3c3c3c]/55 dark:border-[#9d9d9d]/45 bg-[#1e1e1e]/[0.06] dark:bg-[#dcdcdc]/[0.06]',
         !isGroupChild && modeKey === 'ralph' && 'text-purple-600 dark:text-purple-400 border-purple-500/70 dark:border-purple-500/60 bg-purple-50/60 dark:bg-purple-500/10',
         isGroupChild && modeKey === 'ask' && 'text-amber-600 dark:text-amber-400 border-amber-400/30 dark:border-amber-500/25 bg-transparent',
         isGroupChild && modeKey === 'auto' && 'text-emerald-600 dark:text-emerald-400 border-emerald-500/30 dark:border-emerald-500/25 bg-transparent',
-        isGroupChild && modeKey === 'script' && 'text-[#1e1e1e] dark:text-[#dcdcdc] border-[#3c3c3c]/25 dark:border-[#9d9d9d]/20 bg-transparent',
+        isGroupChild && modeKey === 'script' && 'text-ink dark:text-[#dcdcdc] border-[#3c3c3c]/25 dark:border-[#9d9d9d]/20 bg-transparent',
         isGroupChild && modeKey === 'ralph' && 'text-purple-600 dark:text-purple-400 border-purple-500/30 dark:border-purple-500/25 bg-transparent',
     );
 }

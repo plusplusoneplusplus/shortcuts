@@ -62,7 +62,7 @@ interface TooltipEntry {
 function TooltipCard({ label, entries }: { label: string; entries: TooltipEntry[] }) {
     return (
         <div
-            className="rounded-md border border-[#8884] bg-white dark:bg-[#252526] px-2.5 py-1.5 text-[11px] text-[#616161] dark:text-[#cccccc] shadow-md"
+            className="rounded-md border border-[#8884] bg-white dark:bg-panel-dark px-2.5 py-1.5 text-[11px] text-ink-soft dark:text-ink-dark shadow-md"
             data-testid="kusto-chart-tooltip"
         >
             <div className="mb-0.5 font-medium">{label}</div>
@@ -344,7 +344,7 @@ function RechartsChart({ rc, data, type, compact, hidden }: RechartsChartProps) 
                 <button
                     type="button"
                     onClick={resetZoom}
-                    className="absolute right-1 top-1 z-10 rounded-md border border-[#8884] bg-white dark:bg-[#252526] px-1.5 py-0.5 text-[10px] text-[#616161] dark:text-[#cccccc]"
+                    className="absolute right-1 top-1 z-10 rounded-md border border-[#8884] bg-white dark:bg-panel-dark px-1.5 py-0.5 text-[10px] text-ink-soft dark:text-ink-dark"
                     data-testid="kusto-chart-reset-zoom"
                 >
                     {tr('canvas.resetZoom')}
@@ -400,14 +400,14 @@ export function KustoChart({ columns, rows, config, compact = false }: KustoChar
 
     if (!config.y || config.y.length === 0) {
         return (
-            <div className="text-[11px] italic text-[#848484] text-center py-6" data-testid="kusto-chart-unconfigured">
+            <div className="text-[11px] italic text-ink-faint text-center py-6" data-testid="kusto-chart-unconfigured">
                 {tr('canvas.pickAYColumnToDraw')}
             </div>
         );
     }
     if (data.labels.length === 0) {
         return (
-            <div className="text-[11px] italic text-[#848484] text-center py-6" data-testid="kusto-chart-empty">
+            <div className="text-[11px] italic text-ink-faint text-center py-6" data-testid="kusto-chart-empty">
                 {tr('canvas.noDataToChart')}
             </div>
         );
@@ -419,7 +419,7 @@ export function KustoChart({ columns, rows, config, compact = false }: KustoChar
         return (
             <div data-testid="kusto-chart">
                 <div
-                    className="flex items-center justify-center text-[11px] italic text-[#848484]"
+                    className="flex items-center justify-center text-[11px] italic text-ink-faint"
                     style={{ height: compact ? COMPACT_CHART_HEIGHT : CHART_HEIGHT }}
                     data-testid="kusto-chart-loading"
                 >

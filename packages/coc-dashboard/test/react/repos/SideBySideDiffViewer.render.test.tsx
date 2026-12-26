@@ -49,8 +49,8 @@ describe('SideBySideDiffViewer — basic rendering', () => {
     it('outer container carries a readable base foreground for both modes', () => {
         render(<SideBySideDiffViewer diff={TWO_HUNK_DIFF} data-testid="sxs-diff" />);
         const cls = screen.getByTestId('sxs-diff').className;
-        expect(cls).toContain('text-[#1e1e1e]');
-        expect(cls).toContain('dark:text-[#cccccc]');
+        expect(cls).toContain('text-ink');
+        expect(cls).toContain('dark:text-ink-dark');
     });
 
     it('edit-group start rows have data-edit-start attribute', () => {
@@ -121,7 +121,7 @@ describe('SideBySideDiffViewer — color mapping', () => {
         const hasSomeContext = cols.some(el =>
             !el.className.includes('bg-[#fecaca]') &&
             !el.className.includes('bg-[#d1f7c4]') &&
-            !el.className.includes('bg-[#f0f0f0]')
+            !el.className.includes('bg-hover-soft')
         );
         expect(hasSomeContext).toBe(true);
     });
@@ -131,21 +131,21 @@ describe('SideBySideDiffViewer — color mapping', () => {
         const leftCols = Array.from(container.querySelectorAll<HTMLElement>('.w-1\\/2')).filter(
             el => !el.className.includes('border-l')
         );
-        const grayLeft = leftCols.find(el => el.className.includes('bg-[#f0f0f0]'));
+        const grayLeft = leftCols.find(el => el.className.includes('bg-hover-soft'));
         expect(grayLeft).toBeTruthy();
     });
 
     it('pure remove: left column shows removed line, right column is gray filler', () => {
         const { container } = render(<SideBySideDiffViewer diff={PURE_REMOVE_DIFF} />);
         const rightCols = Array.from(container.querySelectorAll<HTMLElement>('.w-1\\/2.border-l'));
-        const grayRight = rightCols.find(el => el.className.includes('bg-[#f0f0f0]'));
+        const grayRight = rightCols.find(el => el.className.includes('bg-hover-soft'));
         expect(grayRight).toBeTruthy();
     });
 
     it('empty filler cell renders non-breaking space', () => {
         const { container } = render(<SideBySideDiffViewer diff={PURE_ADD_DIFF} />);
         const leftCols = Array.from(container.querySelectorAll<HTMLElement>('.w-1\\/2')).filter(
-            el => !el.className.includes('border-l') && el.className.includes('bg-[#f0f0f0]')
+            el => !el.className.includes('border-l') && el.className.includes('bg-hover-soft')
         );
         expect(leftCols.length).toBeGreaterThan(0);
         // Content span should contain the NBSP character

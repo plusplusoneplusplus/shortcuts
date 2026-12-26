@@ -222,7 +222,7 @@ export const MonacoDiffCommentLayer = forwardRef<MonacoDiffCommentLayerHandle, M
         return (
             <>
                 {orphaned.length > 0 && (
-                    <div className="border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fff8e1] dark:bg-[#3a3000] text-xs" data-testid="monaco-comment-orphans">
+                    <div className="border-b border-line dark:border-line-dark bg-[#fff8e1] dark:bg-[#3a3000] text-xs" data-testid="monaco-comment-orphans">
                         <button
                             type="button"
                             className="w-full text-left px-3 py-1 text-[#6b5900] dark:text-[#e2c08d]"
@@ -352,7 +352,7 @@ function CommentThreadZone({ placement, expanded, onExpandedChange, onHeight, fo
         >
             <button
                 type="button"
-                className="text-[11px] text-[#616161] dark:text-[#999] hover:underline"
+                className="text-[11px] text-ink-soft dark:text-ink-dark-faint hover:underline"
                 onClick={() => onExpandedChange(comment.id, !expanded)}
                 aria-expanded={expanded}
                 data-testid="monaco-comment-thread-toggle"

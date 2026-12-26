@@ -30,14 +30,14 @@ export function ClassicDiffViewer({ viewMode, viewerRef, hideFileHeaders, ...pro
         : <UnifiedDiffViewer ref={viewerRef} hideFileHeaders={hideFileHeaders} {...props} />;
 }
 
-const NOTICE = 'flex items-center gap-2 px-4 py-2 text-xs bg-[#fff3cd] dark:bg-[#3a3000] border-t border-[#e0e0e0] dark:border-[#3c3c3c]';
+const NOTICE = 'flex items-center gap-2 px-4 py-2 text-xs bg-[#fff3cd] dark:bg-[#3a3000] border-t border-line dark:border-line-dark';
 
 export function DiffTruncationBanner({ totalLines, onLoadFull }: { totalLines: number; onLoadFull: () => void }) {
     return (
         <div className={NOTICE} data-testid="diff-truncation-banner">
             <span>{tr('git.diffTruncatedShowingFirst5000', { totalLines: totalLines.toLocaleString(locale) })}</span>
             <button
-                className="text-[#0366d6] dark:text-[#8577f5] underline hover:no-underline font-medium"
+                className="text-[#0366d6] dark:text-accent-dark underline hover:no-underline font-medium"
                 onClick={onLoadFull}
                 data-testid="load-full-diff-btn"
             >

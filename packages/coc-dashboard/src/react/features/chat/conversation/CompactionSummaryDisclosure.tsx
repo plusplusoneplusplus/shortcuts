@@ -30,7 +30,7 @@ export function CompactionSummaryDisclosure({ summary, wsId }: CompactionSummary
                 type="button"
                 className={cn(
                     'inline-flex items-center gap-1 bg-transparent border-none p-0 cursor-pointer',
-                    'text-[12px] text-[#6b7280] dark:text-[#9aa0a6] hover:text-[#1f2328] dark:hover:text-[#cccccc]',
+                    'text-[12px] text-[#6b7280] dark:text-[#9aa0a6] hover:text-gh-ink dark:hover:text-ink-dark',
                 )}
                 data-testid="compaction-summary-toggle"
                 aria-expanded={expanded}
@@ -42,8 +42,8 @@ export function CompactionSummaryDisclosure({ summary, wsId }: CompactionSummary
             {expanded && (
                 <div
                     className={cn(
-                        'mt-1.5 rounded border border-[#e0e0e0] dark:border-[#3c3c3c]',
-                        'bg-[#ffffff] dark:bg-[#1e1e1e] px-3 py-2 overflow-auto max-h-[360px]',
+                        'mt-1.5 rounded border border-line dark:border-line-dark',
+                        'bg-[#ffffff] dark:bg-page-dark px-3 py-2 overflow-auto max-h-[360px]',
                     )}
                     data-testid="compaction-summary-body"
                 >

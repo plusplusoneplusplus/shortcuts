@@ -144,7 +144,7 @@ function KindIcon({ kind }: { kind: 'builtin' | 'skill' }) {
             title={label}
             data-testid="slash-command-kind-icon"
             data-kind={kind}
-            className="shrink-0 flex items-center text-[#848484] dark:text-[#858585]"
+            className="shrink-0 flex items-center text-ink-faint dark:text-[#858585]"
         >
             {kind === 'builtin' ? <CommandGlyph /> : <SkillGlyph />}
         </span>
@@ -182,7 +182,7 @@ export function SlashCommandMenu({
             highlightIndex={highlightIndex}
             minWidth={320}
             maxWidth={560}
-            className="absolute z-50 rounded-lg border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] shadow-lg overflow-hidden text-sm"
+            className="absolute z-50 rounded-lg border border-line dark:border-line-dark bg-white dark:bg-page-dark shadow-lg overflow-hidden text-sm"
             style={{
                 bottom: position ? `calc(100% - ${position.top}px + 4px)` : '100%',
                 left: position?.left ?? 0,
@@ -191,7 +191,7 @@ export function SlashCommandMenu({
             testId="slash-command-menu"
         >
             <div
-                className="px-3 py-1.5 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fafafa] dark:bg-[#252526] text-[10px] font-semibold tracking-wider uppercase text-[#848484]"
+                className="px-3 py-1.5 border-b border-line dark:border-line-dark bg-[#fafafa] dark:bg-panel-dark text-[10px] font-semibold tracking-wider uppercase text-ink-faint"
                 data-testid="slash-command-menu-header"
             >
                 {tr('chat.slashCommands')}
@@ -207,12 +207,12 @@ export function SlashCommandMenu({
                             className={`px-3 py-1.5 cursor-pointer flex items-center gap-3 min-w-0 ${
                                 highlighted
                                     ? 'bg-[#eef3fb] dark:bg-[#37373d]'
-                                    : 'hover:bg-[#f5f5f5] dark:hover:bg-[#2a2d2e]'
+                                    : 'hover:bg-[#f5f5f5] dark:hover:bg-hover-dark'
                             }`}
                             onMouseDown={e => { e.preventDefault(); onSelect(skill.name); }}
                         >
                             <KindIcon kind={effectiveKind(skill)} />
-                            <span className="font-mono text-[13px] font-semibold text-[#1e1e1e] dark:text-[#d4d4d4] shrink-0">
+                            <span className="font-mono text-[13px] font-semibold text-ink dark:text-[#d4d4d4] shrink-0">
                                 /{skill.name}
                             </span>
                             {skill.args && (
@@ -221,14 +221,14 @@ export function SlashCommandMenu({
                                 </span>
                             )}
                             {skill.description && (
-                                <span className="text-xs text-[#616161] dark:text-[#9d9d9d] truncate min-w-0 flex-1">
+                                <span className="text-xs text-ink-soft dark:text-ink-dark-muted truncate min-w-0 flex-1">
                                     {skill.description}
                                 </span>
                             )}
                             {highlighted && (
                                 <span
                                     aria-hidden="true"
-                                    className="ml-auto shrink-0 text-[#848484] text-base leading-none"
+                                    className="ml-auto shrink-0 text-ink-faint text-base leading-none"
                                     data-testid="slash-command-menu-return"
                                     title={tr('chat.pressEnterToInsert')}
                                 >

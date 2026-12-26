@@ -34,9 +34,9 @@ function QueuedItem({ msg, onCancel }: QueuedItemProps) {
                 'queued-item flex flex-col',
                 'px-2.5 py-1.5 mb-1 last:mb-0',
                 'rounded border border-dashed',
-                'border-[#e5e7eb] dark:border-[#3c3c3c]',
-                'bg-[#fafafa] dark:bg-[#252526]',
-                'text-[12.5px] text-[#2c2f33] dark:text-[#cccccc]',
+                'border-[#e5e7eb] dark:border-line-dark',
+                'bg-[#fafafa] dark:bg-panel-dark',
+                'text-[12.5px] text-[#2c2f33] dark:text-ink-dark',
             )}
             data-testid="queued-item"
             data-status={msg.status}
@@ -56,7 +56,7 @@ function QueuedItem({ msg, onCancel }: QueuedItemProps) {
                             'queued-item-cancel shrink-0 inline-flex items-center justify-center',
                             'w-5 h-5 rounded-sm text-[11px] leading-none',
                             'text-[#6b7280] dark:text-[#9aa0a6]',
-                            'hover:bg-[#ffebe9] hover:text-[#cf222e]',
+                            'hover:bg-[#ffebe9] hover:text-gh-danger',
                             'dark:hover:bg-[#3a1a1a] dark:hover:text-[#f87171]',
                             'transition-colors',
                         )}

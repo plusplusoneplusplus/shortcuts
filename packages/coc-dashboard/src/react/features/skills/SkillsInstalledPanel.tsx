@@ -94,7 +94,7 @@ export function SkillsInstalledPanel() {
     }, [adminServer, expandedSkill]);
 
     if (loading) {
-        return <div className="p-4 text-sm text-[#848484]">{tr('skills.loadingGlobalSkills')}</div>;
+        return <div className="p-4 text-sm text-ink-faint">{tr('skills.loadingGlobalSkills')}</div>;
     }
 
     if (error && skills.length === 0) {
@@ -104,7 +104,7 @@ export function SkillsInstalledPanel() {
 
     if (skills.length === 0) {
         return (
-            <div className="p-4 text-sm text-[#848484]" data-testid="skills-installed-empty"><Tr k="skills.noGlobalSkillsFoundInstallOne" tags={{ b: <strong /> }} /></div>
+            <div className="p-4 text-sm text-ink-faint" data-testid="skills-installed-empty"><Tr k="skills.noGlobalSkillsFoundInstallOne" tags={{ b: <strong /> }} /></div>
         );
     }
 
@@ -112,7 +112,7 @@ export function SkillsInstalledPanel() {
         <div className="p-3">
             {error && <div role="alert" className="mb-2 text-sm text-red-600">{error}</div>}
             <div className="flex items-center justify-between mb-2">
-                <div className="text-xs text-[#848484]">{tr('skills.countGlobalSkillS', { count: skills.length })}</div>
+                <div className="text-xs text-ink-faint">{tr('skills.countGlobalSkillS', { count: skills.length })}</div>
                 <Button variant="ghost" size="sm" onClick={() => { loadSkills(); loadConfig(); }} disabled={loading} title={tr('skills.refreshInstalledSkills')} data-testid="skills-installed-refresh-btn">
                     <Tr k="skills.refresh" tags={{ span: <span className={loading ? 'inline-block animate-spin' : 'inline-block'} /> }} /></Button>
             </div>

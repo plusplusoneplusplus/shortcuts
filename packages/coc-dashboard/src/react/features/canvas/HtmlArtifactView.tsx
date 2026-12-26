@@ -47,7 +47,7 @@ export function HtmlArtifactView({ source, sourceHtml, title }: HtmlArtifactView
     const tab = (value: typeof surface, label: string) => (
         <button
             type="button"
-            className={`px-2 py-0.5 text-[11px] max-md:min-h-10 max-md:min-w-10 ${surface === value ? 'bg-[#5b4bdb] text-white' : 'text-[#616161] dark:text-[#cccccc]'}`}
+            className={`px-2 py-0.5 text-[11px] max-md:min-h-10 max-md:min-w-10 ${surface === value ? 'bg-accent text-white' : 'text-ink-soft dark:text-ink-dark'}`}
             onClick={() => setSurface(value)}
             data-testid={`html-artifact-${value}`}
         >
@@ -56,9 +56,9 @@ export function HtmlArtifactView({ source, sourceHtml, title }: HtmlArtifactView
     );
     return (
         <div className="flex h-full min-h-[200px] flex-col" data-testid="html-artifact-view">
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-[#e0e0e0] px-3 py-1.5 dark:border-[#474749]">
-                <span className="min-w-0 flex-[1_1_10rem] text-[10px] text-[#848484]" data-testid="html-artifact-notice">{tr('canvas.sandboxedScriptsRunWithoutNetworkOr')}</span>
-                <div className="flex shrink-0 overflow-hidden rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c]">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-line px-3 py-1.5 dark:border-[#474749]">
+                <span className="min-w-0 flex-[1_1_10rem] text-[10px] text-ink-faint" data-testid="html-artifact-notice">{tr('canvas.sandboxedScriptsRunWithoutNetworkOr')}</span>
+                <div className="flex shrink-0 overflow-hidden rounded-md border border-line dark:border-line-dark">
                     {tab('source', tr('canvas.source'))}
                     {tab('rendered', tr('canvas.rendered'))}
                 </div>

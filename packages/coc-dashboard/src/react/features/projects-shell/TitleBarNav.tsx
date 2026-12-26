@@ -57,7 +57,7 @@ export function useHistoryAvailability(): { canGoBack: boolean; canGoForward: bo
     return state;
 }
 
-const BUTTON = 'flex h-7 w-7 flex-none items-center justify-center rounded-md text-[#616161] hover:bg-[#e4e4e4] hover:text-[#1e1e1e] disabled:pointer-events-none disabled:opacity-40 dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e] dark:hover:text-[#e0e0e0]';
+const BUTTON = 'flex h-7 w-7 flex-none items-center justify-center rounded-md text-ink-soft hover:bg-[#e4e4e4] hover:text-ink disabled:pointer-events-none disabled:opacity-40 dark:text-ink-dark-soft dark:hover:bg-hover-dark dark:hover:text-[#e0e0e0]';
 
 function Glyph({ name }: { name: 'sidebar' | 'back' | 'forward' }) {
     return (

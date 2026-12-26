@@ -13,7 +13,7 @@ import { toTokenUsage } from '../../api/usageStats';
 import { chatHash, projectHash, withPanelThread, type ShellProject } from './projectsModel';
 import { locale, tr } from '../../../i18n';
 
-const MUTED = 'text-[12px] text-[#616161] dark:text-[#a0a0a0]';
+const MUTED = 'text-[12px] text-ink-soft dark:text-ink-dark-soft';
 const RANGES = [{ days: 7, label: tr('projects.last7Days') }, { days: 30, label: tr('projects.last30Days') }, { days: 0, label: tr('projects.allTime') }] as const;
 /** Threads shown before "Show all". */
 const TOP_THREADS = 10;
@@ -134,11 +134,11 @@ export function ProjectUsageSection({ project, onClose }: { project: ShellProjec
         <div className="flex flex-col gap-3" data-testid="project-settings-usage">
             <div className="flex items-center justify-between gap-3">
                 <h3 className="m-0 text-[14px] font-semibold">{tr('projects.usage')}</h3>
-                <div role="group" aria-label={tr('projects.period')} className="flex rounded-lg border border-[#d4d4d4] p-0.5 dark:border-[#3c3c3c]">
+                <div role="group" aria-label={tr('projects.period')} className="flex rounded-lg border border-[#d4d4d4] p-0.5 dark:border-line-dark">
                     {RANGES.map(r => (
                         <button key={r.days} type="button" onClick={() => setDays(r.days)} aria-pressed={days === r.days}
                             data-testid={`project-usage-range-${r.days}`}
-                            className={cn('tap-target rounded-md px-2.5 py-0.5 text-[12px]', days === r.days ? 'bg-[#ececec] font-semibold dark:bg-[#2d2d2d]' : 'text-[#616161] dark:text-[#a0a0a0]')}>
+                            className={cn('tap-target rounded-md px-2.5 py-0.5 text-[12px]', days === r.days ? 'bg-[#ececec] font-semibold dark:bg-raised-dark' : 'text-ink-soft dark:text-ink-dark-soft')}>
                             {r.label}
                         </button>
                     ))}
@@ -221,7 +221,7 @@ export function ProjectUsageSection({ project, onClose }: { project: ShellProjec
                                                 <td className="max-w-0 py-1 pr-2">
                                                     <div className="flex min-w-0 items-baseline">
                                                         <a href={usageThreadHash(project, t, t.linkId ? linkChat.get(t.linkId) : undefined)} onClick={onClose}
-                                                            className="min-w-0 truncate text-[#5b4bdb] no-underline hover:underline dark:text-[#8577f5]"
+                                                            className="min-w-0 truncate text-accent no-underline hover:underline dark:text-accent-dark"
                                                             title={[t.projectChat ? `${name}: ${t.title}` : name, where].filter(Boolean).join(' ')}
                                                             data-testid="project-usage-thread-name">
                                                             {name}
@@ -248,7 +248,7 @@ export function ProjectUsageSection({ project, onClose }: { project: ShellProjec
                         )}
                         {threads.length > TOP_THREADS && (
                             <button type="button" onClick={() => setShowAll(v => !v)} data-testid="project-usage-show-all"
-                                className="self-start text-[12px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]">
+                                className="self-start text-[12px] text-accent hover:underline dark:text-accent-dark">
                                 {showAll ? tr('projects.showFewer') : tr('projects.showAllCountChats', { count: threads.length })}
                             </button>
                         )}
@@ -274,7 +274,7 @@ function Cost({ usd }: { usd: number | undefined }) {
 
 function Stat({ label, value, detail, note, testId }: { label: string; value: string; detail?: string; note?: string; testId?: string }) {
     return (
-        <div className="rounded-lg border border-[#e5e5e5] px-3 py-2 dark:border-[#3c3c3c]" data-testid={testId}>
+        <div className="rounded-lg border border-[#e5e5e5] px-3 py-2 dark:border-line-dark" data-testid={testId}>
             <div className={MUTED}>{label}</div>
             <div className="text-[16px] font-semibold tabular-nums">
                 {value}{detail && <span className={cn('ml-1 text-[12px] font-normal', MUTED)}>{detail}</span>}

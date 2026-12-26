@@ -248,8 +248,8 @@ export function BranchPickerModal({
             {/* Dialog */}
             <div
                 className={anchored
-                    ? `${inline ? 'relative' : 'absolute'} bg-white dark:bg-[#252526] rounded-md shadow-xl border border-[#d0d0d0] dark:border-[#454545] flex flex-col max-h-[min(60vh,420px)] text-xs`
-                    : 'relative z-10 w-full max-w-lg bg-white dark:bg-[#252526] rounded-lg shadow-2xl border border-[#e0e0e0] dark:border-[#3c3c3c] flex flex-col max-h-[70vh]'}
+                    ? `${inline ? 'relative' : 'absolute'} bg-white dark:bg-panel-dark rounded-md shadow-xl border border-line-strong dark:border-[#454545] flex flex-col max-h-[min(60vh,420px)] text-xs`
+                    : 'relative z-10 w-full max-w-lg bg-white dark:bg-panel-dark rounded-lg shadow-2xl border border-line dark:border-line-dark flex flex-col max-h-[70vh]'}
                 style={dropdownStyle}
                 data-testid="branch-picker-modal"
                 role="dialog"
@@ -257,8 +257,8 @@ export function BranchPickerModal({
                 onKeyDown={handleKeyDown}
             >
                 {/* Header */}
-                <div className={`flex items-center gap-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c] ${anchored ? 'px-2.5 py-1.5' : 'px-4 py-3'}`}>
-                    <svg className="w-4 h-4 text-[#616161] dark:text-[#999] flex-shrink-0" viewBox="0 0 16 16" fill="currentColor">
+                <div className={`flex items-center gap-2 border-b border-line dark:border-line-dark ${anchored ? 'px-2.5 py-1.5' : 'px-4 py-3'}`}>
+                    <svg className="w-4 h-4 text-ink-soft dark:text-ink-dark-faint flex-shrink-0" viewBox="0 0 16 16" fill="currentColor">
                         <path fillRule="evenodd" d="M11.75 2.5a.75.75 0 100 1.5.75.75 0 000-1.5zm-2.25.75a2.25 2.25 0 113 2.122V6A2.5 2.5 0 0110 8.5H6A1.5 1.5 0 004.5 10v.128a2.251 2.251 0 11-1.5 0V5.372a2.25 2.25 0 111.5 0v1.836A2.993 2.993 0 016 6.5h4a1 1 0 001-1v-.628A2.25 2.25 0 019.5 3.25zM4.25 12a.75.75 0 100 1.5.75.75 0 000-1.5zM3.5 3.25a.75.75 0 111.5 0 .75.75 0 01-1.5 0z" />
                     </svg>
                     <input
@@ -269,7 +269,7 @@ export function BranchPickerModal({
                         aria-expanded="true"
                         aria-controls={listId}
                         aria-activedescendant={!isLoading && branches[focusedIndex] ? `${listId}-${focusedIndex}` : undefined}
-                        className={`flex-1 bg-transparent text-[#1e1e1e] dark:text-[#ccc] placeholder-[#999] outline-none ${anchored ? 'text-xs' : 'text-sm'}`}
+                        className={`flex-1 bg-transparent text-ink dark:text-ink-dark placeholder-[#999] outline-none ${anchored ? 'text-xs' : 'text-sm'}`}
                         placeholder={tr('git.searchBranches')}
                         value={query}
                         onChange={e => { requestGeneration.current++; setIsLoading(true); setQuery(e.target.value); }}
@@ -278,7 +278,7 @@ export function BranchPickerModal({
                         aria-label={tr('git.searchBranches2')}
                     />
                     <button
-                        className="text-[#616161] dark:text-[#999] hover:text-[#1e1e1e] dark:hover:text-[#ccc]"
+                        className="text-ink-soft dark:text-ink-dark-faint hover:text-ink dark:hover:text-ink-dark"
                         onClick={onClose}
                         aria-label={tr('common.close')}
                         data-testid="branch-picker-close"
@@ -291,7 +291,7 @@ export function BranchPickerModal({
 
                 {error && (
                     <div
-                        className="px-4 py-2 text-xs text-[#d32f2f] dark:text-[#f48771] bg-[#fdecea] dark:bg-[#3c2020] border-b border-[#e0e0e0] dark:border-[#3c3c3c]"
+                        className="px-4 py-2 text-xs text-danger dark:text-danger-dark bg-[#fdecea] dark:bg-[#3c2020] border-b border-line dark:border-line-dark"
                         role="alert"
                         data-testid="branch-picker-error"
                     >
@@ -333,18 +333,18 @@ export function BranchPickerModal({
                                 className={`flex items-center gap-2 cursor-pointer select-none ${anchored ? 'px-2.5 py-1 text-xs' : 'px-4 py-2 text-sm'} ${
                                     isFocused
                                         ? 'bg-[#e5e2fb] dark:bg-[#2a3a5c]'
-                                        : 'hover:bg-[#f5f5f5] dark:hover:bg-[#2a2d2e]'
+                                        : 'hover:bg-[#f5f5f5] dark:hover:bg-hover-dark'
                                 }`}
                                 onClick={() => handleSwitch(branch.name)}
                                 onMouseEnter={() => setFocusedIndex(idx)}
                                 data-testid={`branch-item-${branch.name}`}
                             >
                                 {/* Current branch indicator */}
-                                <span className={`w-4 flex-shrink-0 text-center ${isCurrent ? 'text-[#16825d]' : ''}`}>
+                                <span className={`w-4 flex-shrink-0 text-center ${isCurrent ? 'text-success' : ''}`}>
                                     {isCurrent ? '✓' : ''}
                                 </span>
                                 <span className="min-w-0 flex flex-col">
-                                    <span className={`font-mono truncate ${isCurrent ? 'font-semibold text-[#16825d]' : 'text-[#1e1e1e] dark:text-[#ccc]'}`}>
+                                    <span className={`font-mono truncate ${isCurrent ? 'font-semibold text-success' : 'text-ink dark:text-ink-dark'}`}>
                                         {branch.name}
                                     </span>
                                     {anchored && branch.lastCommitSubject && (
@@ -354,7 +354,7 @@ export function BranchPickerModal({
                                     )}
                                 </span>
                                 {isCurrent && (
-                                    <span className="ml-auto text-xs text-[#16825d] flex-shrink-0" data-testid="branch-current-badge">
+                                    <span className="ml-auto text-xs text-success flex-shrink-0" data-testid="branch-current-badge">
                                         {tr('git.current')}
                                     </span>
                                 )}
@@ -367,9 +367,9 @@ export function BranchPickerModal({
                 </ul>
 
                 {hasMore && !isLoading && (
-                    <div className="px-4 py-2 border-t border-[#e0e0e0] dark:border-[#3c3c3c]">
+                    <div className="px-4 py-2 border-t border-line dark:border-line-dark">
                         <button
-                            className="w-full text-xs text-[#5b4bdb] hover:underline py-1 disabled:opacity-50"
+                            className="w-full text-xs text-accent hover:underline py-1 disabled:opacity-50"
                             onClick={handleLoadMore}
                             disabled={isLoadingMore || isSwitching}
                             data-testid="branch-picker-load-more"
@@ -381,7 +381,7 @@ export function BranchPickerModal({
 
                 {/* Switching spinner */}
                 {isSwitching && (
-                    <div className="px-4 py-2 text-xs text-[#999] border-t border-[#e0e0e0] dark:border-[#3c3c3c]" role="status" data-testid="branch-picker-switching">
+                    <div className="px-4 py-2 text-xs text-[#999] border-t border-line dark:border-line-dark" role="status" data-testid="branch-picker-switching">
                         {actionBusyLabel}
                     </div>
                 )}

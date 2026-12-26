@@ -102,7 +102,7 @@ function shortReason(reason: string): string {
 }
 
 function ServersPageLink() {
-    return <a href="#servers" className="shrink-0 underline hover:text-[#616161] dark:hover:text-[#cccccc]">{tr('projects.serversPage')}</a>;
+    return <a href="#servers" className="shrink-0 underline hover:text-ink-soft dark:hover:text-ink-dark">{tr('projects.serversPage')}</a>;
 }
 
 export interface RemoteSectionState {
@@ -145,13 +145,13 @@ export function RemoteSectionBoundary({ section, onRetry, children }: {
 export function ServerOfflineNote({ label, state, className }: { label: string; state: RemoteSectionState; className?: string }) {
     return (
         <div role="alert" data-testid="projects-section-offline"
-            className={`flex items-start gap-2 text-[12px] text-[#616161] dark:text-[#a0a0a0] ${className ?? ''}`}>
+            className={`flex items-start gap-2 text-[12px] text-ink-soft dark:text-ink-dark-soft ${className ?? ''}`}>
             <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
                 {state.retrying ? tr('projects.reconnecting') : <>{tr('projects.cantReachLabel', { label })}{state.reason && <>: {shortReason(state.reason)} <ServersPageLink /></>}</>}
             </span>
             {!state.retrying && (
                 <button type="button" onClick={state.retry} data-testid="projects-section-retry"
-                    className="shrink-0 rounded px-1.5 text-[#5b4bdb] hover:underline dark:text-[#8577f5]">
+                    className="shrink-0 rounded px-1.5 text-accent hover:underline dark:text-accent-dark">
                     {tr('projects.tryAgain')}
                 </button>
             )}
@@ -188,7 +188,7 @@ export function ProjectServerOfflineBanner({ project, onRetry }: {
                 </>}
             </span>
             {onRetry && !retrying && (
-                <button type="button" onClick={retry} data-testid="project-server-offline-retry" className="shrink-0 rounded px-1.5 text-[#5b4bdb] underline dark:text-[#8577f5]">{tr('projects.tryAgain')}</button>
+                <button type="button" onClick={retry} data-testid="project-server-offline-retry" className="shrink-0 rounded px-1.5 text-accent underline dark:text-accent-dark">{tr('projects.tryAgain')}</button>
             )}
         </div>
     );

@@ -12,24 +12,24 @@ export function CommitMobileSelectionBar({ selectedCount, onClear, onActions }: 
 }) {
     return (
         <div
-            className="flex items-center gap-2 px-3 py-2 bg-[#f0f9ff] dark:bg-[#1a2733] border-b border-[#e0e0e0] dark:border-[#3c3c3c] sticky top-0 z-20"
+            className="flex items-center gap-2 px-3 py-2 bg-[#f0f9ff] dark:bg-[#1a2733] border-b border-line dark:border-line-dark sticky top-0 z-20"
             data-testid="commit-mobile-selection-bar"
         >
             <button
                 type="button"
-                className="w-7 h-7 rounded text-sm text-[#616161] dark:text-[#ccc] hover:bg-[#e5e2fb] dark:hover:bg-[#243447]"
+                className="w-7 h-7 rounded text-sm text-ink-soft dark:text-ink-dark hover:bg-[#e5e2fb] dark:hover:bg-[#243447]"
                 aria-label={tr('git.clearCommitSelection')}
                 onClick={onClear}
                 data-testid="commit-mobile-selection-cancel"
             >
                 ✕
             </button>
-            <span className="text-xs font-medium text-[#1e1e1e] dark:text-[#ccc]" data-testid="commit-mobile-selection-count">
+            <span className="text-xs font-medium text-ink dark:text-ink-dark" data-testid="commit-mobile-selection-count">
                 {tr('git.selectedCountSelected', { selectedCount })}
             </span>
             <button
                 type="button"
-                className="ml-auto px-2.5 py-1.5 rounded text-xs font-medium text-[#5b4bdb] dark:text-[#8577f5] hover:bg-[#e5e2fb] dark:hover:bg-[#243447]"
+                className="ml-auto px-2.5 py-1.5 rounded text-xs font-medium text-accent dark:text-accent-dark hover:bg-[#e5e2fb] dark:hover:bg-[#243447]"
                 onClick={onActions}
                 data-testid="commit-mobile-selection-actions"
             >

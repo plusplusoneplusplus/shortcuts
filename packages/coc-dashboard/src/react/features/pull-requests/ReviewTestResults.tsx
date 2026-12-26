@@ -37,7 +37,7 @@ export function ScoreTable({ rows }: { rows: Array<{ name: string; score: Review
             </thead>
             <tbody>
                 {rows.map(({ name, score }) => (
-                    <tr key={name} className={`border-t border-gray-200 dark:border-gray-700 ${score.isClearlyBest ? 'bg-[#5b4bdb]/10 font-semibold' : ''}`} data-testid="review-testing-score">
+                    <tr key={name} className={`border-t border-gray-200 dark:border-gray-700 ${score.isClearlyBest ? 'bg-accent/10 font-semibold' : ''}`} data-testid="review-testing-score">
                         <td className="px-4 py-2">{name}</td>
                         <td className={cell}>{score.bugs ? tr('reviewTesting.ofBugs', { caught: score.caughtBugs, bugs: score.bugs }) : '–'}</td>
                         <td className={cell}>{alarmsPer(score)}</td>

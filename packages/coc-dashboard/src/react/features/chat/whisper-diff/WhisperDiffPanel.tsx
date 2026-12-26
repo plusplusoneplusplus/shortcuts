@@ -70,7 +70,7 @@ export function WhisperDiffPanel({ state, workspaceRootPath, onClose, createDiff
     ]);
 
     return (
-        <div className="flex flex-col h-full min-h-0 overflow-hidden bg-white dark:bg-[#1e1e1e]" data-testid="whisper-diff-panel">
+        <div className="flex flex-col h-full min-h-0 overflow-hidden bg-white dark:bg-page-dark" data-testid="whisper-diff-panel">
             <ReviewFiles
                 key={identity}
                 identity={identity}
@@ -121,10 +121,10 @@ function WhisperFileDiff({ entry, context, workspaceId, createDiffEditor }: {
 
     return (
         <div className="flex flex-col flex-1 min-h-0 min-w-0" data-testid="whisper-diff-file" data-path={entry.file.path} data-content={content.kind}>
-            <div className="flex items-center gap-2 px-2 py-1 border-b border-[#e0e0e0] dark:border-[#3c3c3c]" data-testid="whisper-diff-file-header">
+            <div className="flex items-center gap-2 px-2 py-1 border-b border-line dark:border-line-dark" data-testid="whisper-diff-file-header">
                 <span className="flex min-w-0 flex-1 items-baseline gap-2 text-xs font-mono" title={entry.sourcePath}>
                     <strong className="truncate font-medium">{name}</strong>
-                    <span className="truncate text-[10px] text-[#848484]">{directory}</span>
+                    <span className="truncate text-[10px] text-ink-faint">{directory}</span>
                 </span>
                 {showEditor && <DiffViewToggle mode={viewMode} onChange={setViewMode} />}
                 {showEditor && <DiffWordWrapToggle />}
@@ -134,7 +134,7 @@ function WhisperFileDiff({ entry, context, workspaceId, createDiffEditor }: {
                     <DiffEngineFallbackBanner reason="editorFailed" onRetry={() => setAttempt(value => value + 1)} />
                 )}
                 {content.kind === 'patch' && (
-                    <div role="note" className="shrink-0 px-2 py-1 text-xs text-[#616161] dark:text-[#bbb]" data-testid="whisper-diff-patch-only">
+                    <div role="note" className="shrink-0 px-2 py-1 text-xs text-ink-soft dark:text-[#bbb]" data-testid="whisper-diff-patch-only">
                         {tr('chat.onlyTheEditedSnippetsWereCaptured')}
                     </div>
                 )}

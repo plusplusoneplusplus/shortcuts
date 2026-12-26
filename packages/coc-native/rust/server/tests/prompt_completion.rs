@@ -3,8 +3,7 @@
 //! suggested is compared with Node's by coc's
 //! `test/conformance/rust-front-prompt-completion.conformance.test.ts`.
 
-mod common;
-
+use crate::common;
 use bytes::Bytes;
 use coc_base::service_owner::ServiceOwners;
 use coc_base::store_owner::StoreOwners;

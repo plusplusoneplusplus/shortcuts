@@ -4,14 +4,13 @@
 //! ones. Linux only: stopping reads `/proc`.
 #![cfg(target_os = "linux")]
 
-mod common;
-
 use std::collections::HashMap;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::common::{node_answering, NodeAnswer};
 use async_trait::async_trait;
 use base64::prelude::{Engine, BASE64_STANDARD};
 use coc_native_core::ralph::json::Js;
@@ -28,7 +27,6 @@ use coc_server::sandbox_wsl::SandboxWsl;
 use coc_server::turn_guard::{Approvals, Guard};
 use coc_server::turns::Turn;
 use coc_server::wsl_agent::{WslAgents, WslSettings};
-use common::{node_answering, NodeAnswer};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha512};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};

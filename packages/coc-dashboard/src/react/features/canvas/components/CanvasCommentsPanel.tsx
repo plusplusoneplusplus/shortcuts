@@ -77,15 +77,15 @@ export function CanvasCommentsPanel({
 
     return (
         <aside
-            className="flex flex-col w-72 max-w-[45%] shrink-0 min-h-0 border-l border-[#e0e0e0] dark:border-[#474749] bg-[#f5f5f5] dark:bg-[#252526]"
+            className="flex flex-col w-72 max-w-[45%] shrink-0 min-h-0 border-l border-line dark:border-[#474749] bg-[#f5f5f5] dark:bg-panel-dark"
             data-testid="canvas-panel-comments"
         >
-            <div className="flex items-center gap-1.5 px-3 py-2 text-[12px] font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
+            <div className="flex items-center gap-1.5 px-3 py-2 text-[12px] font-semibold text-ink dark:text-ink-dark">
                 <span className="flex-1 truncate">{tr('canvas.comments')}</span>
                 {onSend && openComments.length > 0 && (
                     <button
                         type="button"
-                        className="px-2 py-0.5 rounded text-[11px] font-semibold text-white bg-[#5b4bdb] hover:bg-[#4a3bcc] dark:bg-[#8577f5] disabled:opacity-40"
+                        className="px-2 py-0.5 rounded text-[11px] font-semibold text-white bg-accent hover:bg-accent-strong dark:bg-accent-dark disabled:opacity-40"
                         disabled={sending}
                         onClick={onSend}
                         data-testid="canvas-panel-send-comments"
@@ -110,9 +110,9 @@ export function CanvasCommentsPanel({
 
             <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col gap-1.5 px-2 pb-2">
                 {commentAnchor !== null && (
-                    <div className="rounded-md border border-[#5b4bdb] dark:border-[#8577f5] bg-white dark:bg-[#1e1e1e] p-2" data-testid="canvas-panel-comment-compose">
+                    <div className="rounded-md border border-accent dark:border-accent-dark bg-white dark:bg-page-dark p-2" data-testid="canvas-panel-comment-compose">
                         {commentAnchor && (
-                            <div className="text-[11px] italic text-[#848484] border-l-2 border-amber-400 pl-1.5 mb-1.5 line-clamp-2">“{commentAnchor}”</div>
+                            <div className="text-[11px] italic text-ink-faint border-l-2 border-amber-400 pl-1.5 mb-1.5 line-clamp-2">“{commentAnchor}”</div>
                         )}
                         <textarea
                             className="w-full text-[12px] p-1 rounded bg-transparent outline-none resize-none"
@@ -128,13 +128,13 @@ export function CanvasCommentsPanel({
                             data-testid="canvas-panel-comment-input"
                         />
                         <div className="flex justify-end gap-2 mt-1">
-                            <button type="button" className="text-[11px] px-2 py-0.5 rounded text-[#616161] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]"
+                            <button type="button" className="text-[11px] px-2 py-0.5 rounded text-ink-soft dark:text-ink-dark hover:bg-hover dark:hover:bg-raised-dark"
                                 onClick={onCancelComment}>
                                 {tr('common.cancel')}
                             </button>
                             <button
                                 type="button"
-                                className="text-[11px] px-2 py-0.5 rounded font-semibold text-white bg-[#5b4bdb] hover:bg-[#4a3bcc] dark:bg-[#8577f5] disabled:opacity-40"
+                                className="text-[11px] px-2 py-0.5 rounded font-semibold text-white bg-accent hover:bg-accent-strong dark:bg-accent-dark disabled:opacity-40"
                                 disabled={!commentDraft.trim()}
                                 onClick={onSubmitComment}
                                 data-testid="canvas-panel-comment-submit"
@@ -148,7 +148,7 @@ export function CanvasCommentsPanel({
                 {unresolved.map(card)}
 
                 {comments.length === 0 && commentAnchor === null && (
-                    <div className="flex flex-col items-center justify-center gap-2 py-10 text-[12px] text-[#848484]" data-testid="canvas-panel-comments-empty">
+                    <div className="flex flex-col items-center justify-center gap-2 py-10 text-[12px] text-ink-faint" data-testid="canvas-panel-comments-empty">
                         <CommentIcon />
                         <span>{tr('canvas.noCommentsYet')}</span>
                         <span className="text-[11px] text-center px-4">{tr('canvas.selectTextToCommentOnIt')}</span>
@@ -159,7 +159,7 @@ export function CanvasCommentsPanel({
                     <>
                         <button
                             type="button"
-                            className="self-start px-1 py-1 text-[11px] text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]"
+                            className="self-start px-1 py-1 text-[11px] text-ink-faint hover:text-ink dark:hover:text-ink-dark"
                             onClick={() => setShowResolved(v => !v)}
                             aria-expanded={showResolved}
                             data-testid="canvas-panel-resolved-toggle"

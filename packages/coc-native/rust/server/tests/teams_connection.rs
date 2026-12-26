@@ -1,11 +1,14 @@
 //! The Teams channel bridge against a made-up Microsoft Graph and a fake Node
 //! server: nothing here reaches Teams or a credential store.
 
-mod common;
-
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::common::graph::{
+    network, page, post, sign_in, Graph, AFTER, BEFORE, CHANNELS, ME, POSTS, SEND, TEAMS, TENANT,
+};
+use crate::common::microsoft::Microsoft;
+use crate::common::{Answers, Front, NodeAnswer};
 use auth::Account;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process_ops::{insert_process_json, register_workspace_json};
@@ -15,11 +18,6 @@ use coc_server::teams_answers::{SendFailure, Target, TeamsChannel};
 use coc_server::teams_chats::client::Network;
 use coc_server::teams_connection::{Pace, TeamsConnection};
 use coc_server::teams_sign_in::TeamsSignIn;
-use common::graph::{
-    network, page, post, sign_in, Graph, AFTER, BEFORE, CHANNELS, ME, POSTS, SEND, TEAMS, TENANT,
-};
-use common::microsoft::Microsoft;
-use common::{Answers, Front, NodeAnswer};
 use serde_json::{json, Value};
 
 /// What Node has and does.

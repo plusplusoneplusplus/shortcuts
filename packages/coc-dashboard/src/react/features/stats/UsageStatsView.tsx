@@ -144,19 +144,19 @@ function UsageCell({
     return (
         <span title={tooltip} className="cursor-default inline-flex flex-col gap-0.5 leading-snug">
             <span>
-                <span className="text-[#1e1e1e] dark:text-[#cccccc]">{tr('models.inputTokensTotal', { inputTokens: fmt(usage.inputTokens) })}</span>
-                <span className="text-[#616161] dark:text-[#a0a0a0]">{' '}{tr('models.cachedInputTokensCached', { cachedInputTokens: fmt(cachedInputTokens) })}</span>
-                <span className="text-[#616161] dark:text-[#a0a0a0]">{' '}{tr('models.newInputTokensNew', { newInputTokens: fmt(newInputTokens) })}</span>
+                <span className="text-ink dark:text-ink-dark">{tr('models.inputTokensTotal', { inputTokens: fmt(usage.inputTokens) })}</span>
+                <span className="text-ink-soft dark:text-ink-dark-soft">{' '}{tr('models.cachedInputTokensCached', { cachedInputTokens: fmt(cachedInputTokens) })}</span>
+                <span className="text-ink-soft dark:text-ink-dark-soft">{' '}{tr('models.newInputTokensNew', { newInputTokens: fmt(newInputTokens) })}</span>
             </span>
             <span>
-                <span className="text-[#1e1e1e] dark:text-[#cccccc]">{tr('models.outputTokensOut', { outputTokens: fmt(usage.outputTokens) })}</span>
-                <span className="text-[#616161] dark:text-[#a0a0a0]">{' '}{tr('models.cacheWriteTokensCacheWrite', { cacheWriteTokens: fmt(usage.cacheWriteTokens) })}</span>
+                <span className="text-ink dark:text-ink-dark">{tr('models.outputTokensOut', { outputTokens: fmt(usage.outputTokens) })}</span>
+                <span className="text-ink-soft dark:text-ink-dark-soft">{' '}{tr('models.cacheWriteTokensCacheWrite', { cacheWriteTokens: fmt(usage.cacheWriteTokens) })}</span>
                 {displayedCost && (
                     // Some usage has no price, so the sum is a floor, not the total.
-                    <span className="text-[#616161] dark:text-[#a0a0a0]">{' '}{tr('models.usdValue', { value: usage.pricingUnavailable ? tr('models.displayedCostUnpriced', { displayedCost }) : displayedCost })}</span>
+                    <span className="text-ink-soft dark:text-ink-dark-soft">{' '}{tr('models.usdValue', { value: usage.pricingUnavailable ? tr('models.displayedCostUnpriced', { displayedCost }) : displayedCost })}</span>
                 )}
                 {pricingUnavailable && (
-                    <span className="text-[#616161] dark:text-[#a0a0a0]">{' '}{tr('models.usdPricingUnavailable')}</span>
+                    <span className="text-ink-soft dark:text-ink-dark-soft">{' '}{tr('models.usdPricingUnavailable')}</span>
                 )}
             </span>
         </span>
@@ -164,8 +164,8 @@ function UsageCell({
 }
 
 const thClass =
-    'px-3 py-2 text-left font-semibold text-xs text-[#616161] dark:text-[#a0a0a0] ' +
-    'uppercase border-b border-[#e0e0e0] dark:border-[#3c3c3c] whitespace-nowrap';
+    'px-3 py-2 text-left font-semibold text-xs text-ink-soft dark:text-ink-dark-soft ' +
+    'uppercase border-b border-line dark:border-line-dark whitespace-nowrap';
 
 const tdClass = 'px-3 py-1.5 align-top';
 
@@ -179,16 +179,16 @@ function DateGroupRow({
     isEven: boolean;
 }) {
     const modelsWithUsage = models.filter(m => entry.byModel[m]);
-    const bgClass = isEven ? '' : 'bg-[#f0f0f0] dark:bg-[#2d2d2d]';
+    const bgClass = isEven ? '' : 'bg-hover-soft dark:bg-raised-dark';
 
     return (
         <>
             {/* Day total summary row */}
-            <tr className={`border-b border-[#e0e0e0] dark:border-[#3c3c3c] ${bgClass}`}>
-                <td className="px-3 py-1.5 align-top font-mono text-[#1e1e1e] dark:text-[#cccccc] whitespace-nowrap" rowSpan={modelsWithUsage.length + 1}>
+            <tr className={`border-b border-line dark:border-line-dark ${bgClass}`}>
+                <td className="px-3 py-1.5 align-top font-mono text-ink dark:text-ink-dark whitespace-nowrap" rowSpan={modelsWithUsage.length + 1}>
                     {entry.date}
                 </td>
-                <td className={`${tdClass} font-semibold text-[#1e1e1e] dark:text-[#cccccc]`}>
+                <td className={`${tdClass} font-semibold text-ink dark:text-ink-dark`}>
                     {tr('models.allModels')}
                 </td>
                 <td className={tdClass}>
@@ -197,8 +197,8 @@ function DateGroupRow({
             </tr>
             {/* Per-model rows */}
             {modelsWithUsage.map(model => (
-                <tr key={model} className={`border-b border-[#e0e0e0] dark:border-[#3c3c3c] ${bgClass}`}>
-                    <td className={`${tdClass} text-[#616161] dark:text-[#a0a0a0] truncate max-w-[200px]`} title={model}>
+                <tr key={model} className={`border-b border-line dark:border-line-dark ${bgClass}`}>
+                    <td className={`${tdClass} text-ink-soft dark:text-ink-dark-soft truncate max-w-[200px]`} title={model}>
                         {model}
                     </td>
                     <td className={tdClass}>
@@ -220,13 +220,13 @@ export function UsageStatsView() {
     const grandTotal = entries ? sumUsage(entries) : null;
 
     return (
-        <div className="flex flex-col h-full overflow-hidden text-[#1e1e1e] dark:text-[#cccccc]">
+        <div className="flex flex-col h-full overflow-hidden text-ink dark:text-ink-dark">
             {/* Controls bar */}
-            <div className="flex items-center gap-3 px-4 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c] shrink-0 flex-wrap">
+            <div className="flex items-center gap-3 px-4 py-2 border-b border-line dark:border-line-dark shrink-0 flex-wrap">
                 <select
                     value={days ?? ''}
                     onChange={e => setDays(e.target.value === '' ? undefined : Number(e.target.value))}
-                    className="tap-target text-xs bg-[#ffffff] dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] border border-[#d4d4d4] dark:border-[#3c3c3c] rounded px-2 py-1 cursor-pointer"
+                    className="tap-target text-xs bg-[#ffffff] dark:bg-page-dark text-ink dark:text-ink-dark border border-[#d4d4d4] dark:border-line-dark rounded px-2 py-1 cursor-pointer"
                 >
                     {DAY_OPTIONS.map(o => (
                         <option key={o.label} value={o.value ?? ''}>
@@ -238,13 +238,13 @@ export function UsageStatsView() {
                 <button
                     onClick={reload}
                     disabled={loading}
-                    className="tap-target text-xs px-2 py-1 rounded border border-[#d4d4d4] dark:border-[#3c3c3c] bg-[#ffffff] dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f0f0f0] dark:hover:bg-[#2d2d2d] disabled:opacity-50"
+                    className="tap-target text-xs px-2 py-1 rounded border border-[#d4d4d4] dark:border-line-dark bg-[#ffffff] dark:bg-page-dark text-ink dark:text-ink-dark hover:bg-hover-soft dark:hover:bg-raised-dark disabled:opacity-50"
                 >
                     {tr('models.refresh')}
                 </button>
 
                 {data && (
-                    <span className="text-xs text-[#616161] dark:text-[#a0a0a0] ml-auto">
+                    <span className="text-xs text-ink-soft dark:text-ink-dark-soft ml-auto">
                         {tr('models.generatedAtValue', { value: new Date(data.generatedAt).toLocaleString() })}
                     </span>
                 )}
@@ -253,29 +253,29 @@ export function UsageStatsView() {
             {/* Content area */}
             <div className="flex-1 overflow-auto">
                 {loading && (
-                    <div className="flex items-center justify-center h-full text-[#616161] dark:text-[#a0a0a0] text-sm">
+                    <div className="flex items-center justify-center h-full text-ink-soft dark:text-ink-dark-soft text-sm">
                         {tr('common.loading')}
                     </div>
                 )}
 
                 {!loading && error && (
                     <div className="flex flex-col items-center justify-center h-full gap-3">
-                        <p className="text-[#d32f2f] dark:text-[#f48771] text-sm">{error}</p>
-                        <button onClick={reload} className="text-xs underline text-[#5b4bdb] dark:text-[#8577f5]">
+                        <p className="text-danger dark:text-danger-dark text-sm">{error}</p>
+                        <button onClick={reload} className="text-xs underline text-accent dark:text-accent-dark">
                             {tr('common.retry')}
                         </button>
                     </div>
                 )}
 
                 {!loading && !error && entries && entries.length === 0 && (
-                    <p className="p-6 text-sm text-[#616161] dark:text-[#a0a0a0]">
+                    <p className="p-6 text-sm text-ink-soft dark:text-ink-dark-soft">
                         {tr('models.noTokenUsageDataFoundRun')}
                     </p>
                 )}
 
                 {!loading && !error && data && entries && entries.length > 0 && grandTotal && (
                     <table className="w-full text-xs border-collapse">
-                        <thead className="sticky top-0 bg-[#ffffff] dark:bg-[#1e1e1e] z-10">
+                        <thead className="sticky top-0 bg-[#ffffff] dark:bg-page-dark z-10">
                             <tr>
                                 <th className={thClass} style={{ width: '110px' }} data-testid="usage-date-header"
                                     title={data?.timeZone ? tr('models.daysInTimeZone', { timeZone: data.timeZone }) : tr('models.daysInUtc')}>
@@ -297,11 +297,11 @@ export function UsageStatsView() {
                         </tbody>
                         <tfoot>
                             {/* Grand total row */}
-                            <tr className="border-t-2 border-[#e0e0e0] dark:border-[#3c3c3c] font-semibold">
-                                <td className="px-3 py-1.5 align-top font-mono text-[#1e1e1e] dark:text-[#cccccc] whitespace-nowrap" rowSpan={data.models.length + 1}>
+                            <tr className="border-t-2 border-line dark:border-line-dark font-semibold">
+                                <td className="px-3 py-1.5 align-top font-mono text-ink dark:text-ink-dark whitespace-nowrap" rowSpan={data.models.length + 1}>
                                     {tr('models.total')}
                                 </td>
-                                <td className={`${tdClass} font-semibold text-[#1e1e1e] dark:text-[#cccccc]`}>
+                                <td className={`${tdClass} font-semibold text-ink dark:text-ink-dark`}>
                                     {tr('models.allModels')}
                                 </td>
                                 <td className={tdClass}>
@@ -311,15 +311,15 @@ export function UsageStatsView() {
                             {data.models.map(model => {
                                 const total = sumByModel(entries, model);
                                 return (
-                                    <tr key={model} className="border-b border-[#e0e0e0] dark:border-[#3c3c3c] font-semibold">
-                                        <td className={`${tdClass} text-[#616161] dark:text-[#a0a0a0] truncate max-w-[200px]`} title={model}>
+                                    <tr key={model} className="border-b border-line dark:border-line-dark font-semibold">
+                                        <td className={`${tdClass} text-ink-soft dark:text-ink-dark-soft truncate max-w-[200px]`} title={model}>
                                             {model}
                                         </td>
                                         <td className={tdClass}>
                                             {total ? (
                                                 <UsageCell usage={total} showCostDetails />
                                             ) : (
-                                                <span className="text-[#616161] dark:text-[#a0a0a0]">—</span>
+                                                <span className="text-ink-soft dark:text-ink-dark-soft">—</span>
                                             )}
                                         </td>
                                     </tr>

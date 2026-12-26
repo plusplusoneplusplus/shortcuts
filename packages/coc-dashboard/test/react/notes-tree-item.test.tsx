@@ -75,7 +75,7 @@ describe('NotesTreeItem', () => {
                 onToggleExpand={vi.fn()} onSelectPage={vi.fn()} onContextMenu={vi.fn()} />,
         );
         const el = getByTestId('notes-tree-item-page1');
-        expect(el.className).toContain('bg-[#eeecfc]');
+        expect(el.className).toContain('bg-accent-tint');
         expect(el.className).toContain('shadow-[inset_3px_0_0_#5b4bdb]');
         expect(el.getAttribute('aria-selected')).toBe('true');
     });
@@ -156,7 +156,7 @@ describe('NotesTreeItem', () => {
                 onToggleExpand={vi.fn()} onSelectPage={vi.fn()} onContextMenu={vi.fn()} />,
         );
         const el = getByTestId('notes-tree-item-page1');
-        expect(el.className).toContain('bg-[#eeecfc]');
+        expect(el.className).toContain('bg-accent-tint');
         expect(el.className).not.toContain('shadow-[inset_3px_0_0_#5b4bdb]');
         expect(el.getAttribute('aria-selected')).toBe('true');
     });
@@ -251,7 +251,7 @@ describe('NotesTreeItem', () => {
                 onToggleExpand={vi.fn()} onSelectPage={vi.fn()} onContextMenu={vi.fn()} />,
         );
         const el = getByTestId('notes-tree-item-NB');
-        expect(el.className).toContain('bg-[#eeecfc]');
+        expect(el.className).toContain('bg-accent-tint');
         expect(el.getAttribute('aria-selected')).toBe('true');
     });
 

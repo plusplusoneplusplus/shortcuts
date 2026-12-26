@@ -45,12 +45,12 @@ export function RepoGroupMemberChatDetail({ selection, row, serverLabel, groupBa
     const unavailable = !!ownerUnavailable || remote && !baseUrl;
     return (
         <div className="flex flex-col h-full min-h-0 overflow-hidden" data-testid="repo-group-member-detail">
-            <div className="flex items-center gap-2 px-3 py-1 border-b border-[#e0e0e0] dark:border-[#3c3c3c] text-xs">
-                <span className="truncate text-[#848484]" title={`${name} · ${serverLabel}`} data-testid="repo-group-member-owner">
+            <div className="flex items-center gap-2 px-3 py-1 border-b border-line dark:border-line-dark text-xs">
+                <span className="truncate text-ink-faint" title={`${name} · ${serverLabel}`} data-testid="repo-group-member-owner">
                     {name} · {serverLabel}
                 </span>
                 <a
-                    className="ml-auto shrink-0 text-[#5b4bdb] dark:text-[#8577f5] focus-visible:outline focus-visible:outline-2"
+                    className="ml-auto shrink-0 text-accent dark:text-accent-dark focus-visible:outline focus-visible:outline-2"
                     href={repoHashBase(selection.ownerSelectionId) + '/chats/' + encodeURIComponent(selection.processId)}
                     data-testid="repo-group-member-open-in-repo"
                 >

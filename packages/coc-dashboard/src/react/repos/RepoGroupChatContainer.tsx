@@ -71,8 +71,8 @@ export function RepoGroupChatContainer({ container, prefix, ownerDetails, render
             badge: descriptor?.badge ?? (container.groupType ? 'TG' : 'F'),
             groupNoun: descriptor ? tr('repos.labelRun', { label: descriptor.label }) : container.groupType ? tr('repos.taskGroup') : tr('repos.folder'),
             badgeClassName: 'text-purple-600 dark:text-purple-400 border-purple-500/70 bg-purple-50/60 dark:bg-purple-500/10',
-            selectedRingClassName: 'ring-[#5b4bdb]/40',
-            statusDotClassName: status === 'running' ? 'bg-[#5b4bdb] animate-pulse'
+            selectedRingClassName: 'ring-accent/40',
+            statusDotClassName: status === 'running' ? 'bg-accent animate-pulse'
                 : status === 'failed' ? 'bg-red-500' : 'bg-[#bbbbbb] dark:bg-[#5c5c5c]',
             statusLabel: status, status,
             title: container.summary?.title ?? container.groupId ?? '',

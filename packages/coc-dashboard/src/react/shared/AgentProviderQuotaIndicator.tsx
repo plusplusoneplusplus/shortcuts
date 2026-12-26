@@ -104,14 +104,14 @@ export function renderQuotaPie({ usedPercent, remainingPercent, testId }: { used
     const background = getGaugeBackground(usedPercent, color);
     return (
         <span
-            className="relative inline-flex h-5 w-5 items-center justify-center rounded-full border border-[#d0d7de] dark:border-[#3c3c3c] text-[10px] leading-none text-[#57606a] dark:text-[#999]"
+            className="relative inline-flex h-5 w-5 items-center justify-center rounded-full border border-gh-line dark:border-line-dark text-[10px] leading-none text-gh-ink-strong dark:text-ink-dark-faint"
             style={{ background }}
             data-testid={testId}
             data-used-percent={usedPercent}
             data-gauge-background={background}
             aria-hidden="true"
         >
-            <span className="absolute inset-[4px] rounded-full bg-[#f3f3f3] dark:bg-[#252526]" />
+            <span className="absolute inset-[4px] rounded-full bg-panel dark:bg-panel-dark" />
             <span className="relative">◔</span>
         </span>
     );
@@ -126,12 +126,12 @@ function renderProviderQuotaRow(provider: ProviderQuotaEntry) {
         return (
             <div key={provider.id} className="px-3 py-2 border-b border-[#f0f0f0] dark:border-[#2d2d2d] last:border-b-0" data-testid={`quota-provider-row-${provider.id}`}>
                 <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-medium text-[#1e1e1e] dark:text-[#cccccc]">{label}</span>
-                    <span className="rounded-full border border-[#ffd7d5] dark:border-[#5a1e1e] bg-[#fff1f0] dark:bg-[#2a1215] px-2 py-0.5 text-[10px] font-semibold text-[#cf222e] dark:text-[#ff938a]">
+                    <span className="text-sm font-medium text-ink dark:text-ink-dark">{label}</span>
+                    <span className="rounded-full border border-[#ffd7d5] dark:border-[#5a1e1e] bg-[#fff1f0] dark:bg-[#2a1215] px-2 py-0.5 text-[10px] font-semibold text-gh-danger dark:text-[#ff938a]">
                         {tr('common.error')}
                     </span>
                 </div>
-                <div className="mt-1 text-xs text-[#6e6e6e] dark:text-[#999]">{provider.quota.error}</div>
+                <div className="mt-1 text-xs text-[#6e6e6e] dark:text-ink-dark-faint">{provider.quota.error}</div>
             </div>
         );
     }
@@ -147,8 +147,8 @@ function renderProviderQuotaRow(provider: ProviderQuotaEntry) {
                     {renderQuotaPie({ usedPercent, remainingPercent, testId: `quota-provider-gauge-${provider.id}` })}
                     <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                            <span className="text-sm font-medium text-[#1e1e1e] dark:text-[#cccccc]">{label}</span>
-                            <span className="text-[10px] font-semibold uppercase tracking-wide text-[#6e6e6e] dark:text-[#999]">{risk.badgeLabel}</span>
+                            <span className="text-sm font-medium text-ink dark:text-ink-dark">{label}</span>
+                            <span className="text-[10px] font-semibold uppercase tracking-wide text-[#6e6e6e] dark:text-ink-dark-faint">{risk.badgeLabel}</span>
                         </div>
                         {finiteTypes.map((quotaType, index) => (
                             <div
@@ -157,10 +157,10 @@ function renderProviderQuotaRow(provider: ProviderQuotaEntry) {
                                 data-testid={`quota-provider-window-${provider.id}-${quotaType.type}`}
                             >
                                 <div className="flex items-center justify-between gap-2 text-xs">
-                                    <span className="font-medium text-[#57606a] dark:text-[#adbac7]">{formatQuotaTypeLabel(quotaType.type)}</span>
-                                    <span className="text-[#6e6e6e] dark:text-[#999]">{tr('shared.usedRequestsEntitlementRequestsUsed', { usedRequests: quotaType.usedRequests, entitlementRequests: quotaType.entitlementRequests })}</span>
+                                    <span className="font-medium text-gh-ink-strong dark:text-[#adbac7]">{formatQuotaTypeLabel(quotaType.type)}</span>
+                                    <span className="text-[#6e6e6e] dark:text-ink-dark-faint">{tr('shared.usedRequestsEntitlementRequestsUsed', { usedRequests: quotaType.usedRequests, entitlementRequests: quotaType.entitlementRequests })}</span>
                                 </div>
-                                <div className="mt-0.5 text-[11px] text-[#6e6e6e] dark:text-[#999]">{formatResetDate(quotaType.resetDate)}</div>
+                                <div className="mt-0.5 text-[11px] text-[#6e6e6e] dark:text-ink-dark-faint">{formatResetDate(quotaType.resetDate)}</div>
                             </div>
                         ))}
                     </div>
@@ -173,12 +173,12 @@ function renderProviderQuotaRow(provider: ProviderQuotaEntry) {
         return (
             <div key={provider.id} className="px-3 py-2 border-b border-[#f0f0f0] dark:border-[#2d2d2d] last:border-b-0" data-testid={`quota-provider-row-${provider.id}`}>
                 <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-medium text-[#1e1e1e] dark:text-[#cccccc]">{label}</span>
+                    <span className="text-sm font-medium text-ink dark:text-ink-dark">{label}</span>
                     <span className="rounded-full border border-[#aceebb] dark:border-[#315f3a] bg-[#dafbe1] dark:bg-[#15331d] px-2 py-0.5 text-[10px] font-semibold text-[#1a7f37] dark:text-[#7ee787]">
                         {tr('shared.unlimited')}
                     </span>
                 </div>
-                <div className="mt-1 text-xs text-[#6e6e6e] dark:text-[#999]">
+                <div className="mt-1 text-xs text-[#6e6e6e] dark:text-ink-dark-faint">
                     {tr('shared.countUnlimitedPools', { count: unlimitedTypes.length })}
                 </div>
             </div>
@@ -188,12 +188,12 @@ function renderProviderQuotaRow(provider: ProviderQuotaEntry) {
     return (
         <div key={provider.id} className="px-3 py-2 border-b border-[#f0f0f0] dark:border-[#2d2d2d] last:border-b-0" data-testid={`quota-provider-row-${provider.id}`}>
             <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-medium text-[#1e1e1e] dark:text-[#cccccc]">{label}</span>
-                <span className="rounded-full border border-[#d0d7de] dark:border-[#3c3c3c] px-2 py-0.5 text-[10px] font-semibold text-[#6e6e6e] dark:text-[#999]">
+                <span className="text-sm font-medium text-ink dark:text-ink-dark">{label}</span>
+                <span className="rounded-full border border-gh-line dark:border-line-dark px-2 py-0.5 text-[10px] font-semibold text-[#6e6e6e] dark:text-ink-dark-faint">
                     {tr('shared.noData')}
                 </span>
             </div>
-            <div className="mt-1 text-xs text-[#6e6e6e] dark:text-[#999]">{tr('shared.providerReturnedNoQuotaSnapshots')}</div>
+            <div className="mt-1 text-xs text-[#6e6e6e] dark:text-ink-dark-faint">{tr('shared.providerReturnedNoQuotaSnapshots')}</div>
         </div>
     );
 }
@@ -275,7 +275,7 @@ export function agentProviderQuotaIndicator({ placement = 'down', routingTarget,
                 className={cn(
                     'h-7 w-7 md:h-8 md:w-8 inline-flex items-center justify-center rounded touch-target relative',
                     open && !fromRail
-                        ? 'bg-[#5b4bdb] text-white'
+                        ? 'bg-accent text-white'
                         : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.08]',
                 )}
                 aria-label={tr('shared.agentProviderQuota')}
@@ -296,8 +296,8 @@ export function agentProviderQuotaIndicator({ placement = 'down', routingTarget,
                         className={cn(
                             'w-7 h-7 flex items-center justify-center rounded',
                             open && fromRail
-                                ? 'bg-[#5b4bdb] text-white'
-                                : 'hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]',
+                                ? 'bg-accent text-white'
+                                : 'hover:bg-hover dark:hover:bg-raised-dark',
                         )}
                         aria-label={tr('shared.agentProviderQuota')}
                         aria-haspopup="dialog"
@@ -317,18 +317,18 @@ export function agentProviderQuotaIndicator({ placement = 'down', routingTarget,
             {open && ReactDOM.createPortal(
                 <div
                     ref={panelRef}
-                    className="fixed w-[360px] max-h-[440px] flex flex-col rounded-lg border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] shadow-lg z-[10002]"
+                    className="fixed w-[360px] max-h-[440px] flex flex-col rounded-lg border border-line dark:border-line-dark bg-white dark:bg-page-dark shadow-lg z-[10002]"
                     style={{ top: panelPos.top, left: panelPos.left, maxHeight: panelPos.maxHeight, maxWidth: panelPos.maxWidth }}
                     data-testid="agent-provider-quota-panel"
                     data-placement={panelPlacement}
                     role="dialog"
                     aria-label={tr('shared.agentProviderQuotaDetails')}
                 >
-                    <div className="flex items-center justify-between gap-3 px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
-                        <span className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{tr('shared.providerQuota')}</span>
+                    <div className="flex items-center justify-between gap-3 px-3 py-2 border-b border-line dark:border-line-dark">
+                        <span className="text-sm font-semibold text-ink dark:text-ink-dark">{tr('shared.providerQuota')}</span>
                         <button
                             type="button"
-                            className="inline-flex items-center gap-1 text-xs text-[#5b4bdb] hover:underline disabled:opacity-60 disabled:hover:no-underline"
+                            className="inline-flex items-center gap-1 text-xs text-accent hover:underline disabled:opacity-60 disabled:hover:no-underline"
                             onClick={() => void refreshQuota({ force: true })}
                             disabled={loading || refreshing}
                             data-testid="agent-provider-quota-refresh"
@@ -339,35 +339,35 @@ export function agentProviderQuotaIndicator({ placement = 'down', routingTarget,
 
                     <div className="flex-1 overflow-y-auto">
                         {loading && !quotaData ? (
-                            <div className="py-8 text-center text-sm text-[#6e6e6e] dark:text-[#999]" data-testid="agent-provider-quota-loading">
+                            <div className="py-8 text-center text-sm text-[#6e6e6e] dark:text-ink-dark-faint" data-testid="agent-provider-quota-loading">
                                 {tr('shared.loadingQuota')}
                             </div>
                         ) : error && !quotaData ? (
-                            <div className="px-3 py-4 text-sm text-[#cf222e] dark:text-[#ff938a]" data-testid="agent-provider-quota-error">
+                            <div className="px-3 py-4 text-sm text-gh-danger dark:text-[#ff938a]" data-testid="agent-provider-quota-error">
                                 {error}
                             </div>
                         ) : quotaData && providerQuotas(quotaData).length > 0 ? (
                             providerQuotas(quotaData).map(renderProviderQuotaRow)
                         ) : (
-                            <div className="py-8 text-center text-sm text-[#6e6e6e] dark:text-[#999]" data-testid="agent-provider-quota-empty">
+                            <div className="py-8 text-center text-sm text-[#6e6e6e] dark:text-ink-dark-faint" data-testid="agent-provider-quota-empty">
                                 {tr('shared.noProviderQuotaData')}
                             </div>
                         )}
                     </div>
 
                     {error && quotaData && (
-                        <div className="px-3 py-2 border-t border-[#e0e0e0] dark:border-[#3c3c3c] text-xs text-[#cf222e] dark:text-[#ff938a]" data-testid="agent-provider-quota-refresh-error">
+                        <div className="px-3 py-2 border-t border-line dark:border-line-dark text-xs text-gh-danger dark:text-[#ff938a]" data-testid="agent-provider-quota-refresh-error">
                             {error}
                         </div>
                     )}
 
-                    <div className="flex items-center justify-between gap-3 px-3 py-2 border-t border-[#e0e0e0] dark:border-[#3c3c3c] text-xs">
-                        <span className="text-[#6e6e6e] dark:text-[#999]" data-testid="agent-provider-quota-last-updated">
+                    <div className="flex items-center justify-between gap-3 px-3 py-2 border-t border-line dark:border-line-dark text-xs">
+                        <span className="text-[#6e6e6e] dark:text-ink-dark-faint" data-testid="agent-provider-quota-last-updated">
                             {formatLastUpdated(quotaData?.quotaUpdatedAt)}
                         </span>
                         <a
                             href="#admin/agents"
-                            className="font-medium text-[#5b4bdb] hover:underline"
+                            className="font-medium text-accent hover:underline"
                             onClick={() => setOpen(false)}
                             data-testid="agent-provider-quota-admin-link"
                         >
