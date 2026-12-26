@@ -872,7 +872,9 @@ message SearchChatsRequest {
   // only in this mode, and each result's chat carries only id, title,
   // created_at and detail (type, status, prompt_preview, workspace_id).
   bool messages_only = 4;
-  // Only chats in this repo or project workspace.
+  // Only chats in this repo or project workspace. With messages_only, the
+  // first page also lists the workspace's chats whose title or prompt
+  // contains the query, before the matching messages.
   string workspace_id = 5;
   // Only chats whose raw process status is one of these.
   repeated string status_in = 6;

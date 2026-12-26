@@ -253,6 +253,58 @@ pub fn search_conversations(
     })
 }
 
+/// The unarchived chats of a workspace whose title or prompt contains `query` (case-insensitive), most recently
+/// active first. They have no matching message: the full-text index covers message text only.
+pub fn search_chat_titles(
+    database: &Database,
+    query: &str,
+    workspace_id: &str,
+    limit: i64,
+) -> Result<Vec<SearchHit>> {
+    let asked = query.trim().to_lowercase();
+    if asked.is_empty() {
+        return Ok(vec![]);
+    }
+    database.read(|reader| {
+        check_process_schema(reader.schema_version()?)?;
+        let find = if database.is_postgres() { "strpos" } else { "instr" };
+        let sql = format!(
+            "SELECT p.id, p.title, p.prompt_preview, p.status, p.type, p.workspace_id, p.start_time \
+             FROM processes p \
+             WHERE p.workspace_id = ? AND p.archived = 0 \
+             AND ({find}(lower(COALESCE(p.title, '')), ?) > 0 \
+                  OR {find}(lower(COALESCE(p.prompt_preview, '')), ?) > 0) \
+             ORDER BY p.last_event_at DESC LIMIT ?"
+        );
+        let parameters = Parameters::Positional(vec![
+            Value::Text(workspace_id.to_owned()),
+            Value::Text(asked.clone()),
+            Value::Text(asked),
+            Value::Integer(limit),
+        ]);
+        let mut hits = Vec::new();
+        reader.each(&sql, &parameters, |row| {
+            let start_time = text(row, 6)?;
+            hits.push(SearchHit {
+                process_id: text(row, 0)?,
+                turn_index: 0,
+                role: String::new(),
+                snippet: String::new(),
+                rank: 0.0,
+                process_title: optional_text(row, 1)?,
+                prompt_preview: optional_text(row, 2)?,
+                process_status: text(row, 3)?,
+                process_type: text(row, 4)?,
+                workspace_id: text(row, 5)?,
+                timestamp: start_time.clone(),
+                start_time,
+            });
+            Ok(())
+        })?;
+        Ok(hits)
+    })
+}
+
 fn unexpected(row: &RowRef<'_>, index: usize) -> Error {
     Error::InvalidColumn(row.columns()[index].clone())
 }

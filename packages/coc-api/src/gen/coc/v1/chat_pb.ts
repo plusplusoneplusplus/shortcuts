@@ -2480,7 +2480,9 @@ export type SearchChatsRequest = Message$1<"coc.v1.SearchChatsRequest"> & {
   messagesOnly: boolean;
 
   /**
-   * Only chats in this repo or project workspace.
+   * Only chats in this repo or project workspace. With messages_only, the
+   * first page also lists the workspace's chats whose title or prompt
+   * contains the query, before the matching messages.
    *
    * @generated from field: string workspace_id = 5;
    */
