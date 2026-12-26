@@ -1,5 +1,7 @@
+import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const channel = { configured: true, call: vi.fn() };
 
@@ -15,7 +17,9 @@ import { createMockProcessStore } from '../../helpers/mock-process-store';
 const remoteUrl = 'https://github.com/acme/app.git';
 const originId = resolveCanonicalOriginId({ remoteUrl, workspaceId: 'app' });
 const repo = { id: 'sandbox-app', name: 'app', localPath: path.resolve('/sandbox/app'), headSha: '', clonedAt: '', remoteUrl };
-const dataDir = path.resolve('/data');
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-pr-checks-'));
+
+afterAll(() => fs.rmSync(dataDir, { recursive: true, force: true }));
 
 beforeEach(() => {
     channel.configured = true;

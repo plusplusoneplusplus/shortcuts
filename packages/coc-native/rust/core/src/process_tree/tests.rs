@@ -154,7 +154,12 @@ fn lists_a_real_process_with_its_parent_and_name() {
     let found = found.unwrap();
     assert_eq!(found.ppid, std::process::id());
     assert!(found.name.to_lowercase().contains(program), "{found:?}");
-    assert_eq!(find(child.id()), None);
+    // Windows may still list an ended process for a moment.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while find(child.id()).is_some() {
+        assert!(std::time::Instant::now() < deadline, "still listed: {found:?}");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
 }
 
 #[test]
