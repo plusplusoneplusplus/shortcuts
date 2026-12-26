@@ -25,6 +25,7 @@
 
 use std::sync::Arc;
 
+use axum::extract::{RawQuery, State};
 use bytes::Bytes;
 use coc_api::v1::{WipeDataRequest, WipeDataResponse};
 use coc_native_core::language_servers::uri_mapping::decode_uri_component;
@@ -36,7 +37,7 @@ use coc_native_core::storage_snapshot::wipe_plan::{WipePlan, WipeSummary};
 use coc_native_core::storage_snapshot::{export, fs};
 use coc_native_core::store::task_group_domain::now_iso;
 use http_body_util::{BodyExt, Full};
-use hyper::header::{self, HeaderValue};
+use hyper::header::{self, HeaderMap, HeaderValue};
 use hyper::{Method, Response, StatusCode};
 use serde_json::{json, Value};
 use tokio::sync::Mutex;
@@ -44,10 +45,10 @@ use tokio::sync::Mutex;
 use crate::canvas_extensions::CanvasExtensions;
 use crate::chat_database::ChatDatabase;
 use crate::live_config;
-use crate::proxy::ProxyBody;
+use crate::proxy::{ProxyBody, Whole};
 use crate::rpc::{self, Upstream};
 use crate::services::server_info::wipe_stats;
-use crate::services::{failed as call_failed, Answer, HttpCall, Registry, ServiceContext};
+use crate::services::{failed as call_failed, Answer, Registry, ServiceContext};
 
 pub const EXPORT: &str = "/api/admin/export";
 pub const IMPORT: &str = "/api/admin/import";
@@ -65,29 +66,33 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         canvases: stores.canvas_extensions.clone(),
         changing: Arc::default(),
     };
-    let exporting = transfer.clone();
-    registry.register_http(Method::GET, EXPORT, move |_| {
-        let transfer = exporting.clone();
-        async move { transfer.export().await.unwrap_or_else(|error| failed("export", &error)) }
-    });
-    let wiping = transfer.clone();
+    registry.serve(Method::GET, EXPORT, export_all, transfer.clone());
+    registry.serve(Method::POST, IMPORT, import_all, transfer.clone());
     registry.register_unary(WIPE_DATA, move |_: WipeDataRequest| {
         // On its own, like an import.
-        let running = tokio::spawn(wiping.clone().wipe_data());
+        let running = tokio::spawn(transfer.clone().wipe_data());
         async move {
             let done = running.await.map_err(|error| error.to_string()).and_then(|done| done);
             let deleted = done.map_err(|error| call_failed("wiping the data", error))?;
             Ok::<_, Answer>(WipeDataResponse { deleted: Some(wipe_stats(deleted)) })
         }
     });
-    registry.register_http(Method::POST, IMPORT, move |call| {
-        // On its own: a client that leaves must not stop it half way.
-        let running = tokio::spawn(transfer.clone().import(call));
-        async move {
-            let done = running.await.map_err(|error| error.to_string());
-            done.and_then(|done| done).unwrap_or_else(|error| failed("import", &error))
-        }
-    });
+}
+
+async fn export_all(State(transfer): State<DataTransfer>) -> Response<ProxyBody> {
+    transfer.export().await.unwrap_or_else(|error| failed("export", &error))
+}
+
+async fn import_all(
+    State(transfer): State<DataTransfer>,
+    RawQuery(query): RawQuery,
+    headers: HeaderMap,
+    Whole(body): Whole,
+) -> Response<ProxyBody> {
+    // On its own: a client that leaves must not stop it half way.
+    let running = tokio::spawn(transfer.import(query, headers, body));
+    let done = running.await.map_err(|error| error.to_string());
+    done.and_then(|done| done).unwrap_or_else(|error| failed("import", &error))
 }
 
 #[derive(Clone)]
@@ -123,8 +128,13 @@ impl DataTransfer {
         Ok(res)
     }
 
-    async fn import(self, call: HttpCall) -> Result<Response<ProxyBody>, String> {
-        let content_type = call.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok());
+    async fn import(
+        self,
+        query: Option<String>,
+        headers: HeaderMap,
+        body: Bytes,
+    ) -> Result<Response<ProxyBody>, String> {
+        let content_type = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok());
         let content_type = content_type.unwrap_or_default().split(';').next().unwrap_or_default();
         if !content_type.trim().eq_ignore_ascii_case("application/json") {
             return Ok(refused(
@@ -133,8 +143,8 @@ impl DataTransfer {
                 "UNSUPPORTED_MEDIA_TYPE",
             ));
         }
-        let mode = mode_of(call.query.as_deref().unwrap_or_default());
-        let payload = match blocking(move || Ok(read_payload(&call.body))).await? {
+        let mode = mode_of(query.as_deref().unwrap_or_default());
+        let payload = match blocking(move || Ok(read_payload(&body))).await? {
             Ok(payload) => payload,
             Err((message, code)) => return Ok(refused(StatusCode::BAD_REQUEST, &message, code)),
         };

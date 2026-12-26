@@ -27,14 +27,8 @@ fn headers(of: &[(&'static str, &str)]) -> HeaderMap {
         .collect()
 }
 
-fn asked(peer: &str, sent: &[(&'static str, &str)], body: &str) -> HttpCall {
-    HttpCall {
-        peer: format!("{peer}:5000").parse().unwrap(),
-        path: "/mcp".into(),
-        query: None,
-        headers: headers(sent),
-        body: Bytes::from(body.to_owned()),
-    }
+fn peer(address: &str) -> SocketAddr {
+    format!("{address}:5000").parse().unwrap()
 }
 
 async fn read(answer: Response<ProxyBody>) -> (u16, Value) {
@@ -48,16 +42,18 @@ async fn answers_as_node_does() {
     let cases: Vec<Value> = serde_json::from_str(PROTOCOL).unwrap();
     let tools = tools(Registry::default());
     for case in &cases {
-        let mut call = asked("127.0.0.1", &[("host", "localhost:4000")], "");
+        let mut sent = headers(&[("host", "localhost:4000")]);
         for (name, value) in case["headers"].as_object().unwrap() {
             let name: hyper::header::HeaderName = name.parse().unwrap();
-            call.headers.insert(name, value.as_str().unwrap().parse().unwrap());
+            sent.insert(name, value.as_str().unwrap().parse().unwrap());
         }
-        call.body = match &case["body"] {
+        let body: Bytes = match &case["body"] {
             Value::String(text) => text.clone().into(),
             body => body.to_string().into(),
         };
-        let given = read(answer(&tools, true, &Method::POST, &call).await).await;
+        let from = peer("127.0.0.1");
+        let given = answer(&tools, true, &Method::POST, from, &sent, &body).await;
+        let given = read(given).await;
         let expected = (case["status"].as_u64().unwrap() as u16, case["answer"].clone());
         assert_eq!(given, expected, "{}", case["name"]);
     }
@@ -66,13 +62,15 @@ async fn answers_as_node_does() {
 #[tokio::test]
 async fn only_programs_of_this_machine_get_in() {
     let tools = tools(Registry::default());
-    let status = |on: bool,
-                  method: Method,
-                  peer: &'static str,
-                  sent: Vec<(&'static str, &'static str)>| {
-        let tools = &tools;
-        async move { answer(tools, on, &method, &asked(peer, &sent, "")).await.status().as_u16() }
-    };
+    let status =
+        |on: bool, method: Method, from: &'static str, sent: Vec<(&'static str, &'static str)>| {
+            let tools = &tools;
+            async move {
+                let sent = headers(&sent);
+                let answer = answer(tools, on, &method, peer(from), &sent, &Bytes::new()).await;
+                answer.status().as_u16()
+            }
+        };
     let own = ("host", "127.0.0.1:4000");
     assert_eq!(status(false, Method::POST, "192.168.1.5", vec![]).await, 404);
     for (peer, sent) in [

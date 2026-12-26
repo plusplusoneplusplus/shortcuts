@@ -13,8 +13,7 @@
 //! stream with a Rust handler is answered under the same rules (`streams`),
 //! also over the dashboard's WebSocket (`websocket`).
 //! A plain HTTP route is answered here too when a service registers it
-//! ([`Registry::serve`]; [`Registry::register_http`] for those not moved to
-//! axum yet).
+//! ([`Registry::serve`]).
 //! Anything else (another method, gRPC, a call with `?node`) goes to Node, which answers exactly as
 //! before. So do, unless the phone gate runs here (`phone_ports`), requests
 //! from a peer that is not loopback and a phone's calls that another CoC server
@@ -40,8 +39,9 @@ use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 
-use axum::extract::Request;
-use axum::middleware::{from_fn, Next};
+use axum::extract::{Request, State};
+use axum::middleware::{from_fn_with_state, Next};
+use axum::response::Response as AxumResponse;
 use axum::routing::{on, MethodFilter};
 use axum::Router;
 use base64::Engine;
@@ -316,18 +316,28 @@ pub type Handler = Arc<dyn Fn(Codec, Bytes) -> AnswerFuture + Send + Sync>;
 /// out.
 pub type StreamHandler = Arc<dyn Fn(Codec, Bytes) -> Items + Send + Sync>;
 
-/// A plain HTTP request that this front answers itself.
-pub struct HttpCall {
-    pub peer: SocketAddr,
-    pub path: String,
-    pub query: Option<String>,
-    pub headers: HeaderMap,
-    pub body: Bytes,
+/// What goes around the handler of a plain HTTP route.
+#[derive(Clone)]
+struct Around {
+    /// The route in the log and the count of calls.
+    name: Arc<str>,
+    tally: Arc<Tally>,
+    /// Whether web pages may read the answers.
+    for_pages: bool,
 }
 
-type HttpFuture = Pin<Box<dyn Future<Output = Response<ProxyBody>> + Send>>;
-/// A plain HTTP route: the request in, the answer without CORS headers out.
-pub type HttpHandler = Arc<dyn Fn(HttpCall) -> HttpFuture + Send + Sync>;
+async fn count_and_allow(State(around): State<Around>, req: Request, next: Next) -> AxumResponse {
+    if around.tally.record(&around.name, true) {
+        eprintln!("[coc-server] first answer here: {}", around.name);
+    }
+    if !around.for_pages {
+        return next.run(req).await;
+    }
+    let asked = req.headers().clone();
+    let mut res = next.run(req).await;
+    add_http_cors(res.headers_mut(), &asked);
+    res
+}
 
 /// What a service's `register` gets: the Node server and the stores this
 /// process owns (`None` fields stay in Node; a service that needs one checks
@@ -345,11 +355,12 @@ pub struct Registry {
     streams: HashMap<String, StreamHandler>,
     /// The methods that phones may not call ([`Registry::refuse_phones`]).
     not_for_phones: HashSet<String>,
-    /// The plain HTTP routes answered here, by method and path (`GET /api/x`).
-    http: HashMap<String, HttpHandler>,
-    /// Those that are axum routes ([`Registry::serve`]), and their names.
+    /// The plain HTTP routes answered here ([`Registry::serve`]), and their
+    /// names (`GET /api/x`).
     routes: Router,
     routed: Vec<String>,
+    /// The dashboard, at every address that [`web_pages::is_page`].
+    pages: Option<Router>,
     /// The live connections answered here, by path.
     sockets: HashMap<&'static str, SocketHandler>,
     /// Whether browsers learn here what they may send ([`Registry::preflight`]).
@@ -565,24 +576,55 @@ impl Registry {
         T: 'static,
         S: Clone + Send + Sync + 'static,
     {
-        let name = format!("{method} {path}");
-        self.routed.push(name.clone());
-        let name: Arc<str> = name.into();
-        let tally = Arc::clone(&self.tally);
-        let around = from_fn(move |req: Request, next: Next| {
-            if tally.record(&name, true) {
-                eprintln!("[coc-server] first answer here: {name}");
-            }
-            let asked = req.headers().clone();
-            async move {
-                let mut res = next.run(req).await;
-                add_http_cors(res.headers_mut(), &asked);
-                res
-            }
-        });
+        let around = self.around(&method, path, true);
+        self.add_route(method, path, handler, around, state);
+    }
+
+    /// [`Self::serve`] for programs only: no web page may read the answers.
+    pub fn serve_programs<H, T, S>(&mut self, method: Method, path: &str, handler: H, state: S)
+    where
+        H: axum::handler::Handler<T, S>,
+        T: 'static,
+        S: Clone + Send + Sync + 'static,
+    {
+        let around = self.around(&method, path, false);
+        self.add_route(method, path, handler, around, state);
+    }
+
+    /// Answer here every address that [`web_pages::is_page`].
+    pub fn serve_pages<H, T, S>(&mut self, handler: H, state: S)
+    where
+        H: axum::handler::Handler<T, S>,
+        T: 'static,
+        S: Clone + Send + Sync + 'static,
+    {
+        let around = self.around(&Method::GET, web_pages::EVERY_PAGE, true);
+        let pages = Router::new().fallback(handler).with_state(state);
+        self.pages = Some(pages.layer(from_fn_with_state(around, count_and_allow)));
+    }
+
+    fn add_route<H, T, S>(
+        &mut self,
+        method: Method,
+        path: &str,
+        handler: H,
+        around: Around,
+        state: S,
+    ) where
+        H: axum::handler::Handler<T, S>,
+        T: 'static,
+        S: Clone + Send + Sync + 'static,
+    {
         let method = MethodFilter::try_from(method).expect("routes have standard methods");
+        let around = from_fn_with_state(around, count_and_allow);
         let route = on(method, handler).route_layer(around).with_state(state);
         self.routes = std::mem::take(&mut self.routes).route(path, route);
+    }
+
+    fn around(&mut self, method: &Method, path: &str, for_pages: bool) -> Around {
+        let name = format!("{method} {path}");
+        self.routed.push(name.clone());
+        Around { name: name.into(), tally: Arc::clone(&self.tally), for_pages }
     }
 
     /// The routes of [`Self::serve`].
@@ -590,44 +632,16 @@ impl Registry {
         self.routes.clone()
     }
 
-    /// Answer the plain HTTP requests for `path` here; [`web_pages::EVERY_PAGE`]
-    /// stands for all of the dashboard's.
-    pub fn register_http<F, Fut>(&mut self, method: Method, path: &str, handler: F)
-    where
-        F: Fn(HttpCall) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Response<ProxyBody>> + Send + 'static,
-    {
-        let route = format!("{method} {path}");
-        let tally = Arc::clone(&self.tally);
-        let name = route.clone();
-        let handler: HttpHandler = Arc::new(move |call| {
-            if tally.record(&name, true) {
-                eprintln!("[coc-server] first answer here: {name}");
-            }
-            Box::pin(handler(call))
-        });
-        self.http.insert(route, handler);
-    }
-
-    /// Who answers a plain HTTP request that this front takes itself.
-    pub fn http(
+    /// The dashboard, for a request that it answers.
+    pub fn page(
         &self,
         method: &Method,
         uri: &hyper::Uri,
         headers: &HeaderMap,
         caller: Caller,
-    ) -> Option<HttpHandler> {
-        if !caller.may_ask(headers) {
-            return None;
-        }
-        self.http_route(method, uri)
-    }
-
-    /// Who answers a plain HTTP request, whoever makes it.
-    pub fn http_route(&self, method: &Method, uri: &hyper::Uri) -> Option<HttpHandler> {
-        let route = self.http.get(&format!("{method} {}", uri.path()));
-        let page = || self.http.get(&format!("GET {}", web_pages::EVERY_PAGE));
-        route.or_else(|| page().filter(|_| web_pages::is_page(method, uri))).cloned()
+    ) -> Option<Router> {
+        let asked = web_pages::is_page(method, uri) && caller.may_ask(headers);
+        self.pages.as_ref().filter(|_| asked).cloned()
     }
 
     /// Whether `method` and `uri` name a plain HTTP route, whoever asks.
@@ -640,7 +654,7 @@ impl Registry {
                 .all(|name| parts.next().is_some_and(|part| name.starts_with('{') || name == part))
                 && parts.next().is_none()
         };
-        self.http_route(method, uri).is_some() || self.routed.iter().any(is_asked)
+        self.routed.iter().any(is_asked)
     }
 
     /// Answer the preflights here.
@@ -727,7 +741,7 @@ impl Registry {
 
     /// The registered paths, sorted.
     pub fn methods(&self) -> Vec<&str> {
-        let paths = self.methods.keys().chain(self.streams.keys()).chain(self.http.keys());
+        let paths = self.methods.keys().chain(self.streams.keys());
         let paths = paths.chain(&self.routed);
         let mut methods: Vec<&str> = paths.map(String::as_str).collect();
         methods.sort_unstable();

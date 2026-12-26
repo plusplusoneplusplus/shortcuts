@@ -21,6 +21,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
+use axum::extract::State;
+use axum::response::IntoResponse;
 use bytes::Bytes;
 use chrono::{SecondsFormat, Utc};
 use coc_api::v1::{
@@ -35,7 +37,6 @@ use coc_native_core::sqlite::Database;
 use coc_native_core::store::process::{count_processes, get_process_ids};
 use coc_native_core::store::process_ops::get_process_head_json;
 use futures_util::future::{BoxFuture, FutureExt};
-use http_body_util::BodyExt;
 use hyper::{Method, StatusCode};
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, Notify};
@@ -1035,21 +1036,17 @@ impl OwnAnswers {
 
     /// Serve `/api/health` (coc's `builtinRoutes` in `server/router.ts`).
     pub fn serve_health(self: &Arc<Self>, registry: &mut Registry) {
-        let answers = Arc::clone(self);
-        registry.register_http(Method::GET, "/api/health", move |_| {
-            let answers = Arc::clone(&answers);
-            async move {
-                let (status, body) = match answers.health().await {
-                    Ok(health) => (StatusCode::OK, health),
-                    Err(error) => {
-                        eprintln!("[coc-server] answering /api/health failed: {error}");
-                        (StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": error }))
-                    }
-                };
-                json_answer(status, body.to_string())
-                    .map(|body| body.map_err(|never| match never {}).boxed())
-            }
-        });
+        async fn health(State(answers): State<Arc<OwnAnswers>>) -> impl IntoResponse {
+            let (status, body) = match answers.health().await {
+                Ok(health) => (StatusCode::OK, health),
+                Err(error) => {
+                    eprintln!("[coc-server] answering /api/health failed: {error}");
+                    (StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": error }))
+                }
+            };
+            json_answer(status, body.to_string())
+        }
+        registry.serve(Method::GET, "/api/health", health, Arc::clone(self));
     }
 
     async fn health(&self) -> Result<Value, String> {

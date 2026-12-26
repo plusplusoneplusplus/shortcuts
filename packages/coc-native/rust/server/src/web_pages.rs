@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use axum::extract::State;
 use bytes::Bytes;
 use coc_base::logging::hostname;
 use coc_base::store_owner::StoreId;
@@ -35,9 +36,9 @@ use crate::internal::{self, ChannelError, ErrorCode};
 use crate::live_config::{LiveConfig, NOT_OPEN};
 use crate::phone_ports::{decoded_path, invalid_address};
 use crate::proxy::{self, ProxyBody};
-use crate::services::{server_info, HttpCall, Registry};
+use crate::services::{server_info, Registry};
 
-/// The route of every address that [`is_page`].
+/// What the log calls every address that [`is_page`].
 pub const EVERY_PAGE: &str = "/*";
 const ICON: &str = "/icon.svg";
 /// What other parts of the server answer.
@@ -154,24 +155,11 @@ impl WebPages {
     /// Answer the requests for the dashboard, and the preflights.
     pub fn serve(&self, registry: &mut Registry) {
         registry.answer_preflights();
-        let pages = self.clone();
-        registry.register_http(Method::GET, EVERY_PAGE, move |call| {
-            let pages = pages.clone();
-            async move {
-                pages.answer(&call).await.unwrap_or_else(|error| {
-                    eprintln!("[coc-server] serving {} failed: {error}", call.path);
-                    let body = json!({ "error": format!("The dashboard can't be shown: {error}") });
-                    let mut res = Response::new(full(body.to_string().into()));
-                    *res.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
-                    set(&mut res, header::CONTENT_TYPE, "application/json; charset=utf-8");
-                    res
-                })
-            }
-        });
+        registry.serve_pages(page, self.clone());
     }
 
-    async fn answer(&self, call: &HttpCall) -> Result<Response<ProxyBody>, String> {
-        let Some(path) = decoded_path(&call.path.replace('\\', "/")) else {
+    async fn answer(&self, uri: &Uri, headers: &HeaderMap) -> Result<Response<ProxyBody>, String> {
+        let Some(path) = decoded_path(&uri.path().replace('\\', "/")) else {
             return Ok(invalid_address(false));
         };
         let options = self.options.get().ok_or("the Node server has not opened it yet")?;
@@ -186,15 +174,14 @@ impl WebPages {
             // Another build's address gets this one's file, not to be kept.
             let cache = if hash == file.hash() { FOR_GOOD } else { "no-cache" };
             let etag = format!("\"{}\"", file.hash());
-            return text_answer(&file, type_of(kind, &TEXT_TYPES), cache, &etag, &call.headers)
-                .await;
+            return text_answer(&file, type_of(kind, &TEXT_TYPES), cache, &etag, headers).await;
         }
         if let Some(file) = inside(&options.dist, &path) {
-            if let Some(answer) = self.file(file, &call.headers).await? {
+            if let Some(answer) = self.file(file, headers).await? {
                 return Ok(answer);
             }
         }
-        self.page(options, &call.headers).await
+        self.page(options, headers).await
     }
 
     /// A file of the dashboard; `None` when there is none.
@@ -314,6 +301,17 @@ impl WebPages {
         })
         .await
     }
+}
+
+async fn page(State(pages): State<WebPages>, uri: Uri, headers: HeaderMap) -> Response<ProxyBody> {
+    pages.answer(&uri, &headers).await.unwrap_or_else(|error| {
+        eprintln!("[coc-server] serving {} failed: {error}", uri.path());
+        let body = json!({ "error": format!("The dashboard can't be shown: {error}") });
+        let mut res = Response::new(full(body.to_string().into()));
+        *res.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
+        set(&mut res, header::CONTENT_TYPE, "application/json; charset=utf-8");
+        res
+    })
 }
 
 async fn blocking<T: Send + 'static>(
