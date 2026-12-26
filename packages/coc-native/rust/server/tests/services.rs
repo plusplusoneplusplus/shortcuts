@@ -443,6 +443,22 @@ async fn a_plain_route_takes_only_its_own_requests() {
     assert!(tally.take().is_empty());
 }
 
+#[test]
+fn the_registry_knows_its_plain_routes() {
+    let mut registry = Registry::default();
+    registry.serve(Method::GET, "/api/x/{id}/y", || async { "here" }, ());
+    let has = |method: Method, uri: &str| registry.has_route(&method, &uri.parse().unwrap());
+    assert!(has(Method::GET, "/api/x/1/y?z=/"));
+    for (method, uri) in [
+        (Method::POST, "/api/x/1/y"),
+        (Method::GET, "/api/x/1"),
+        (Method::GET, "/api/x/1/y/"),
+        (Method::GET, "/api/x/1/z"),
+    ] {
+        assert!(!has(method, uri), "{uri}");
+    }
+}
+
 #[tokio::test]
 async fn other_methods_of_a_plain_route_reach_node() {
     let mut registry = Registry::default();
@@ -456,5 +472,6 @@ async fn other_methods_of_a_plain_route_reach_node() {
         let asked = reqwest::Client::new().request(method.clone(), url).send().await.unwrap();
         assert_eq!(asked.status(), 200);
         assert_eq!(paths(&seen).is_empty(), here, "{method}");
+        assert_eq!(asked.headers().get("allow"), None, "{method}");
     }
 }

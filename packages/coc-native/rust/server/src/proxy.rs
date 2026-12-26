@@ -133,10 +133,11 @@ struct Asker {
 #[derive(Clone, Copy)]
 struct NodeAt(SocketAddr);
 
-/// Marks an answer to `HEAD` that doesn't say how long the page is. axum would
-/// say 0, the length of the answer's own body.
-#[derive(Clone, Copy)]
-struct LengthUnknown;
+/// The headers that axum adds to an answer of [`rest`] and that are wrong
+/// there: the length 0 for a `HEAD` that doesn't say how long the page is, and
+/// the methods of the route at that address.
+#[derive(Clone)]
+struct NotSaid(Vec<HeaderName>);
 
 /// What the front has put into each request.
 fn put_in<T: Copy + Send + Sync + 'static>(req: &Request) -> T {
@@ -208,8 +209,10 @@ impl Front {
                     let answer = app.clone().call(req);
                     async move {
                         let mut res = answer.await?;
-                        if res.extensions().get::<LengthUnknown>().is_some() {
-                            res.headers_mut().remove(header::CONTENT_LENGTH);
+                        if let Some(NotSaid(names)) = res.extensions_mut().remove() {
+                            for name in names {
+                                res.headers_mut().remove(name);
+                            }
                         }
                         Ok::<_, Infallible>(res)
                     }
@@ -398,10 +401,12 @@ async fn batch(
 async fn rest(shared: Arc<Shared>, req: Request) -> AxumResponse {
     let head = req.method() == Method::HEAD;
     let mut res = answer_rest(shared, req).await;
-    let says_length = res.headers().contains_key(header::CONTENT_LENGTH);
-    if head && !says_length && res.body().size_hint().exact() == Some(0) {
-        res.extensions_mut().insert(LengthUnknown);
+    let mut not_said = vec![header::ALLOW];
+    if head && res.body().size_hint().exact() == Some(0) {
+        not_said.push(header::CONTENT_LENGTH);
     }
+    not_said.retain(|name| !res.headers().contains_key(name));
+    res.extensions_mut().insert(NotSaid(not_said));
     res
 }
 

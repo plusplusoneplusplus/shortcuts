@@ -630,6 +630,19 @@ impl Registry {
         route.or_else(|| page().filter(|_| web_pages::is_page(method, uri))).cloned()
     }
 
+    /// Whether `method` and `uri` name a plain HTTP route, whoever asks.
+    pub fn has_route(&self, method: &Method, uri: &hyper::Uri) -> bool {
+        let asked = format!("{method} {}", uri.path());
+        let is_asked = |route: &String| {
+            let (mut parts, mut names) = (asked.split('/'), route.split('/'));
+            names
+                .by_ref()
+                .all(|name| parts.next().is_some_and(|part| name.starts_with('{') || name == part))
+                && parts.next().is_none()
+        };
+        self.http_route(method, uri).is_some() || self.routed.iter().any(is_asked)
+    }
+
     /// Answer the preflights here.
     pub fn answer_preflights(&mut self) {
         self.preflights = true;
