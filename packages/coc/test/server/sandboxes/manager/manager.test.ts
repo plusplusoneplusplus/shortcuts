@@ -1065,6 +1065,7 @@ describe.each(ENGINES)('SandboxManager status and sign-ins (%s)', (_engine, open
             expect(call.env).toEqual({
                 GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'http.https://git.example.test/.extraheader', GIT_CONFIG_VALUE_0: 'Authorization: Bearer t0k',
                 GIT_CONFIG_KEY_1: 'credential.https://git.example.test.helper', GIT_CONFIG_VALUE_1: '', GIT_ASKPASS: '',
+                ...(call.args[0] === 'fetch' ? { LC_ALL: 'C' } : {}),
             });
         }
         expect(envs.filter(call => call.args[0] === 'worktree').every(call => !call.env)).toBe(true);
