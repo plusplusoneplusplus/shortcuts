@@ -16,7 +16,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::{failure, first_set, is, or, Host, ToolError, ToolResult};
+use super::{failure, first_set, is, notify, or, Host, ToolError, ToolResult};
 use crate::ralph::json::Js;
 
 static HUNK_HEADER: LazyLock<Regex> = LazyLock::new(|| {
@@ -223,6 +223,6 @@ async fn add(args: &Js, ctx: &Js, host: &impl Host) -> ToolResult {
         ("lineEnd", end),
         ("category", category),
     ]);
-    host.call("diffComments.added", vec![added]).await?;
+    notify(host, "diffComments.added", vec![added]).await;
     Ok(Js::obj(vec![("success", Js::Bool(true)), ("commentId", id), ("filePath", file)]))
 }

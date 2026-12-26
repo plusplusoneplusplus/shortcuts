@@ -179,6 +179,19 @@ impl LiveTurns {
         self.tell(process, Js::obj(vec![("type", Js::str("pad-updated")), ("padUpdate", pad)]));
     }
 
+    /// Whoever has `process` open hears that `editor` saved a canvas (coc's
+    /// `emitCanvasUpdated`). `update`: its `canvasId`, `canvasType`, `title`
+    /// and `revision`; `refresh` when only its view has to be read again.
+    pub fn canvas_updated(&self, process: &str, update: &Js, editor: &str, refresh: bool) {
+        let mut more = vec![("editor", Js::str(editor))];
+        if refresh {
+            more.push(("refreshOnly", Js::Bool(true)));
+        }
+        let update = update.spread(more);
+        let event = Js::obj(vec![("type", Js::str("canvas-updated")), ("canvasUpdate", update)]);
+        self.tell(process, event);
+    }
+
     /// `process`'s live turn; a new one when it has none or only a finished
     /// one (whose readers' streams end).
     pub fn begin(&self, process: &str) -> Arc<LiveTurn> {

@@ -11,7 +11,9 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::{error_result, iso, now_ms, random_id, trimmed, Host, ToolError, ToolResult};
+use super::{
+    error_result, iso, notify, now_ms, random_id, trimmed, Host, ToolError, ToolResult,
+};
 use crate::devtunnel::js::{number_string, round, string_to_number};
 use crate::ralph::json::Js;
 use crate::schedules::js_trim;
@@ -131,8 +133,7 @@ async fn create(args: &Js, ctx: &Js, host: &impl Host) -> ToolResult {
         return Ok(err.into_result());
     }
     host.call("cron.arm", vec![cron.clone()]).await?;
-    // A failed broadcast never fails the call.
-    let _ = host.call("cron.changed", changed("cron-created", &cron)).await;
+    notify(host, "cron.changed", changed("cron-created", &cron)).await;
     Ok(Js::obj(vec![
         ("created", Js::Bool(true)),
         ("cronId", cron.prop("id")),
@@ -166,7 +167,7 @@ async fn cancel(args: &Js, ctx: &Js, host: &impl Host) -> ToolResult {
     cron.set("status", Js::str("cancelled"));
     cron.set("nextTickAt", Js::Null);
     host.call("cron.update", vec![cron.clone()]).await?;
-    let _ = host.call("cron.changed", changed("cron-cancelled", &cron)).await;
+    notify(host, "cron.changed", changed("cron-cancelled", &cron)).await;
     Ok(Js::obj(vec![("cancelled", Js::Bool(true)), ("cronId", id)]))
 }
 

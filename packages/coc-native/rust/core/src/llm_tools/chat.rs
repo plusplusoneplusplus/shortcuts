@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::{failure, iso, now_ms, trimmed, Host, ToolError, ToolResult};
+use super::{failure, iso, notify, now_ms, trimmed, Host, ToolError, ToolResult};
 use crate::devtunnel::js::{utf16_len, utf16_prefix};
 use crate::ralph::json::Js;
 use crate::schedules::js_trim;
@@ -137,7 +137,7 @@ pub(super) async fn pad_set(args: &Js, host: &impl Host) -> ToolResult {
     let is = |name: &str| matches!(&action, Js::Str(a) if a == name);
     if !is("unchanged") {
         let changed = if is("deleted") || !row.truthy() { vec![] } else { vec![row.prop("id")] };
-        host.call("pad.updated", vec![set.prop("pad"), Js::Arr(changed)]).await?;
+        notify(host, "pad.updated", vec![set.prop("pad"), Js::Arr(changed)]).await;
     }
     let row_key = row.prop("key");
     let label = if row_key.is_nullish() { js_trim(&key).to_owned() } else { row_key.js_string() };

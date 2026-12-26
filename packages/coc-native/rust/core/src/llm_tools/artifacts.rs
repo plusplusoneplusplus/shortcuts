@@ -16,7 +16,8 @@
 //!   canvas and the packages this chat generated.
 
 use super::{
-    failure, first_set, is, items, now_ms, some, trimmed, when, Host, ToolError, ToolResult,
+    failure, first_set, is, items, notify, now_ms, some, trimmed, when, Host, ToolError,
+    ToolResult,
 };
 use crate::canvas::excalidraw::normalise_excalidraw_scene;
 use crate::canvas::ids::{
@@ -56,14 +57,15 @@ async fn get(id: &Js, host: &impl Host) -> ToolResult {
     host.call("canvas.get", vec![id.clone()]).await
 }
 
-pub(super) async fn announce(record: &Js, host: &impl Host) -> ToolResult {
+/// Tells the chat's pages of the saved `record`.
+pub(super) async fn announce(record: &Js, host: &impl Host) {
     let update = Js::obj(vec![
         ("canvasId", record.prop("id")),
         ("title", record.prop("title")),
         ("revision", record.prop("revision")),
         ("canvasType", record.prop("type")),
     ]);
-    host.call("canvas.updated", vec![update]).await
+    notify(host, "canvas.updated", vec![update]).await;
 }
 
 /// The scene JSON to store for an Excalidraw `content`.
@@ -120,7 +122,7 @@ pub(super) async fn write(args: &Js, host: &impl Host) -> ToolResult {
 
 async fn create(input: Js, host: &impl Host) -> ToolResult {
     let record = host.call("canvas.create", vec![input]).await?;
-    announce(&record, host).await?;
+    announce(&record, host).await;
     let language = some(record.prop("language"));
     Ok(Js::obj(vec![
         ("success", Js::Bool(true)),
@@ -183,7 +185,7 @@ async fn update(id: &Js, change: Js, conflict: &str, host: &impl Host) -> ToolRe
     let saved = host.call("canvas.update", vec![id.clone(), change]).await?;
     if saved.prop("ok").truthy() {
         let record = saved.prop("canvas");
-        announce(&record, host).await?;
+        announce(&record, host).await;
         return Ok(Js::obj(vec![
             ("success", Js::Bool(true)),
             ("artifactId", record.prop("id")),
