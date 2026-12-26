@@ -289,7 +289,7 @@ describe('Bot-controlled request restart recovery', () => {
     });
 
     it.each(['workspace', 'admission', 'process', 'turn'] as const)(
-        'rejects registered origin %s drift without replacing ownership or discarding the running task',
+        'fails a registered origin with %s drift without replacing ownership',
         async mismatch => {
             await queue.enqueue({
                 id: 'origin', processId: mismatch === 'process' ? 'other-process' : processId,
@@ -301,10 +301,11 @@ describe('Bot-controlled request restart recovery', () => {
                 : mismatch === 'admission' ? { queueTaskId: 'other-task' } : {});
             if (mismatch === 'turn') store.getDatabase().prepare('DELETE FROM conversation_turns WHERE process_id = ?').run(processId);
             queue.registry.getQueueForRepo(path.join(dir, 'ws-a')).markStarted('origin');
-            expect(restart).toThrow(/Restart chat/);
+            restart();
             expect(queue.createAggregateQueueFacade().getQueued()).toEqual([]);
-            expect(new SqliteQueueStore(store.getDatabase()).getQueueTasks('ws-a')[0].status).toBe('running');
-            expect((await store.getProcess(processId))?.metadata?.botControl).toEqual(createBotControlMetadata('teams'));
+            const chat = await store.getProcess(processId);
+            expect(chat).toMatchObject({ status: 'failed', error: expect.stringContaining('Not continued after the restart') });
+            expect(chat?.metadata?.botControl).toEqual(createBotControlMetadata('teams'));
             expect(ai.mockSendMessage).not.toHaveBeenCalled();
         },
     );

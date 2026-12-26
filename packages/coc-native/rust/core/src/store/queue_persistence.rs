@@ -39,6 +39,10 @@ const CANCELLED_BEFORE_RESTART: &str = "Task cancelled before server restart";
 /// The error of a task that ran when the server stopped and does not run again.
 pub const INTERRUPTED_BY_RESTART: &str = "Task interrupted by server restart";
 
+/// What the error of a task and chat starts with whose records contradict each
+/// other. Nothing goes on with them by itself.
+pub const NOT_CONTINUED: &str = "Not continued after the restart";
+
 /// What to do with tasks that were running when the server last stopped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RestartPolicy {
@@ -554,7 +558,7 @@ impl QueuePersistence {
     /// the rest of the queues can start. `why` goes into both and into the log.
     fn refuse(&self, task: &Object, repo_id: &str, why: &str, now: f64) -> Result<RunningRestore> {
         let task_id = nullish_string(task.get("id")).unwrap_or_default();
-        let error = format!("Not continued after the restart: {why}");
+        let error = format!("{NOT_CONTINUED}: {why}");
         eprintln!("[Queue] task '{task_id}' of the repo '{repo_id}' failed. {error}");
         let chat = to_queue_process_id(&task_id);
         let now_iso = iso(now)?;

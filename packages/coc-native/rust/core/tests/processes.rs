@@ -776,3 +776,23 @@ fn prunes_outputs_and_queue_entries() {
         assert_eq!(tree_value(&read_tree(&root)), expected["afterQueue"], "{name}");
     }
 }
+
+/// A chat that the queues refused to bring back must not go on another way.
+#[test]
+fn a_chat_that_was_not_continued_stays_so() {
+    let run = js::parse(r#"{"processId":"queue_a"}"#).unwrap();
+    let failed = |error: &str| RestartProcess {
+        archived: false,
+        workspace_id: None,
+        status: "failed".into(),
+        end_time: EndTime::Text("2027-01-15T08:00:05.000Z".into()),
+        error: Some(error.into()),
+    };
+    let classify = |error| {
+        let requested = Some("2027-01-15T08:00:00.000Z");
+        ri::classify_restart_run(&run, Some(&failed(error)), requested, None)
+    };
+    assert!(matches!(classify("lost"), RestartVerdict::Interrupted { .. }));
+    let refused = classify("Not continued after the restart: its first message is missing");
+    assert_eq!(refused, RestartVerdict::Skip("not-continued"));
+}
