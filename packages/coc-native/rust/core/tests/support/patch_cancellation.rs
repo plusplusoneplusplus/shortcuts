@@ -19,6 +19,7 @@ fn host_admission_preserves_options_and_binds_only_the_current_request_flags() {
         env: vec![("PATCH_FIXTURE".into(), "value".into())],
         success_exit_codes: vec![1],
         cancellation: vec![Arc::new(AtomicBool::new(true))],
+        running: None,
     };
     let ticket = store.begin_transport(&scope).unwrap();
     let bound = store.host_options(&ticket, &options).unwrap();

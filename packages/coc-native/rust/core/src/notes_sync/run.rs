@@ -16,12 +16,13 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use super::conflict::{conflict_resolution_prompt, finish_ai_resolution, resolve_conflict_simple};
 use super::copy_back::{copy_back_tree, read_optional, Base, Combined, CopiedOut};
 use super::files::{copy_tree, ignore_names, under, Deletes};
 use super::git::{RemoteChange, SyncGit, SyncGitRunner, EMPTY_TREE};
-use super::lock::{remove_left_git_locks, SyncLock};
+use super::lock::{settle_earlier_gits, SyncLock};
 use super::mirror::is_ignored;
 use super::reconcile::{
     build_conflict_blob, clear_pending_copy_back, is_notes_tree_non_empty,
@@ -88,7 +89,13 @@ pub struct SyncJob {
     pub hostname: String,
     /// Whether the previous sync's push failed.
     pub push_pending: bool,
+    /// The longest the sync waits for a git an earlier sync started that
+    /// still runs in the mirror ([`EARLIER_GIT_WAIT`]).
+    pub earlier_git_wait: Duration,
 }
+
+/// How long a sync waits for a git an earlier (killed) sync started.
+pub const EARLIER_GIT_WAIT: Duration = Duration::from_secs(60);
 
 /// Run one sync. Its outcome is in the status changes: a failure becomes
 /// `lastError`, and a mirror another process holds is skipped.
@@ -143,13 +150,20 @@ impl<R: SyncGitRunner, H: SyncHost> Sync<'_, R, H> {
         // the mirror without having been deleted.
         let started_ms = self.host.now_ms() as f64;
 
-        // Before anything touches git or a note: a git of a killed sync may
-        // still write the mirror, and this waits for it (up to a minute).
-        let removed = remove_left_git_locks(&self.job.sync_repo_dir);
-        if !removed.is_empty() {
+        // Before anything touches git or a note: a git a killed sync
+        // started may still write the mirror. It is waited for; if it still
+        // runs after that, the sync ends here, having changed nothing.
+        let settled = settle_earlier_gits(&self.job.sync_repo_dir, self.job.earlier_git_wait)?;
+        if let Some(waited) = settled.waited {
+            self.warn(format!(
+                "Waited {:.1} s for a git an earlier sync started in the mirror to end",
+                waited.as_secs_f64()
+            ));
+        }
+        if !settled.removed.is_empty() {
             self.warn(format!(
                 "Removed git lock files a stopped sync left: {}",
-                removed.join(", ")
+                settled.removed.join(", ")
             ));
         }
         self.ensure_repo()?;

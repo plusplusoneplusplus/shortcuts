@@ -17,10 +17,13 @@ use coc_base::workspace::Host;
 use coc_native_core::dreams::now_millis;
 use coc_native_core::forge_git::repo::RepoGit;
 use coc_native_core::forge_git::transport::{ProcessSpawner, Route};
+use coc_native_core::git::running::RunningRecord;
 use coc_native_core::notes_fs::NOTE_TEMP_SUFFIX;
 use coc_native_core::notes_sync::files::{copy_tree, Deletes, DiskCall};
 use coc_native_core::notes_sync::git::{MirrorRunner, SyncGit, SyncGitRunner};
-use coc_native_core::notes_sync::run::{run_sync, AiAnswer, LogLevel, SyncHost, SyncJob};
+use coc_native_core::notes_sync::run::{
+    run_sync, AiAnswer, LogLevel, SyncHost, SyncJob, EARLIER_GIT_WAIT,
+};
 use coc_native_core::transcripts::json::Json;
 use regex::Regex;
 use serde_json::{json, Map, Value};
@@ -281,6 +284,7 @@ fn replay(case: &Value, root: &Path) {
             git_remote: url.to_str().unwrap().to_owned(),
             hostname: HOST_NAME.into(),
             push_pending: status["pushPending"].as_bool().unwrap(),
+            earlier_git_wait: EARLIER_GIT_WAIT,
         };
         // The generator's engine is rebuilt with each AI mode.
         let mut host = TestHost {
@@ -413,6 +417,7 @@ fn syncs_like_the_typescript_did() {
     a_marker_naming_a_lost_commit_merges_both_sides(home.path());
     a_sync_killed_during_its_push_loses_nothing(home.path(), "killed-in-push", false);
     a_sync_killed_during_its_push_loses_nothing(home.path(), "killed-marker-cut", true);
+    an_earlier_git_still_running_stops_the_sync(home.path());
 }
 
 const KILLED_SYNC_ROOT: &str = "COC_TEST_KILLED_SYNC_ROOT";
@@ -497,6 +502,8 @@ struct SyncWorld {
     mirror: PathBuf,
     normal: Normal,
     status: Map<String, Value>,
+    /// How long a sync waits for a git an earlier sync started.
+    git_wait: Duration,
 }
 
 impl SyncWorld {
@@ -523,6 +530,7 @@ impl SyncWorld {
             remote,
             root,
             status: status.as_object().unwrap().clone(),
+            git_wait: EARLIER_GIT_WAIT,
         }
     }
 
@@ -551,6 +559,7 @@ impl SyncWorld {
             git_remote: self.remote.to_str().unwrap().to_owned(),
             hostname: HOST_NAME.into(),
             push_pending: false,
+            earlier_git_wait: self.git_wait,
         };
         let mut host = TestHost {
             normal: &self.normal,
@@ -569,9 +578,10 @@ impl SyncWorld {
     }
 
     /// Run one sync in a process of its own and kill it (SIGKILL) while its
-    /// push waits in the remote's `pre-receive` hook. The hook then refuses
-    /// the push: a push cut off by a kill never lands.
-    fn kill_during_push(&self) {
+    /// push waits in the remote's `pre-receive` hook. The git push outlives
+    /// it, held by the hook until the answered file is written; the hook then
+    /// refuses the push: a push cut off by a kill never lands.
+    fn kill_during_push(&self) -> PathBuf {
         use std::os::unix::fs::PermissionsExt;
         let (pushing, release) = (self.root.join("pushing"), self.root.join("release"));
         let hooks = self.remote.join("hooks");
@@ -600,8 +610,14 @@ impl SyncWorld {
         }
         sync.kill().unwrap();
         sync.wait().unwrap();
+        // The running hook has its script; the next push runs none.
         fs::remove_file(&hook).unwrap();
-        fs::write(&release, "").unwrap();
+        release
+    }
+
+    /// The gits entered as running in the mirror.
+    fn entered_gits(&self) -> usize {
+        fs::read_dir(self.root.join("mirror.git-running")).map_or(0, Iterator::count)
     }
 
     fn push_from_another_device(&self, files: &Value) {
@@ -745,6 +761,7 @@ fn conflicts_in_names_git_quotes_are_resolved(home: &Path) {
         git_remote: root.join("remote.git").to_str().unwrap().to_owned(),
         hostname: HOST_NAME.into(),
         push_pending: false,
+        earlier_git_wait: EARLIER_GIT_WAIT,
     };
     sync(&job, &mut host);
     assert_eq!(status["lastError"], Value::Null);
@@ -1097,25 +1114,34 @@ fn a_marker_naming_a_lost_commit_merges_both_sides(home: &Path) {
 /// copy this device's old `a.md` over the pulled one.
 fn a_sync_killed_during_its_push_loses_nothing(home: &Path, name: &str, cut_marker: bool) {
     let mut world = changed_on_both_devices(home, name);
-    world.kill_during_push();
+    let release = world.kill_during_push();
+    assert_eq!(world.entered_gits(), 1, "the git push the killed sync started");
     let git = world.mirror.join(".git");
     let marker = git.join("coc-copy-back-pending");
     let commit = fs::read_to_string(&marker).unwrap();
     assert!(world.root.join("mirror.lock").exists(), "the killed sync's lock is gone");
     assert_eq!(world.notes(), json!({ "a.md": "a\n", "b.md": "b, changed here\n" }));
     assert_eq!(world.remote_notes(), json!({ "a.md": "a, changed there\n", "b.md": "b\n" }));
-    // Older than a minute, as a lock a killed git left looks by then; a
-    // younger one is waited for (`notes_sync::lock`).
     fs::write(git.join("index.lock"), "").unwrap();
-    let index_lock = fs::File::options().write(true).open(git.join("index.lock")).unwrap();
-    index_lock.set_modified(std::time::SystemTime::now() - Duration::from_secs(61)).unwrap();
     let half = &commit.trim()[..20];
     let written_halfway =
         if cut_marker { marker.clone() } else { git.join("coc-copy-back-pending.tmp") };
     fs::write(written_halfway, half).unwrap();
 
+    // The git push outlives the killed CoC until the hook lets it go: the
+    // next sync must wait for it before it touches anything.
+    let lets_go = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(1500));
+        fs::write(release, "").unwrap();
+    });
+    let started = Instant::now();
     let logs = world.sync(None);
+    lets_go.join().unwrap();
 
+    assert!(started.elapsed() >= Duration::from_millis(1400), "{:?}", started.elapsed());
+    let waited = logs.iter().any(|line| line.contains("Waited") && line.contains("earlier sync"));
+    assert!(waited, "{logs:?}");
+    assert_eq!(world.entered_gits(), 0);
     let removed = logs.iter().find(|line| line.contains("Removed git lock files"));
     assert!(removed.is_some_and(|line| line.contains("index.lock")), "{logs:?}");
     if cut_marker {
@@ -1138,4 +1164,42 @@ fn a_sync_killed_during_its_push_loses_nothing(home: &Path, name: &str, cut_mark
         assert!(!git.join(left).exists(), "{left}");
     }
     assert!(!world.root.join("mirror.lock").exists());
+}
+
+/// A git an earlier sync started still runs (a real long-running process,
+/// entered the way the mirror's runner enters its gits): the sync waits,
+/// then ends with a message and changes nothing, not even the leftover
+/// `index.lock`. Once that process has ended, the next sync goes on.
+fn an_earlier_git_still_running_stops_the_sync(home: &Path) {
+    let mut world = changed_on_both_devices(home, "earlier-git-running");
+    let mut earlier = Command::new("sleep").arg("120").spawn().unwrap();
+    let record = RunningRecord::new(world.root.join("mirror.git-running"));
+    record.add(earlier.id(), Path::new("sleep")).unwrap();
+    let index_lock = world.mirror.join(".git/index.lock");
+    fs::write(&index_lock, "").unwrap();
+    let head = git_text(&world.mirror, &["rev-parse", "HEAD"]);
+    world.git_wait = Duration::from_millis(500);
+
+    let logs = world.sync_with(vec![]);
+
+    let error = world.last_error();
+    assert!(error.contains("still runs in the mirror after waiting"), "{error} {logs:?}");
+    assert!(error.contains(&format!("sleep (process {})", earlier.id())), "{error}");
+    assert!(index_lock.exists());
+    assert_eq!(world.entered_gits(), 1);
+    assert_eq!(git_text(&world.mirror, &["rev-parse", "HEAD"]), head);
+    assert!(!world.mirror.join(".git/coc-copy-back-pending").exists());
+    assert_eq!(world.notes(), json!({ "a.md": "a\n", "b.md": "b, changed here\n" }));
+    assert_eq!(world.remote_notes(), json!({ "a.md": "a, changed there\n", "b.md": "b\n" }));
+
+    earlier.kill().unwrap();
+    earlier.wait().unwrap();
+    world.git_wait = EARLIER_GIT_WAIT;
+    let logs = world.sync(None);
+
+    let expected = json!({ "a.md": "a, changed there\n", "b.md": "b, changed here\n" });
+    assert_eq!(world.notes(), expected, "{logs:?}");
+    assert_eq!(world.remote_notes(), expected);
+    assert!(!index_lock.exists());
+    assert_eq!(world.entered_gits(), 0);
 }

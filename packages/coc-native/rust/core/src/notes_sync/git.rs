@@ -12,6 +12,7 @@
 
 use std::path::Path;
 
+use super::lock::running_gits;
 use super::mirror::is_ignored;
 use super::reconcile::{LOCAL_CONFLICT_LABEL, REMOTE_CONFLICT_LABEL};
 use crate::forge_git::repo::{ExecOptions, RepoGit};
@@ -43,10 +44,14 @@ pub struct MirrorRunner<'a> {
 }
 
 impl<'a> MirrorRunner<'a> {
+    /// Every git it starts is entered beside the mirror while it runs, so
+    /// the next sync knows whether one outlived a killed CoC
+    /// (`lock::settle_earlier_gits`).
     pub fn new(repo: &'a RepoGit<'a>) -> Self {
         let options = ExecOptions {
             timeout_ms: COMMAND_TIMEOUT_MS,
             max_buffer: Some(TEXT_MAX_BUFFER),
+            running: Some(running_gits(Path::new(repo.repo_root()))),
             ..ExecOptions::exec()
         };
         MirrorRunner { repo, options }
