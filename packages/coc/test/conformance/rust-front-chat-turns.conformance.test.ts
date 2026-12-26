@@ -1417,6 +1417,8 @@ describe.skipIf(why).each([
         const pids = await until(() => {
             expect([shells().length, children().length]).toEqual(before.map(count => count + 1));
             expect(heard()).toContain('please wait');
+            // A chat goes on after a restart in its agent's session, which is stored while the turn runs.
+            expect(chats.map(id => Boolean(host.chat(id).sdk_session_id))).toEqual([true, true, true]);
             return [shells().at(-1)!, children().at(-1)!, host.claudeTurnPids().at(-1)!];
         });
         expect(pids.map(alive)).toEqual([true, true, true]);
@@ -1441,7 +1443,7 @@ describe.skipIf(why).each([
         for (const id of chats) {
             // What the agent had said stays before the restart's own message.
             await until(() => {
-                expect(host.chat(id).status).toBe('completed');
+                expect(host.chat(id)).toMatchObject({ status: 'completed' });
                 expect(host.turns(id).at(-2)?.content).toContain('Continue where you left off');
             });
         }
