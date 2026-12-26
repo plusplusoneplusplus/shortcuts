@@ -403,9 +403,6 @@ impl Front {
         if let Some(servers) = &stores.language_servers {
             servers.connect(&node);
         }
-        if let Some(pairings) = &stores.pairings {
-            pairings.connect(&node);
-        }
         if let Some(tools) = &stores.agent_tools {
             tools.connect(&node);
         }

@@ -437,10 +437,10 @@ fn runs_without_node_and_says_what_is_missing() {
     assert_eq!(front.line("[coc-server] missing without Node: POST /some/page"), "");
 
     let method = "coc.v1.ServerService/ListDevices";
-    let (status, body) = post_json(localhost, port, &format!("/rpc/{method}"), "{}");
+    let (status, body) = post_json(localhost, port, &format!("/rpc/{method}?node"), "{}");
     assert_eq!(status, 501);
     assert!(body.contains(r#""code":"unimplemented""#), "{body}");
-    assert!(body.contains(&format!("runs without Node, which {method} still needs")), "{body}");
+    assert!(body.contains(&format!("some kind of request to {method} still needs")), "{body}");
 }
 
 /// Other CoC servers reach this one without Node: the event channel opens at
@@ -678,9 +678,9 @@ fn opens_its_data_folder_without_node() {
     assert_eq!((&health["status"], &health["processCount"]), (&"ok".into(), &1.into()));
     assert_eq!(health["serverIdentity"], server["identity"]);
 
-    // A call that only Node answers says so.
+    // A call for Node says so.
     let method = "coc.v1.ServerService/ListDevices";
-    let (status, body) = post_json(localhost, port, &format!("/rpc/{method}"), "{}");
+    let (status, body) = post_json(localhost, port, &format!("/rpc/{method}?node"), "{}");
     assert_eq!(status, 501, "{body}");
     assert!(body.contains(&format!("{method} still needs")), "{body}");
 
