@@ -54,7 +54,7 @@ const MAX_COMPACT_LIVE_BYTES: i64 = 8 * 1024 * 1024;
 const COMPACT_RESERVE_BYTES: i64 = 16 * 1024 * 1024;
 /// Free pages an incremental file hands back per step; the store's lock is
 /// released between steps, so a step never holds it for long.
-const SHRINK_STEP_PAGES: i64 = 2048;
+const SHRINK_STEP_PAGES: i64 = 512;
 /// An incremental file is shrunk once this much of it is free.
 const SHRINK_FREE_BYTES: i64 = 1024 * 1024;
 
@@ -168,6 +168,16 @@ pub struct Store {
     switches: AtomicU64,
     #[cfg(test)]
     switch_lock_us: AtomicU64,
+    /// Shrink steps taken, the most pages one freed, and the longest lock one held.
+    #[cfg(test)]
+    shrink_steps: AtomicU64,
+    #[cfg(test)]
+    max_step_pages: AtomicU64,
+    #[cfg(test)]
+    step_lock_us: AtomicU64,
+    /// Runs once between two shrink steps, with the lock released.
+    #[cfg(test)]
+    between_shrink_steps: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 /// Milliseconds for the proved rules, which count from 0.
@@ -238,6 +248,14 @@ impl Store {
             switches: AtomicU64::new(0),
             #[cfg(test)]
             switch_lock_us: AtomicU64::new(0),
+            #[cfg(test)]
+            shrink_steps: AtomicU64::new(0),
+            #[cfg(test)]
+            max_step_pages: AtomicU64::new(0),
+            #[cfg(test)]
+            step_lock_us: AtomicU64::new(0),
+            #[cfg(test)]
+            between_shrink_steps: Mutex::new(None),
         })
     }
 
@@ -615,9 +633,15 @@ impl Store {
     fn shrink_in_steps(&self) -> Result<bool, String> {
         let mut shrank = false;
         loop {
+            if shrank {
+                #[cfg(test)]
+                if let Some(between) = self.between_shrink_steps.lock().take() {
+                    between();
+                }
+            }
             let mut conn = self.conn.lock();
             #[cfg(test)]
-            let _timer = LockTimer { started: Instant::now(), max: &self.max_maintenance_lock_us };
+            let _timer = LockTimer { started: Instant::now(), max: &self.step_lock_us };
             if self.is_stopping() {
                 return Ok(shrank);
             }
@@ -639,6 +663,13 @@ impl Store {
                 while rows.next().map_err(err)?.is_some() {}
                 Ok(())
             })?;
+            #[cfg(test)]
+            {
+                let left: i64 =
+                    conn.query_row("PRAGMA freelist_count", [], |r| r.get(0)).map_err(err)?;
+                self.shrink_steps.fetch_add(1, Ordering::Relaxed);
+                self.max_step_pages.fetch_max((free - left) as u64, Ordering::Relaxed);
+            }
             conn.execute_batch("PRAGMA wal_checkpoint(PASSIVE)").map_err(err)?;
             shrank = true;
         }
@@ -1328,9 +1359,11 @@ mod tests {
         assert_eq!(store.pending("remote", 0, 10).unwrap()[0].id, "waiting");
         let max_lock = Duration::from_micros(store.max_maintenance_lock_us.load(Ordering::Relaxed));
         eprintln!(
-            "peer-store benchmark: {rows} rows x 512 KiB; {before} -> {after} bytes; open={open_time:?}; indexes={index_time:?}; cleanup={cleanup_time:?}; switch vacuum_checkpoint={vacuum_time:?} (lock {switch_lock:?}); {grown} -> {shrunk} bytes in steps={steps_time:?}; max cleanup lock held={max_lock:?}; max store lock including index build={:?}",
+            "peer-store benchmark: {rows} rows x 512 KiB; {before} -> {after} bytes; open={open_time:?}; indexes={index_time:?}; cleanup={cleanup_time:?}; switch vacuum_checkpoint={vacuum_time:?} (lock {switch_lock:?}); {grown} -> {shrunk} bytes in steps={steps_time:?}; longest step lock={:?}; max cleanup lock held={max_lock:?}; max store lock including index build={:?}",
+            Duration::from_micros(store.step_lock_us.load(Ordering::Relaxed)),
             max_lock.max(index_lock)
         );
+        assert!(store.max_step_pages.load(Ordering::Relaxed) <= SHRINK_STEP_PAGES as u64);
         assert!(max_lock < Duration::from_secs(1), "maintenance lock held {max_lock:?}");
         drop(store);
         let reopened = Store::open(&path).unwrap();
@@ -1392,7 +1425,7 @@ mod tests {
     fn a_new_file_shrinks_in_steps_without_a_full_vacuum() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("peer-channel.db");
-        let store = Store::open(&path).unwrap();
+        let store = Arc::new(Store::open(&path).unwrap());
         assert_eq!(auto_vacuum(&store.conn.lock()), 2);
         let answer = "x".repeat(512 * 1024);
         for id in 0..64 {
@@ -1403,12 +1436,23 @@ mod tests {
         store.conn.lock().execute_batch("PRAGMA wal_checkpoint(TRUNCATE)").unwrap();
         let before = std::fs::metadata(&path).unwrap().len();
         store.expire(SEEN_TTL_MS + 1).unwrap();
-        store.max_maintenance_lock_us.store(0, Ordering::Relaxed);
+        // Another writer gets in between two steps: the lock is released.
+        let writer = store.clone();
+        *store.between_shrink_steps.lock() = Some(Box::new(move || {
+            writer.commit("remote", "", 0, "between", Some("steps"), SEEN_TTL_MS + 1).unwrap();
+        }));
         assert!(store.compact().unwrap());
         assert!(std::fs::metadata(&path).unwrap().len() < before / 4);
+        // What the code decides, not how fast the disk is: no full VACUUM, and
+        // many small steps instead.
         assert_eq!(store.switches.load(Ordering::Relaxed), 0);
-        let max_lock = Duration::from_micros(store.max_maintenance_lock_us.load(Ordering::Relaxed));
-        assert!(max_lock < Duration::from_secs(1), "a step held the lock {max_lock:?}");
+        assert!(store.shrink_steps.load(Ordering::Relaxed) > 1);
+        assert!(store.max_step_pages.load(Ordering::Relaxed) <= SHRINK_STEP_PAGES as u64);
+        assert!(store.between_shrink_steps.lock().is_none(), "no second step ran");
+        assert_eq!(
+            store.admit("remote", "", 0, "between").unwrap(),
+            Received::Duplicate(Some("steps".into()))
+        );
         keeps_waiting_event_and_live_answer(&store);
     }
 
