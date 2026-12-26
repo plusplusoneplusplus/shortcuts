@@ -77,6 +77,8 @@ const SUBMODULE_TIMEOUT_MS: f64 = 300_000.0;
 /// fetch` or `git push` writes the same refs, and the clone's lock only covers
 /// CoC's own Git.
 const LOCK_RACE_PAUSES_MS: [u64; 4] = [250, 500, 1_000, 2_000];
+/// Put before git's own message when the other git still held on after the last try.
+const LOCK_RACE_LOST: &str = "Another git process is using this repo's shared copy.";
 const POST_MOVE_ERROR: &str =
     "The sandbox folder was moved and its branches kept, but cleanup failed: ";
 
@@ -135,6 +137,19 @@ fn lost_lock_race(message: &str) -> bool {
     moved
         || message.contains("incorrect old value provided")
         || message.contains(".lock': File exists")
+}
+
+/// `options` for the host's `git` with `LC_ALL=C` added to its `env`, so that
+/// [`lost_lock_race`] reads git's English texts whatever the computer's language.
+fn in_c_locale(options: Js) -> Js {
+    let mut options = if let Js::Obj(_) = options { options } else { Js::obj(vec![]) };
+    let mut env = match options.prop("env") {
+        env @ Js::Obj(_) => env,
+        _ => Js::obj(vec![]),
+    };
+    env.set("LC_ALL", Js::str("C"));
+    options.set("env", env);
+    options
 }
 
 fn not_found(id: &str) -> Refusal {
@@ -1553,15 +1568,20 @@ impl<H: Host + Send + Sync> Inner<H> {
 
     /// [`Self::git_with`], tried again after growing pauses while it fails
     /// only because another git holds or moved a ref or lock file of the
-    /// shared clone. Any other failure, and the last one, is git's own. Never
-    /// deletes a lock file: the git that made it does.
+    /// shared clone. Any other failure is git's own; the last one says first
+    /// that another git is using the clone. Never deletes a lock file: the git
+    /// that made it does. Git runs with `LC_ALL=C`, so its texts can be read.
     async fn git_racing(&self, args: &[&str], cwd: &str, options: Js) -> Done<String> {
+        let options = in_c_locale(options);
         let mut pauses = LOCK_RACE_PAUSES_MS.iter();
         loop {
             match self.git_with(args, cwd, options.clone()).await {
                 Err(error) if lost_lock_race(&error.message) => match pauses.next() {
                     Some(&ms) => tokio::time::sleep(Duration::from_millis(ms)).await,
-                    None => return Err(error),
+                    None => {
+                        let message = format!("{LOCK_RACE_LOST}\n{}", error.message);
+                        return Err(Refusal { message, ..error });
+                    }
                 },
                 done => return done,
             }
