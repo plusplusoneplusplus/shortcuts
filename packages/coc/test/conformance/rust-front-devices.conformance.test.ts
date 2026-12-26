@@ -23,6 +23,8 @@ const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : r
 /** Only where a test may listen on this machine's tailnet address. */
 const tailnetAddress = process.env.COC_CONFORMANCE_TAILNET === '1' ? findTailscaleAddress() : undefined;
 
+/** The phones in coc-server or in Node, whatever the defaults are. */
+const phonesIn = (owner: 'server' | 'node') => ({ COC_STORE_OWNER_PAIRINGS: owner, COC_STORE_OWNER_PHONE_PORTS: owner });
 /** The front answers the phones itself, with no Node server. */
 const WITHOUT_NODE = { COC_SERVER_WITHOUT_NODE: '1' };
 
@@ -64,7 +66,7 @@ describe.skipIf(why !== undefined)(`Rust front phone pairing${why ? ` [skipped: 
     }));
 
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { HOME: home, USERPROFILE: home });
+        front = await startRustFront('127.0.0.1', { HOME: home, USERPROFILE: home, ...phonesIn('server') });
         alone = await startRustFront('127.0.0.1', { HOME: aloneHome, USERPROFILE: aloneHome, ...WITHOUT_NODE });
     });
     afterAll(async () => {
@@ -136,8 +138,7 @@ describe.skipIf(why !== undefined)(`Rust front phone pairing${why ? ` [skipped: 
     // The stand-in for the `devtunnel` tool would have to be an .exe on Windows.
     it.skipIf(process.platform === 'win32')('pairs a phone over a Dev Tunnel as Node does', async () => {
         const seen = [];
-        const pairings = (owner: string) => ({ COC_STORE_OWNER_PAIRINGS: owner });
-        for (const owners of [pairings('node'), pairings('server'), WITHOUT_NODE]) {
+        for (const owners of [phonesIn('node'), phonesIn('server'), WITHOUT_NODE]) {
             const { box, log, env } = tunnelTool();
             const tunnelFront = await startRustFront('127.0.0.1', { ...env, ...owners });
             try {
@@ -204,14 +205,13 @@ describe.skipIf(why !== undefined)(`Rust front phone pairing${why ? ` [skipped: 
         const authorized = path.join(box, '.ssh', 'authorized_keys');
         const file = (name: string) => fs.readFileSync(path.join(dataDir, name), 'utf8');
         const door = (port: number, headers?: Record<string, string>, host = '127.0.0.1') => client(`http://${host}:${port}`, headers);
-        const inNode = { COC_STORE_OWNER_PAIRINGS: 'node', COC_STORE_OWNER_PHONE_PORTS: 'node' };
-        const start = (owners: Record<string, string>) => startRustFront('127.0.0.1', { ...env, ...owners }, false, dataDir);
+        const start = (owner: 'server' | 'node') => startRustFront('127.0.0.1', { ...env, ...phonesIn(owner) }, false, dataDir);
         fs.mkdirSync(dataDir);
         fs.writeFileSync(path.join(dataDir, 'config.yaml'), 'skills:\n  autoUpdate: false\n  defaultSkills: []\n');
         fs.mkdirSync(path.dirname(authorized));
         fs.writeFileSync(authorized, 'ssh-ed25519 AAAA someone-else\n');
 
-        let server = await start(inNode);
+        let server = await start('node');
         try {
             const pair = async (mode: PairingMode, name: string, portOf: (connection: NonNullable<ReturnType<typeof decodePairingQr>['connection']['value']>) => { host?: string; port: number }, publicKey = '') => {
                 const { connection, pairingSecret } = decodePairingQr((await client(server.url).createPairing({ mode, sshHost: 'box' })).qrText);
@@ -229,9 +229,9 @@ describe.skipIf(why !== undefined)(`Rust front phone pairing${why ? ` [skipped: 
             expect(before.phones.devices.map(({ id }) => id).sort()).toEqual(paired.map(({ id }) => id).sort());
 
             // An update, a restart after it, and the way back.
-            for (const owners of [{}, {}, inNode]) {
+            for (const owner of ['server', 'server', 'node'] as const) {
                 await server.kill();
-                server = await start(owners);
+                server = await start(owner);
                 expect(file('tunnel-phone.json')).toBe(before.port);
                 expect(fs.readFileSync(authorized, 'utf8')).toBe(before.keys);
                 const { devices } = await client(server.url).listDevices({});
@@ -251,7 +251,7 @@ describe.skipIf(why !== undefined)(`Rust front phone pairing${why ? ` [skipped: 
             }
 
             await server.kill();
-            server = await start({});
+            server = await start('server');
             for (const { id } of paired) {await client(server.url).deleteDevice({ id });}
             await expect(door(tunnel.port, tunnel.headers).getServer({})).rejects.toMatchObject({ code: Code.Unauthenticated });
             expect(JSON.parse(file('devices.json'))).toEqual({ devices: [] });

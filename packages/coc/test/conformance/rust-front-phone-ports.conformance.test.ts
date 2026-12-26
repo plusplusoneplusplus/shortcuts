@@ -127,7 +127,7 @@ describe.skipIf(why !== undefined)(`Rust front phone ports${why ? ` [skipped: ${
         ]));
         const own = path.join(home, name);
         return startRustFront(host, {
-            HOME: own, USERPROFILE: own, ...(name === 'node' ? { COC_STORE_OWNER_PHONE_PORTS: 'node' } : {}),
+            HOME: own, USERPROFILE: own, COC_STORE_OWNER_PAIRINGS: name === 'node' ? 'node' : 'server', COC_STORE_OWNER_PHONE_PORTS: name === 'node' ? 'node' : 'server',
         }, false, folder(name));
     };
     beforeAll(async () => { fronts.node = await start('node'); fronts.rust = await start('rust'); });
