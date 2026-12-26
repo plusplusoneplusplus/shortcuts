@@ -1,7 +1,7 @@
 //! The `coc` commands answered here: `coc-server coc <where it runs> -- <args>`.
 //!
 //! The `coc` script (`packages/coc/src/commands/rust-cli.ts`) starts this
-//! instead of its own command while `COC_CLI_OWNER=server`, and names what it
+//! unless `COC_CLI_OWNER=node`, and names what it
 //! knows about itself first: the bundled skills folder, CoC's version and the
 //! widths of its terminal. Commands, options, help and errors are the ones of
 //! `coc`'s `cli.ts` ([`program`]), parsed as commander parses them ([`parser`]);
