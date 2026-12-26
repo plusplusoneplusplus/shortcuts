@@ -9,6 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
@@ -410,6 +411,20 @@ fn syncs_like_the_typescript_did() {
     a_sync_stopped_in_its_copy_back_loses_nothing(home.path());
     a_merge_stopped_before_its_copy_back_loses_nothing(home.path());
     a_marker_naming_a_lost_commit_merges_both_sides(home.path());
+    a_sync_killed_during_its_push_loses_nothing(home.path(), "killed-in-push", false);
+    a_sync_killed_during_its_push_loses_nothing(home.path(), "killed-marker-cut", true);
+}
+
+const KILLED_SYNC_ROOT: &str = "COC_TEST_KILLED_SYNC_ROOT";
+
+/// The sync [`SyncWorld::kill_during_push`] kills, in a process of its own
+/// (this test binary again). Does nothing in a normal test run.
+#[test]
+fn a_sync_to_be_killed() {
+    let Ok(root) = std::env::var(KILLED_SYNC_ROOT) else { return };
+    let mut world = SyncWorld::open(PathBuf::from(root));
+    let logs = world.sync_with(vec![]);
+    panic!("the push was meant to hang until the process is killed: {logs:?}");
 }
 
 /// What an injected step does with the git command it waits for.
@@ -489,8 +504,13 @@ impl SyncWorld {
         let root = home.join(name);
         fs::create_dir(&root).unwrap();
         let root = root.canonicalize().unwrap();
+        git(&root, &["init", "--bare", "-q", "remote.git"]);
+        Self::open(root)
+    }
+
+    /// The world set up under `root` (by another process too).
+    fn open(root: PathBuf) -> Self {
         let remote = root.join("remote.git");
-        git(&root, &["init", "--bare", "-q", remote.to_str().unwrap()]);
         let status = json!({
             "inProgress": false, "lastSyncTime": null, "lastError": null, "enabled": false,
             "reconcileInProgress": false, "reconcileReport": null, "pushPending": false,
@@ -546,6 +566,42 @@ impl SyncWorld {
         let mut runner = During { git: MirrorRunner::new(&repo), steps };
         run_sync(&mut runner, &mut host, &job);
         host.logs
+    }
+
+    /// Run one sync in a process of its own and kill it (SIGKILL) while its
+    /// push waits in the remote's `pre-receive` hook. The hook then refuses
+    /// the push: a push cut off by a kill never lands.
+    fn kill_during_push(&self) {
+        use std::os::unix::fs::PermissionsExt;
+        let (pushing, release) = (self.root.join("pushing"), self.root.join("release"));
+        let hooks = self.remote.join("hooks");
+        fs::create_dir_all(&hooks).unwrap();
+        let hook = hooks.join("pre-receive");
+        let script = format!(
+            "#!/bin/sh\ncat >/dev/null\n: > '{}'\nwhile [ ! -e '{}' ]; do sleep 0.05; done\nexit 1\n",
+            pushing.display(),
+            release.display(),
+        );
+        fs::write(&hook, script).unwrap();
+        fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+
+        let mut sync = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "a_sync_to_be_killed", "--nocapture"])
+            .env(KILLED_SYNC_ROOT, &self.root)
+            .spawn()
+            .unwrap();
+        let started = Instant::now();
+        while !pushing.exists() {
+            if let Some(status) = sync.try_wait().unwrap() {
+                panic!("the sync ended before its push: {status}");
+            }
+            assert!(started.elapsed() < Duration::from_secs(120), "the sync never pushed");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        sync.kill().unwrap();
+        sync.wait().unwrap();
+        fs::remove_file(&hook).unwrap();
+        fs::write(&release, "").unwrap();
     }
 
     fn push_from_another_device(&self, files: &Value) {
@@ -1030,4 +1086,52 @@ fn a_marker_naming_a_lost_commit_merges_both_sides(home: &Path) {
     world.sync(None);
     assert_eq!(world.remote_notes(), world.notes());
     assert!(!marker.exists());
+}
+
+/// CoC killed during its push, as a real process: the other device changed
+/// `a.md`, this one `b.md`. The killed sync leaves its sync lock file with
+/// its process id, a push that never landed, and its marker; the test adds
+/// what a kill at another moment leaves: git's `index.lock` and a marker
+/// written halfway (`cut_marker`: the marker itself, else the temporary file
+/// it is written through). None of it may block the next sync or make it
+/// copy this device's old `a.md` over the pulled one.
+fn a_sync_killed_during_its_push_loses_nothing(home: &Path, name: &str, cut_marker: bool) {
+    let mut world = changed_on_both_devices(home, name);
+    world.kill_during_push();
+    let git = world.mirror.join(".git");
+    let marker = git.join("coc-copy-back-pending");
+    let commit = fs::read_to_string(&marker).unwrap();
+    assert!(world.root.join("mirror.lock").exists(), "the killed sync's lock is gone");
+    assert_eq!(world.notes(), json!({ "a.md": "a\n", "b.md": "b, changed here\n" }));
+    assert_eq!(world.remote_notes(), json!({ "a.md": "a, changed there\n", "b.md": "b\n" }));
+    fs::write(git.join("index.lock"), "").unwrap();
+    let half = &commit.trim()[..20];
+    let written_halfway =
+        if cut_marker { marker.clone() } else { git.join("coc-copy-back-pending.tmp") };
+    fs::write(written_halfway, half).unwrap();
+
+    let logs = world.sync(None);
+
+    let removed = logs.iter().find(|line| line.contains("Removed git lock files"));
+    assert!(removed.is_some_and(|line| line.contains("index.lock")), "{logs:?}");
+    if cut_marker {
+        // Not a commit: the merge with the remote runs, which keeps both
+        // sides.
+        assert!(logs.iter().any(|line| line.contains("did not finish")), "{logs:?}");
+        let a = fs::read_to_string(world.notes.join("a.md")).unwrap();
+        assert!(a.contains("a, changed there"), "{a} {logs:?}");
+        let b = fs::read_to_string(world.notes.join("b.md")).unwrap();
+        assert!(b.contains("b, changed here"), "{b} {logs:?}");
+        world.sync(None);
+        assert_eq!(world.remote_notes(), world.notes());
+    } else {
+        assert!(logs.iter().any(|line| line.contains("last sync stopped")), "{logs:?}");
+        let expected = json!({ "a.md": "a, changed there\n", "b.md": "b, changed here\n" });
+        assert_eq!(world.notes(), expected, "{logs:?}");
+        assert_eq!(world.remote_notes(), expected);
+    }
+    for left in ["coc-copy-back-pending", "coc-copy-back-pending.tmp", "index.lock"] {
+        assert!(!git.join(left).exists(), "{left}");
+    }
+    assert!(!world.root.join("mirror.lock").exists());
 }
