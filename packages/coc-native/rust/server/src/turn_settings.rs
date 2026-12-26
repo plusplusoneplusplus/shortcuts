@@ -619,3 +619,42 @@ async fn settings(
         attended,
     })
 }
+
+#[cfg(test)]
+mod model_tests {
+    use super::model;
+
+    #[test]
+    fn a_chosen_model_the_agent_cannot_run_is_refused_for_each_agent() {
+        for (agent, name, model_name) in [
+            ("claude", "Claude", "no-such-model-xyz"),
+            ("codex", "Codex", "claude-sonnet-4.6"),
+            ("copilot", "Copilot", "claude-provider-default"),
+        ] {
+            let refused = model(agent, Some(model_name), true, None).unwrap_err();
+            assert_eq!(
+                refused,
+                format!("The model {model_name} can't be used with {name}. Pick one of {name}'s models, or leave the model out.")
+            );
+        }
+    }
+
+    #[test]
+    fn a_default_nobody_chose_is_skipped() {
+        // A repo default of another family, a stored model, and a not-chosen name.
+        assert_eq!(model("codex", None, false, Some("claude-sonnet-4.6")), Ok((None, false)));
+        assert_eq!(model("claude", Some("gpt-5"), false, None), Ok((None, false)));
+        assert_eq!(model("copilot", Some("codex-x"), false, None), Ok((None, false)));
+    }
+
+    #[test]
+    fn a_name_of_the_right_family_or_no_name_goes_on() {
+        assert_eq!(
+            model("claude", Some("claude-something-new"), true, None),
+            Ok((Some("claude-something-new".to_owned()), false))
+        );
+        for empty in ["", "default", "provider-default"] {
+            assert_eq!(model("codex", Some(empty), true, None), Ok((None, false)));
+        }
+    }
+}

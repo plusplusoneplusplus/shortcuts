@@ -281,9 +281,14 @@ function resolveDreamRunModelForProvider(input: CreateTaskInput, provider: ChatP
 
     const resolvedModel = resolveModelForProvider(provider, rawModel);
     if (resolvedModel.coerced) {
+        // A default nobody chose is skipped; a chosen model the agent can't run is refused.
+        if (config.modelIsDefault !== true) {
+            const agent = { claude: 'Claude', codex: 'Codex', copilot: 'Copilot' }[provider as string] ?? 'Freehand';
+            throw new QueueOpError(400, `The model ${rawModel.trim()} can't be used with ${agent}. Pick one of ${agent}'s models, or leave the model out.`);
+        }
         getLogger().warn(
             LogCategory.AI,
-            `[Queue] Dropping model '${resolvedModel.requestedModel}' because provider '${provider}' does not support it; using provider default.`,
+            `[Queue] Dropping default model '${resolvedModel.requestedModel}' because provider '${provider}' does not support it; using provider default.`,
         );
     }
 
