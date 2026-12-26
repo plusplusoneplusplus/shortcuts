@@ -2,6 +2,7 @@
 //! string rules the TypeScript parsers had.
 
 use super::{DiffFile, FileVersion, LogEntry};
+use crate::git::status::{parse_name_status_z, parse_porcelain, ChangeStage};
 use crate::transcripts::turns::{is_js_space, js_trim};
 
 /// JavaScript line terminators (what `.` and `^`/`$` with `m` stop at).
@@ -40,46 +41,18 @@ pub(super) fn parse_left_right(counts: &str) -> (f64, f64) {
     (behind, ahead)
 }
 
-fn utf16_len(s: &str) -> usize {
-    s.encode_utf16().count()
-}
-
-/// `line.substring(n)` for ASCII-led lines (falls back to char counting).
-fn substring_from(line: &str, n: usize) -> &str {
-    match line.char_indices().nth(n) {
-        Some((i, _)) => &line[i..],
-        None => "",
-    }
-}
-
-/// `git status --porcelain=v1` as (staged, unstaged, untracked).
+/// `git status --porcelain=v1 -z` as (staged, unstaged, untracked); a
+/// renamed file is listed under its new name.
 pub fn parse_status(output: &str) -> (Vec<String>, Vec<String>, Vec<String>) {
-    let mut staged = Vec::new();
-    let mut unstaged = Vec::new();
-    let mut untracked = Vec::new();
-    if js_trim(output).is_empty() {
-        return (staged, unstaged, untracked);
-    }
-    for line in output.split('\n') {
-        if line.is_empty() || utf16_len(line) < 3 {
-            continue;
-        }
-        let mut chars = line.chars();
-        let x = chars.next().unwrap_or(' ');
-        let y = chars.next().unwrap_or(' ');
-        let file_path = substring_from(line, 3).to_owned();
-        if x == '?' && y == '?' {
-            untracked.push(file_path);
-        } else {
-            if x != ' ' && x != '?' {
-                staged.push(file_path.clone());
-            }
-            if y != ' ' {
-                unstaged.push(file_path);
-            }
+    let mut lists = (Vec::new(), Vec::new(), Vec::new());
+    for entry in parse_porcelain(output) {
+        match entry.stage {
+            ChangeStage::Staged => lists.0.push(entry.path),
+            ChangeStage::Unstaged => lists.1.push(entry.path),
+            ChangeStage::Untracked => lists.2.push(entry.path),
         }
     }
-    (staged, unstaged, untracked)
+    lists
 }
 
 /// `/(\d+)\s+file/` over one line: the digits, parsed.
@@ -151,13 +124,13 @@ pub fn parse_file_log(output: &str) -> Vec<FileVersion> {
         .collect()
 }
 
-/// `rawDiff.split(/^(?=diff --git )/m)`: pieces starting at each line start
-/// that begins `diff --git `.
+/// Pieces of a patch starting at each line that begins `diff --git `. Only a
+/// line feed ends a line: a file's content may hold other line terminators.
 fn split_file_diffs(raw: &str) -> Vec<&str> {
     let mut starts = vec![0];
     for (i, c) in raw.char_indices() {
         let next = i + c.len_utf8();
-        if is_line_terminator(c) && next < raw.len() && raw[next..].starts_with("diff --git ") {
+        if c == '\n' && next < raw.len() && raw[next..].starts_with("diff --git ") {
             starts.push(next);
         }
     }
@@ -182,44 +155,37 @@ fn header_path(file_diff: &str) -> Option<&str> {
     None
 }
 
-/// Raw diff text and `--name-status` output into per-file entries: files with
-/// a patch in diff order, then name-status files without one.
+/// Raw diff text and `git diff --name-status -z` output into per-file
+/// entries. Git prints the same files in the same order in both, so a path
+/// comes from the name list, not from the quoted `diff --git` line. If the
+/// counts differ, the header's path is used; name-status files without a
+/// patch follow.
 pub fn parse_diff_output(raw_diff: &str, name_status: &str) -> Vec<DiffFile> {
+    let rows = parse_name_status_z(name_status);
+    let names: Vec<&str> = rows.iter().map(|row| row.path.as_str()).collect();
     let mut status_map: Vec<(String, String)> = Vec::new();
-    if !js_trim(name_status).is_empty() {
-        for line in name_status.split('\n') {
-            if js_trim(line).is_empty() {
-                continue;
-            }
-            let status = line.chars().next().map(String::from).unwrap_or_default();
-            let path = js_trim(substring_from(line, 1));
-            if path.is_empty() {
-                continue;
-            }
-            match status_map.iter_mut().find(|(p, _)| p == path) {
-                Some(entry) => entry.1 = status,
-                None => status_map.push((path.to_owned(), status)),
-            }
+    for row in &rows {
+        let status = row.code.chars().next().map(String::from).unwrap_or_default();
+        match status_map.iter_mut().find(|(p, _)| *p == row.path) {
+            Some(entry) => entry.1 = status,
+            None => status_map.push((row.path.clone(), status)),
         }
     }
 
+    let pieces: Vec<&str> =
+        split_file_diffs(raw_diff).into_iter().filter(|piece| !js_trim(piece).is_empty()).collect();
+    let named = pieces.len() == names.len();
     let mut files: Vec<DiffFile> = Vec::new();
-    if !js_trim(raw_diff).is_empty() {
-        for file_diff in split_file_diffs(raw_diff) {
-            if js_trim(file_diff).is_empty() {
-                continue;
-            }
-            let Some(path) = header_path(file_diff) else {
-                continue;
-            };
-            let status = status_map
-                .iter()
-                .find(|(p, _)| p == path)
-                .map(|(_, s)| s.clone())
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| "M".to_owned());
-            files.push(DiffFile { path: path.to_owned(), status, diff: file_diff.to_owned() });
-        }
+    for (i, file_diff) in pieces.into_iter().enumerate() {
+        let path = if named { Some(names[i]) } else { header_path(file_diff) };
+        let Some(path) = path else { continue };
+        let status = status_map
+            .iter()
+            .find(|(p, _)| p == path)
+            .map(|(_, s)| s.clone())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "M".to_owned());
+        files.push(DiffFile { path: path.to_owned(), status, diff: file_diff.to_owned() });
     }
 
     for (path, status) in status_map {
@@ -258,9 +224,24 @@ mod tests {
     #[test]
     fn diff_pieces_split_at_headers() {
         let raw = "diff --git a/a b/a\n+x\ndiff --git a/b b/b\n+y";
-        let files = parse_diff_output(raw, "M\ta\nA\tb\nD\tc");
+        let files = parse_diff_output(raw, "M\0a\0A\0b\0D\0c\0");
         let got: Vec<_> = files.iter().map(|f| (f.path.as_str(), f.status.as_str())).collect();
         assert_eq!(got, vec![("a", "M"), ("b", "A"), ("c", "D")]);
         assert_eq!(files[0].diff, "diff --git a/a b/a\n+x\n");
+    }
+
+    #[test]
+    fn names_stay_whole_in_z_lists() {
+        let name = "Ü \"x\"\nline.md";
+        let (staged, unstaged, untracked) =
+            parse_status(&format!("A  {name}\0 M {name}\0?? {name}\0R  new.md\0old.md\0"));
+        assert_eq!(staged, vec![name, "new.md"]);
+        assert_eq!(unstaged, vec![name]);
+        assert_eq!(untracked, vec![name]);
+
+        let raw = "diff --git \"a/x\" \"b/x\"\n+x\ndiff --git a/y b/y\n+y\n";
+        let files = parse_diff_output(raw, &format!("M\0{name}\0R100\0y\0z\0"));
+        let got: Vec<_> = files.iter().map(|f| (f.path.as_str(), f.status.as_str())).collect();
+        assert_eq!(got, vec![(name, "M"), ("z", "R")]);
     }
 }

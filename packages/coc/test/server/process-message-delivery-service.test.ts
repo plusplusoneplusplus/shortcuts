@@ -182,11 +182,9 @@ describe('normalizeFollowUpInput', () => {
             expect(r.ok && r.value.model).toBe('claude-sonnet-4-6');
             expect(r.ok && r.value.modelCoerced).toBe(false);
         });
-        it('coerces an invalid model and reports the requested value', () => {
+        it('refuses a chosen model the provider cannot run, naming both', () => {
             const r = normalizeFollowUpInput({ model: 'claude-opus' }, 'codex');
-            expect(r.ok && r.value.model).toBeUndefined();
-            expect(r.ok && r.value.modelCoerced).toBe(true);
-            expect(r.ok && r.value.requestedModel).toBe('claude-opus');
+            expect(!r.ok && r.error).toBe("The model claude-opus can't be used with Codex. Pick one of Codex's models, or leave the model out.");
         });
         it('ignores blank model strings', () => {
             const r = normalizeFollowUpInput({ model: '   ' }, 'copilot');
@@ -278,11 +276,9 @@ describe('normalizeFollowUpInput', () => {
         });
         it('validates the model against the requested provider, not the active one', () => {
             // Valid for the active provider, meaningless to the target: it must
-            // be dropped rather than sent to the wrong provider.
+            // be refused rather than sent to the wrong provider.
             const r = normalizeFollowUpInput({ provider: 'codex', model: 'claude-sonnet-4-6' }, 'claude');
-            expect(r.ok && r.value.model).toBeUndefined();
-            expect(r.ok && r.value.modelCoerced).toBe(true);
-            expect(r.ok && r.value.requestedModel).toBe('claude-sonnet-4-6');
+            expect(!r.ok && r.error).toContain("can't be used with Codex");
         });
         it('keeps a model that is valid for the requested provider', () => {
             const r = normalizeFollowUpInput({ provider: 'claude', model: 'claude-sonnet-4-6' }, 'copilot');

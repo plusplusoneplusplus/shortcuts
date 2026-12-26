@@ -400,7 +400,7 @@ mod tests {
         let task = r#"{"type":"chat","payload":{"kind":"chat","mode":"ask","provider":"claude","model":"m"},"config":{"model":"m","reasoningEffort":"low","afterEffortTier":"high"}}"#;
         assert_eq!(
             moved(task, "codex").unwrap().stringify().unwrap(),
-            r#"{"payload":{"kind":"chat","mode":"ask","provider":"codex","context":{}},"config":{"afterEffortTier":"high","model":"mine"}}"#
+            r#"{"payload":{"kind":"chat","mode":"ask","provider":"codex","context":{}},"config":{"afterEffortTier":"high","model":"mine","modelIsDefault":true}}"#
         );
         // The tier is looked up once the provider is picked.
         let auto = moved(task, "auto").unwrap();

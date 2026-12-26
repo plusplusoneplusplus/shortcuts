@@ -10,7 +10,7 @@
 use std::path::Path;
 
 use coc_native_core::agent_rules::models::{
-    claude_context_window, context_window, resolve_for_provider,
+    claude_context_window, context_window, mismatch, resolve_for_provider,
 };
 use coc_native_core::attachments::{remove_temp, save_images, SavedFile};
 use coc_native_core::executors::turn_policy::{
@@ -267,14 +267,20 @@ async fn catalog_entry(
     Ok(Some(answer["model"].take()).filter(Value::is_object))
 }
 
-/// The model to run, and whether it is the repo's default. A name the provider
-/// can't run is dropped.
+/// The model to run, and whether it is the repo's default. A name somebody
+/// `chose` that the provider can't run is an error; any other is dropped.
 fn model(
     provider: &str,
     asked: Option<&str>,
+    chose: bool,
     default: Option<&str>,
 ) -> Result<(Option<String>, bool), String> {
-    let takes = |name: Option<&str>| {
+    let takes = |name: Option<&str>, chosen: bool| {
+        if chosen {
+            if let Some(refusal) = name.and_then(|name| mismatch(provider, name)) {
+                return Err(refusal);
+            }
+        }
         let answer = resolve_for_provider(&Js::str(provider), &Js::opt_str(name))?;
         if answer.prop("coerced").truthy() {
             let name = name.unwrap_or_default();
@@ -282,10 +288,10 @@ fn model(
         }
         Ok::<_, String>(text(&value_of(&answer), "model").map(str::to_owned))
     };
-    if let Some(model) = takes(asked)? {
+    if let Some(model) = takes(asked, chose)? {
         return Ok((Some(model), false));
     }
-    let model = takes(default)?;
+    let model = takes(default, false)?;
     let is_default = model.is_some();
     Ok((model, is_default))
 }
@@ -488,15 +494,23 @@ async fn settings(
     };
     let place = turn_place::find(chats, place).await.map_err(message)?;
 
-    let asked_model = match ask.start {
-        Start::First => text(&ask.config, "model").or_else(|| {
-            let model = place.note_model.as_deref().unwrap_or(NOTE_MODEL);
-            (kind == Some(Kind::Note)).then_some(model)
-        }),
-        Start::FollowUp => text(payload, "model").or_else(|| text(&chat["metadata"], "model")),
-        Start::Answers => text(&chat["metadata"], "model"),
+    // Only the model of this message or chat start is somebody's choice.
+    let (asked_model, chose) = match ask.start {
+        Start::First => match text(&ask.config, "model") {
+            Some(model) => (Some(model), ask.config["modelIsDefault"] != true),
+            None => {
+                let model = place.note_model.as_deref().unwrap_or(NOTE_MODEL);
+                ((kind == Some(Kind::Note)).then_some(model), false)
+            }
+        },
+        Start::FollowUp => match text(payload, "model") {
+            Some(model) => (Some(model), true),
+            None => (text(&chat["metadata"], "model"), false),
+        },
+        Start::Answers => (text(&chat["metadata"], "model"), false),
     };
-    let (asked, model_is_default) = model(provider, asked_model, place.default_model.as_deref())?;
+    let (asked, model_is_default) =
+        model(provider, asked_model, chose, place.default_model.as_deref())?;
     let info = catalog_entry(node, provider, asked.as_deref(), false).await?;
     let info = info.as_ref();
     let asked_effort = match ask.start {
@@ -604,4 +618,43 @@ async fn settings(
         guard_commands: context.guard_commands && mode != "autopilot",
         attended,
     })
+}
+
+#[cfg(test)]
+mod model_tests {
+    use super::model;
+
+    #[test]
+    fn a_chosen_model_the_agent_cannot_run_is_refused_for_each_agent() {
+        for (agent, name, model_name) in [
+            ("claude", "Claude", "no-such-model-xyz"),
+            ("codex", "Codex", "claude-sonnet-4.6"),
+            ("copilot", "Copilot", "claude-provider-default"),
+        ] {
+            let refused = model(agent, Some(model_name), true, None).unwrap_err();
+            assert_eq!(
+                refused,
+                format!("The model {model_name} can't be used with {name}. Pick one of {name}'s models, or leave the model out.")
+            );
+        }
+    }
+
+    #[test]
+    fn a_default_nobody_chose_is_skipped() {
+        // A repo default of another family, a stored model, and a not-chosen name.
+        assert_eq!(model("codex", None, false, Some("claude-sonnet-4.6")), Ok((None, false)));
+        assert_eq!(model("claude", Some("gpt-5"), false, None), Ok((None, false)));
+        assert_eq!(model("copilot", Some("codex-x"), false, None), Ok((None, false)));
+    }
+
+    #[test]
+    fn a_name_of_the_right_family_or_no_name_goes_on() {
+        assert_eq!(
+            model("claude", Some("claude-something-new"), true, None),
+            Ok((Some("claude-something-new".to_owned()), false))
+        );
+        for empty in ["", "default", "provider-default"] {
+            assert_eq!(model("codex", Some(empty), true, None), Ok((None, false)));
+        }
+    }
 }

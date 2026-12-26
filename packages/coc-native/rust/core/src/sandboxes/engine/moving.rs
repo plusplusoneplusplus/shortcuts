@@ -240,7 +240,13 @@ impl<H: Host + Send + Sync + 'static> Engine<H> {
 impl<H: Host + Send + Sync> Inner<H> {
     async fn ready(&self, id: &str) -> Done<Js> {
         let record = self.record(id).await?.ok_or_else(|| not_found(id))?;
-        not_in_wsl(&text(&record, "rootPath"))?;
+        // Git's own files there would have to be read by the distribution.
+        if wsl::Distro::of(&text(&record, "rootPath")).is_some() {
+            return Err(refuse(
+                409,
+                "A thread in a WSL sandbox can't be moved to another computer",
+            ));
+        }
         match status(&record) == "ready" && !self.pending.has(id) {
             true => Ok(record),
             false => Err(refuse(409, "The sandbox is not ready")),

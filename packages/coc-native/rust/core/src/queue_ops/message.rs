@@ -13,7 +13,7 @@ use serde_json::Value as Json;
 use super::create::{
     chat_mode, file_facts, named_files, provider, text, upload, EFFORTS, PROVIDERS,
 };
-use crate::agent_rules::models::resolve_for_provider;
+use crate::agent_rules::models::resolve_chosen;
 use crate::attachments::{process_message, MessageFiles};
 use crate::devtunnel::js::utf16_len;
 use crate::executors::chat_mode::{follow_up_display_block, prepend_directive};
@@ -103,14 +103,7 @@ fn fields(body: &Js, own_provider: &str, settings: &Settings) -> Result<Fields, 
     let target = asked.as_deref().unwrap_or(own_provider);
     let model = body.prop("model");
     let model = text(&model).map_or(Js::Undef, Js::str);
-    let resolved =
-        resolve_for_provider(&Js::str(target), &model).map_err(|error| refuse(500, None, error))?;
-    if resolved.prop("coerced") == Js::Bool(true) {
-        eprintln!(
-            "[Process] Dropping model '{}' because provider '{target}' does not support it; using provider default.",
-            resolved.prop("requestedModel").js_string()
-        );
-    }
+    let resolved = resolve_chosen(&Js::str(target), &model).map_err(bad_request)?;
     let effort = body.prop("reasoningEffort");
     let named = body.prop("chatStyle");
     if !named.is_nullish() && style(&named).is_none() {
@@ -387,7 +380,8 @@ mod tests {
 
     #[test]
     fn a_plain_message_keeps_the_chats_settings() {
-        let input = prepared(CHAT, r#"{"content":"Hi","model":"gpt-5","reasoningEffort":"most"}"#);
+        let input =
+            prepared(CHAT, r#"{"content":"Hi","model":"default","reasoningEffort":"most"}"#);
         let input = input.unwrap();
         for (key, value) in [("mode", "ask"), ("provider", "claude"), ("deliveryMode", "enqueue")] {
             assert_eq!(input.prop(key), Js::str(value));
@@ -398,6 +392,38 @@ mod tests {
         }
         // The chat never carried the read-only rules.
         assert!(input.prop("displayContent").js_string().contains("coc-read-only-mode"));
+    }
+
+    #[test]
+    fn a_chosen_model_the_agent_cannot_run_is_refused() {
+        let refused = |agent: &str, model: &str| {
+            let chat = CHAT.replace("claude", agent);
+            prepared(&chat, &format!(r#"{{"content":"Hi","model":"{model}"}}"#))
+        };
+        let text = "can't be used with";
+        for (agent, name, model) in [
+            ("claude", "Claude", "no-such-model-xyz"),
+            ("claude", "Claude", "gpt-5"),
+            ("codex", "Codex", "claude-sonnet-4.6"),
+            ("copilot", "Copilot", "codex-mini"),
+        ] {
+            let (status, message) = refused(agent, model).unwrap_err();
+            assert_eq!(status, 400);
+            assert_eq!(
+                message,
+                format!("The model {model} {text} {name}. Pick one of {name}'s models, or leave the model out.")
+            );
+        }
+        // Its own family, whatever the name, is the agent's to judge.
+        assert!(refused("claude", "claude-something-new").is_ok());
+        assert!(refused("codex", "gpt-9-new").is_ok());
+        assert!(refused("copilot", "no-such-model-xyz").is_ok());
+        for model in ["", "default", "provider-default"] {
+            assert_eq!(refused("claude", model).unwrap().prop("model"), Js::Undef);
+        }
+        // The message's own agent is the one the model is judged for.
+        let body = r#"{"content":"Hi","provider":"codex","model":"claude-sonnet-4.6"}"#;
+        assert!(prepared(CHAT, body).unwrap_err().1.contains("with Codex"));
     }
 
     #[test]
