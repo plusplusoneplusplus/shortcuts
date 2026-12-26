@@ -79,12 +79,27 @@ export function archiveFiles(root, triple) {
     ];
 }
 
+/**
+ * Whether the archive goes without `file`, a path in its folder: source maps,
+ * Codex's own voice chat (CoC has none with it), Copilot's search programs for
+ * other systems, and the sources of the SDK's libraries.
+ */
+function isLeftOut(file, triple) {
+    const system = triple.split('-').slice(0, 2).join('-');
+    const search = /^node_modules\/@github\/copilot-sdk-[^/]+\/(?:rip|t)grep\/bin\/([^/]+)$/.exec(file);
+    return file.endsWith('.map')
+        || /^node_modules\/@openai\/codex-[^/]+\/vendor\/[^/]+\/codex-resources\/voice$/.test(file)
+        || (search !== null && search[1] !== system)
+        || /^node_modules\/(?:koffi\/(?:doc|src|vendor)|zod\/src)$/.test(file);
+}
+
 export function buildServerArchive(triple, out, root = repoRoot) {
     const name = `coc-server-${builtVersion(root)}-${triple}`;
     const folder = path.join(out, name);
     fs.rmSync(folder, { recursive: true, force: true });
     for (const [from, to] of archiveFiles(root, triple)) {
-        fs.cpSync(from, path.join(folder, to), { recursive: true, filter: file => !file.endsWith('.map') });
+        const filter = file => !isLeftOut(path.join(to, path.relative(from, file)).replaceAll('\\', '/'), triple);
+        fs.cpSync(from, path.join(folder, to), { recursive: true, filter });
     }
     for (const program of ['coc', 'coc-symbols-lsp']) {
         const file = path.join(folder, program);
