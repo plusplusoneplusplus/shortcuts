@@ -477,6 +477,7 @@ impl ChatDelivery {
         };
         tell_changed(node, chat).await;
         if let Some(last) = last {
+            self.chats.tell_server_message(chat);
             tokio::spawn(self.clone().pay(node.clone(), last));
         }
         Ok(())
@@ -615,6 +616,7 @@ impl ChatDelivery {
             Ok(new) => {
                 if new {
                     tell_changed(node, message.chat).await;
+                    self.chats.tell_server_message(message.chat);
                 }
                 Ok(())
             }
@@ -714,6 +716,20 @@ fn no_chat(chat: &str) -> String {
 
 fn head(database: &Database, chat: &str) -> Result<Option<Js>, Error> {
     Ok(get_process_head_json(database, chat, true)?.as_deref().and_then(Js::parse))
+}
+
+/// Whether a message of the server's own waits in `chat`: a thread's result, a
+/// project's answer, a timer. Its id is its receipt; a person's message has
+/// another id.
+pub async fn has_server_message(chats: &ChatDatabase, chat: &str) -> bool {
+    let chat = chat.to_owned();
+    let Ok(Some(chat)) = chats.transaction(move |database| head(database, &chat)).await else {
+        return false;
+    };
+    waiting_messages(&chat).iter().any(|message| {
+        let id = message.prop("id");
+        id.truthy() && message.prop("relayRequestId").strict_eq(&id)
+    })
 }
 
 fn workspace(chat: &Js) -> String {

@@ -210,9 +210,11 @@ fn now_ms() -> f64 {
 /// `Error` comes last, once.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Out {
-    /// An app-server event came; this many tools run.
+    /// An app-server event came, as exec JSON text; this many tools run. The
+    /// `run` line has only the count.
     Event {
         active_tools: usize,
+        event: String,
     },
     SessionId(String),
     Inventory,
@@ -245,7 +247,9 @@ impl Out {
     /// The line of `run`.
     fn line(self) -> Value {
         match self {
-            Self::Event { active_tools } => json!({ "kind": "event", "activeTools": active_tools }),
+            Self::Event { active_tools, .. } => {
+                json!({ "kind": "event", "activeTools": active_tools })
+            }
             Self::SessionId(id) => json!({ "kind": "sessionId", "text": id }),
             Self::Inventory => json!({ "kind": "inventory" }),
             Self::Chunk(text) => json!({ "kind": "chunk", "text": text }),
@@ -818,7 +822,7 @@ impl Run {
                 let event = Json::parse(&text).unwrap_or(Json::Null);
                 let actions = self.exec.push(&event, now_ms());
                 let active = self.exec.active_tool_count();
-                self.send(Out::Event { active_tools: active }).await?;
+                self.send(Out::Event { active_tools: active, event: text }).await?;
                 self.apply(actions).await?;
                 Ok(true)
             }

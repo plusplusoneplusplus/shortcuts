@@ -2,6 +2,9 @@
 // Speaks the JSON-RPC subset CoC uses, shaped like codex-cli 0.170.0.
 // A prompt containing "wait" holds its turn open until it is steered or
 // interrupted; "write slowly" streams part of a message and holds it too.
+// "wait_agent" holds it in a running `collaboration/wait_agent` call (after a
+// sub-agent of its own starts, with "subagent"), which a steer ends; with
+// "give up", the turn ends at once with the call still open.
 // FAKE_CODEX_LOG, when set, gets one line per spawn and request.
 // FAKE_RPC picks the one-shot RPC behaviour: rate limits ('exit', 'hang',
 // 'error', else a result) and compaction ('unsupported', 'compact-error',
@@ -35,6 +38,7 @@ let itemSeq = 0;
 const asked = new Map(); // server request id -> { threadId, turnId }
 const active = new Map(); // threadId -> turnId (held turns)
 const loaded = new Set();
+const waits = new Map(); // threadId -> the running wait_agent item
 const textOf = (input) => input.filter(p => p.type === 'text').map(p => p.text).join(' ');
 
 /** An agentMessage streamed as deltas; `text` may be longer than the deltas. */
@@ -175,6 +179,17 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
                 return finish(threadId, turnId, 'done');
             }
             if (text.includes('approve')) return ask(threadId, turnId, text);
+            if (text.includes('wait_agent')) {
+                if (text.includes('subagent')) {
+                    notify('item/completed', { threadId, turnId, item: { type: 'subAgentActivity', id: `s-${++itemSeq}`, kind: 'started', agentThreadId: 'agent-1', agentPath: '/root/helper' } });
+                }
+                const wait = { type: 'collabAgentToolCall', id: `w-${++itemSeq}`, tool: 'wait', status: 'inProgress', senderThreadId: threadId, receiverThreadIds: [], agentsStates: {} };
+                notify('item/started', { threadId, turnId, item: wait });
+                if (text.includes('give up')) return finish(threadId, turnId, 'gave up');
+                waits.set(threadId, wait);
+                active.set(threadId, turnId);
+                return;
+            }
             if (text.includes('wait')) { active.set(threadId, turnId); return; }
             return finish(threadId, turnId, `echo: ${text}`);
         }
@@ -185,6 +200,11 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
                 return send({ id: msg.id, error: { code: -32600, message: `expected active turn id \`${expectedTurnId}\` but found \`${turnId}\`` } });
             }
             send({ id: msg.id, result: { turnId } });
+            const wait = waits.get(threadId);
+            if (wait) {
+                waits.delete(threadId);
+                notify('item/completed', { threadId, turnId, item: { ...wait, status: 'completed' } });
+            }
             notify('item/completed', { threadId, turnId, item: { type: 'userMessage', id: `u-${++itemSeq}`, content: input } });
             return finish(threadId, turnId, `steered: ${textOf(input)}`);
         }
@@ -193,6 +213,7 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
             if (process.env.FAKE_INTERRUPT_MS) await new Promise(resolve => setTimeout(resolve, Number(process.env.FAKE_INTERRUPT_MS)));
             send({ id: msg.id, result: {} });
             active.delete(threadId);
+            waits.delete(threadId);
             notify('turn/completed', { threadId, turn: { id: turnId, status: 'interrupted', error: null } });
             return;
         }

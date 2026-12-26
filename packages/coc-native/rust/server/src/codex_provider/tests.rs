@@ -565,3 +565,62 @@ fn input_is_text_or_text_and_images() {
         ])
     );
 }
+
+/// An exec event of an item, as the Codex client gives it.
+fn item(kind: &str, item: Value) -> String {
+    json!({ "type": kind, "item": item }).to_string()
+}
+
+fn wait(started: bool, named: &[&str]) -> String {
+    let kind = if started { "item.started" } else { "item.completed" };
+    let item = json!({ "type": "collabAgentToolCall", "id": "w", "tool": "wait",
+        "receiverThreadIds": named });
+    self::item(kind, item)
+}
+
+fn activity(kind: &str, agent: &str) -> String {
+    let item =
+        json!({ "type": "subAgentActivity", "id": "s", "kind": kind, "agentThreadId": agent });
+    self::item("item.completed", item)
+}
+
+#[test]
+fn an_agent_only_waits_in_a_wait_for_nothing_of_its_own() {
+    let mut waiting = Waiting::default();
+    assert!(!waiting.only_waits());
+    assert!(!waiting.see(&item("item.started", json!({ "type": "agentMessage", "id": "m" }))));
+    assert!(waiting.see(&wait(true, &[])));
+    assert!(waiting.only_waits());
+    waiting.told = true;
+    assert!(!waiting.only_waits(), "once per wait");
+    assert!(waiting.see(&wait(false, &[])));
+    assert!(!waiting.only_waits());
+    assert!(waiting.see(&wait(true, &[])));
+    assert!(waiting.only_waits(), "the next wait may be told again");
+}
+
+#[test]
+fn a_wait_beside_its_own_running_sub_agents_is_left_alone() {
+    let mut waiting = Waiting::default();
+    assert!(waiting.see(&activity("started", "a")));
+    let spawned = json!({ "type": "collabAgentToolCall", "id": "p", "tool": "spawnAgent",
+        "receiverThreadIds": ["b"] });
+    // Spawned is known once the call is over.
+    assert!(!waiting.see(&item("item.started", spawned.clone())));
+    assert!(waiting.see(&item("item.completed", spawned)));
+    assert!(waiting.see(&wait(true, &[])));
+    assert!(!waiting.only_waits());
+    assert!(waiting.see(&activity("completed", "a")));
+    assert!(!waiting.only_waits(), "b runs");
+    assert!(waiting.see(&activity("interrupted", "b")));
+    assert!(waiting.only_waits());
+    assert!(waiting.see(&activity("interacted", "a")));
+    assert!(!waiting.only_waits(), "a was given more to do");
+}
+
+#[test]
+fn a_wait_that_names_its_agents_waits_for_its_own() {
+    let mut waiting = Waiting::default();
+    assert!(waiting.see(&wait(true, &["a"])));
+    assert!(!waiting.only_waits());
+}
