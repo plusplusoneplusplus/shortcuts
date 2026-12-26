@@ -35,10 +35,16 @@ fn shell(script: &str) -> Command {
 /// Runs `script` in `cwd` with the variables `env` added, for at most `limit`:
 /// whether it went well, and the end of what it wrote. Blocks.
 pub fn run(script: &str, cwd: &str, env: &[(String, String)], limit: Duration) -> (bool, String) {
-    let deadline = Instant::now() + limit;
     let mut shell = shell(script);
     shell.current_dir(cwd).env_clear().envs(inherited_env()).envs(env.iter().cloned());
-    let mut child = match shell.spawn() {
+    run_command(shell, limit, || {})
+}
+
+/// [`run`] for a `command` with piped output. `stop` is called before its
+/// processes on this computer are ended for taking too long.
+pub fn run_command(mut command: Command, limit: Duration, stop: impl Fn()) -> (bool, String) {
+    let deadline = Instant::now() + limit;
+    let mut child = match command.spawn() {
         Ok(child) => child,
         Err(error) => return (false, error.to_string()),
     };
@@ -62,6 +68,7 @@ pub fn run(script: &str, cwd: &str, env: &[(String, String)], limit: Duration) -
                 break;
             }
             if !stopped {
+                stop();
                 kill_tree(&mut child, SIGTERM);
                 stopped = true;
             } else if Instant::now() >= deadline + Duration::from_secs(5) {

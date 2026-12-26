@@ -12,8 +12,8 @@
 
 use std::path::Path;
 
-use crate::forge_git::check_git_argument;
 use crate::forge_git::repo::{ExecOptions, RepoGit};
+use crate::forge_git::{check_git_argument, check_transport};
 use crate::git::commit::file_bytes_at_commit;
 use crate::transcripts::turns::{is_js_space, js_trim};
 
@@ -206,6 +206,7 @@ impl<'a, R: SyncGitRunner> SyncGit<'a, R> {
     /// Point `origin` at `remote`: reset a drifted URL, or add a missing remote.
     pub fn ensure_remote(&mut self, remote: &str) -> Result<RemoteChange, String> {
         check_git_argument("The notes remote URL", remote)?;
+        check_transport("The notes remote URL", remote)?;
         // A failed `set-url` falls through to `remote add`, as the old
         // single `try` did.
         let kept = match self.run(&["remote", "get-url", "origin"]) {
@@ -223,6 +224,7 @@ impl<'a, R: SyncGitRunner> SyncGit<'a, R> {
     /// Clone `remote` into the (empty) mirror directory.
     pub fn clone_remote(&mut self, remote: &str) -> Result<(), String> {
         check_git_argument("The notes remote URL", remote)?;
+        check_transport("The notes remote URL", remote)?;
         self.run(&["clone", remote, "."]).map(|_| ())
     }
 

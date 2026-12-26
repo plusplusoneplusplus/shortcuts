@@ -1072,6 +1072,8 @@ impl ScheduleRuns {
                 let task = script_task(&context(None), &Js::str("run-script"));
                 return Ok(Task::Queue { task, chat: None, item: None });
             }
+            let own_model =
+                matches!(schedule.prop("model"), Js::Str(ref model) if !model.is_empty());
             let model = match schedule.prop("model") {
                 Js::Str(model) if !model.is_empty() => Some(model),
                 _ => {
@@ -1100,7 +1102,16 @@ impl ScheduleRuns {
             let context = context(model.as_deref());
             let task = match &chat {
                 Some(chat) => follow_up_task(&context, &Js::str(chat.as_str())),
-                None => prompt_task(&context),
+                None => {
+                    let mut task = prompt_task(&context);
+                    // The repo's default is no choice of the schedule's agent.
+                    if model.is_some() && !own_model {
+                        let mut config = task.prop("config");
+                        config.set("modelIsDefault", Js::Bool(true));
+                        task.set("config", config);
+                    }
+                    task
+                }
             };
             Ok(Task::Queue { task, chat, item })
         })

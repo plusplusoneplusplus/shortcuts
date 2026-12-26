@@ -35,6 +35,7 @@ use coc_api::v1::{
 };
 use coc_base::workspace::node_path_resolve;
 use coc_native_core::forge_git::branch_service::{self, BranchService};
+use coc_native_core::forge_git::check_commit;
 use coc_native_core::forge_git::ops_store::GitOpsStore;
 use coc_native_core::forge_git::repo::{ExecOptions, RepoGit};
 use coc_native_core::forge_git::safe_directory;
@@ -520,6 +521,7 @@ impl Repo {
             Op::StashPop(_) => self.plain("popStash", vec![], "stash-pop").await,
             Op::Reset(op) => {
                 let sha = required(&op.sha, "sha")?.to_owned();
+                check_commit(js_trim(&sha)).map_err(|error| invalid(&error))?;
                 let mode = match ResetMode::try_from(op.mode) {
                     Ok(ResetMode::Soft) => "--soft",
                     Ok(ResetMode::Mixed) => "--mixed",
@@ -758,6 +760,9 @@ impl Repo {
         let shas: Vec<String> =
             shas.iter().map(|sha| js_trim(sha).to_owned()).filter(|sha| !sha.is_empty()).collect();
         let Some(last) = shas.last() else { return Err(invalid("shas is required")) };
+        for sha in &shas {
+            check_commit(sha).map_err(|error| invalid(&error))?;
+        }
         let mut options = Vec::new();
         if shas.len() > 1 {
             options.push(("hashes", list(&shas)));

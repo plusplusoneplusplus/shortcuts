@@ -20,6 +20,7 @@ mod project_threads;
 pub mod run_reports;
 mod simulators;
 mod worktrees;
+mod wsl;
 
 use std::future::Future;
 use std::pin::pin;

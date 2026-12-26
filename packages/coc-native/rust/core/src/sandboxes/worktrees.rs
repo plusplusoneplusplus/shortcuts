@@ -117,6 +117,9 @@ async fn default_branch(clone: &str, repo: &Js, host: &impl Host) -> Option<Stri
 
 /// The commit `name` stands for, if any.
 async fn commit(name: &str, cwd: &str, host: &impl Host) -> Option<String> {
+    if name.starts_with('-') {
+        return None;
+    }
     let name = format!("{name}^{{commit}}");
     let sha = git(host, &["rev-parse", "--verify", "--quiet", &name], cwd).await.ok()?;
     Some(sha).filter(|sha| !sha.is_empty())
@@ -167,7 +170,7 @@ pub async fn work(
             // Untrimmed: a status line may start with a space. Every untracked
             // file on its own: git otherwise names only the folder, which hides
             // files that sit beside a worktree a chat added there.
-            let status = ["status", "--porcelain", "--untracked-files=all"];
+            let status = ["status", "--porcelain", "-z", "--untracked-files=all"];
             let status = Js::Arr(status.into_iter().map(Js::str).collect());
             let status = host.call("git", vec![status, Js::str(dir)]).await?.js_string();
             let uncommitted = worktree_has_uncommitted_changes(&status, &worktree.real, &others);
