@@ -795,6 +795,7 @@ async fn an_artifact_saved_without_node_is_a_success_that_the_chat_hears_of_once
 
 // ask_user's secret questions, with made-up values only.
 
+#[cfg(unix)]
 const VALUE: &str = "made-up-cookie-1";
 
 struct Via<'a>(&'a Setup, &'a str);
@@ -839,8 +840,9 @@ impl Setup {
     /// What the `ask_user` tool gives the agent, or the refusal it gives.
     async fn tool(&self, turn: &str, questions: &Value) -> Result<Value, String> {
         let args = Js::parse(&json!({ "questions": questions }).to_string()).unwrap();
-        let done =
-            coc_native_core::llm_tools::run("ask_user", &args, &Js::obj(vec![]), &Via(self, turn));
+        let context = Js::obj(vec![]);
+        let host = Via(self, turn);
+        let done = coc_native_core::llm_tools::run("ask_user", &args, &context, &host);
         match done.await {
             Err(error) => Err(error.message),
             Ok(said) => match serde_json::from_str::<Value>(&said.stringify().unwrap()).unwrap() {
@@ -1045,7 +1047,8 @@ async fn the_setting_decides_while_the_server_runs() {
                 let body = json!({ "chatId": CHAT, "act": "answer", "args": args });
                 server.own.answer("chat-act", &body).await.unwrap().unwrap();
             };
-            let run = coc_native_core::llm_tools::run("ask_user", &args, &Js::obj(vec![]), &said);
+            let context = Js::obj(vec![]);
+            let run = coc_native_core::llm_tools::run("ask_user", &args, &context, &said);
             let (said, ()) = tokio::join!(run, user);
             assert!(said.is_ok(), "round {round}");
         } else {
