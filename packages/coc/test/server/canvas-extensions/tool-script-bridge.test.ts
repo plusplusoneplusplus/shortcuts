@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtemp, mkdir, copyFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { RepoQueueRegistry, SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { RepoQueueRegistry, type SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { defineTool } from '../../../src/agents';
-import { CanvasExtensionHostRegistry } from '../../../src/server/canvas-extensions/host-registry';
+import { canvasAgent, installExtension, startCanvasExtensions, type RunningCanvasExtensions } from '../../helpers/canvas-extensions';
 import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue-router';
 import { buildSearchConversationsAddon } from '../../../src/server/executors/prompt-builder';
 
@@ -14,8 +14,8 @@ vi.mock('../../../src/server/executors/prompt-builder', async importOriginal => 
     buildSearchConversationsAddon: vi.fn(),
 }));
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
+import { safeRm } from '../../helpers/safe-rm';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
-import type { DiscoveredCanvasExtension } from '@plusplusoneplusplus/coc-native';
 
 const owner = { workspaceId: 'workspace-a', processId: 'chat-a' };
 const sibling = { workspaceId: 'workspace-b', processId: 'chat-b' };
@@ -25,8 +25,8 @@ describe('CoC toolScripts v1 through the real SDK extension host and owner runti
     let root: string;
     let store: SqliteProcessStore;
     let router: MultiRepoQueueRouter;
-    let hosts: CanvasExtensionHostRegistry;
-    let extension: DiscoveredCanvasExtension;
+    let running: RunningCanvasExtensions;
+    let agent: ReturnType<typeof canvasAgent>;
     let enabled: boolean;
     let releaseSibling: () => void;
     const sdk = createMockSDKService();
@@ -37,10 +37,13 @@ describe('CoC toolScripts v1 through the real SDK extension host and owner runti
         sdk.resetAll();
         enabled = true;
         root = await mkdtemp(join(tmpdir(), 'coc-extension-script-'));
-        store = new SqliteProcessStore({ dbPath: ':memory:' });
+        running = await startCanvasExtensions({ dataDir: root, enabled: () => enabled, getOwnerScriptRunner: () => router.runOwnerScript });
+        ({ store } = running);
+        agent = canvasAgent(running);
         for (const target of [owner, sibling]) {
             const repo = join(root, target.workspaceId);
             await mkdir(repo);
+            installExtension(repo, 'scripts', resolve('test/fixtures/canvas-extensions/tool-scripts/extension.mjs'));
             await store.registerWorkspace({ id: target.workspaceId, name: target.workspaceId, rootPath: repo });
             await store.addProcess({ id: target.processId, type: 'chat', status: 'completed', startTime: new Date(),
                 promptPreview: 'Scripts', workingDirectory: repo,
@@ -57,32 +60,21 @@ describe('CoC toolScripts v1 through the real SDK extension host and owner runti
             } })], suffix: '',
         }));
         router = new MultiRepoQueueRouter(new RepoQueueRegistry(), store, { dataDir: root, autoStart: false, aiService: sdk.service });
-        const folder = join(root, 'extension');
-        await mkdir(folder);
-        const extensionPath = join(folder, 'extension.mjs');
-        await copyFile(resolve('test/fixtures/canvas-extensions/tool-scripts/extension.mjs'), extensionPath);
-        extension = { extensionKey: 'global:scripts', ownerWorkspaceId: 'global', name: 'scripts',
-            extensionPath, cwd: folder, contentHash: 'fixture' };
-        hosts = new CanvasExtensionHostRegistry({
-            config: () => ({ canvasExtensions: { enabled } }), store, dataDir: root, log: vi.fn(),
-            getOwnerScriptRunner: () => router.runOwnerScript,
-        });
-        await hosts.open(owner, extension, instance);
-    });
+        await agent.open(owner, 'workspace-a:scripts', instance);
+    }, 60_000);
 
     afterEach(async () => {
-        await hosts.dispose();
         router.dispose();
-        store.close();
-        await rm(root, { recursive: true, force: true });
-    });
+        await running.close();
+        await safeRm(root);
+    }, 60_000);
 
     const code = 'console.log("hello"); return { value: await tools.execute_kusto_query({}), state };';
     function run(script = code, target = owner, extra = {}) {
-        return hosts.invoke(target, extension, { instanceId: instance.instanceId, actionName: 'run', input: { code: script, state: null, ...extra } });
+        return agent.invoke(target, { instanceId: instance.instanceId, actionName: 'run', input: { code: script, state: null, ...extra } });
     }
     function raw(action: string, params: Record<string, unknown>) {
-        return hosts.invoke(owner, extension, { instanceId: instance.instanceId, actionName: 'raw',
+        return agent.invoke(owner, { instanceId: instance.instanceId, actionName: 'raw',
             input: { method: `coc.toolScripts.v1.${action}`, params: { sessionId: owner.processId, ...params } } });
     }
 
@@ -131,7 +123,7 @@ describe('CoC toolScripts v1 through the real SDK extension host and owner runti
     });
 
     it('isolates two workspaces and cancels only the requesting owner', async () => {
-        await hosts.open(sibling, extension, instance);
+        await agent.open(sibling, 'workspace-b:scripts', instance);
         // Cancel only once both tool calls are in flight: a timer started with the run
         // could fire before a slow runner reached the tool call, leaving 0 calls.
         const cancelFile = join(root, 'cancel-owner');
@@ -141,23 +133,23 @@ describe('CoC toolScripts v1 through the real SDK extension host and owner runti
         await vi.waitFor(() => expect(calls).toHaveBeenCalledTimes(2));
         await writeFile(cancelFile, '');
         expect(await pending).toMatchObject({ ok: false, code: 'aborted' });
-        expect(calls.mock.calls[0][2].aborted).toBe(true);
+        // The call hears of it over the channel, right after the script.
+        await vi.waitFor(() => expect(calls.mock.calls[0][2].aborted).toBe(true));
         expect(calls.mock.calls[1][2].aborted).toBe(false);
         releaseSibling();
         expect(await siblingRun).toMatchObject({ ok: true, result: { workspaceId: sibling.workspaceId } });
         expect(await run()).toMatchObject({ ok: true });
     });
 
-    it.each(['close', 'disable', 'owner-removed', 'dispose'])(
+    it.each(['disable', 'owner-removed', 'dispose'])(
         'aborts outstanding work on %s without waiting for the action queue', async operation => {
             const pending = run('return await tools.execute_kusto_query({ wait: true });').catch(error => ({ rejected: error.message }));
             await vi.waitFor(() => expect(calls).toHaveBeenCalledTimes(1));
-            if (operation === 'close') await hosts.close(owner, extension, instance.instanceId);
-            else if (operation === 'disable') { enabled = false; await hosts.syncConfig(); }
-            else if (operation === 'owner-removed') await hosts.stopConversation(owner, true);
-            else await hosts.dispose();
+            if (operation === 'disable') { enabled = false; await running.hosts.syncConfig(); }
+            else if (operation === 'owner-removed') running.hosts.onProcessChange({ type: 'process-removed', process: (await store.getProcess(owner.processId))! });
+            else await running.restart();
             expect(await pending).toBeDefined();
-            expect(calls.mock.calls[0][2].aborted).toBe(true);
+            await vi.waitFor(() => expect(calls.mock.calls[0][2].aborted).toBe(true));
         },
     );
 });

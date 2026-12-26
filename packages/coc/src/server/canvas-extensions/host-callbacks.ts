@@ -1,11 +1,10 @@
 import type {
-    CanvasExtensionCallbacks, CanvasExtensionDelivery, CanvasMcpServerList, CanvasToolMetadataResult,
+    CanvasExtensionCallbacks, CanvasExtensionDelivery, CanvasExtensionHostStartOptions, CanvasMcpServerList, CanvasToolMetadataResult,
 } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { OwnerScriptRunner } from '../executors/owner-script-runner';
 import { runOwnerToolScript, type OwnerToolScriptOutcome } from '../canvas/owner-tool-script-service';
-import type { CanvasExtensionHostOptions } from './extension-host';
-import { getCanvasTools, executeCanvasTool } from './tools';
+import { getCanvasTools, executeCanvasTool, type CanvasToolResult } from './tools';
 
 export interface CanvasExtensionOwner {
     workspaceId: string;
@@ -38,7 +37,7 @@ export async function assertCanvasConversation(store: CanvasExtensionCallbackDep
  */
 export function canvasExtensionCallbacks(deps: CanvasExtensionCallbackDeps, owner: CanvasExtensionOwner, extensionKey: string,
     { assertActive, assertOwner }: { assertActive: () => void; assertOwner: () => Promise<void> },
-): Omit<CanvasExtensionCallbacks, 'runScript' | 'executeTool'> & Pick<CanvasExtensionHostOptions, 'runScript' | 'executeTool'> {
+): Omit<CanvasExtensionCallbacks, 'runScript' | 'executeTool'> & Pick<CanvasExtensionHostStartOptions<CanvasToolResult, OwnerToolScriptOutcome>, 'runScript' | 'executeTool'> {
     const mcpStatuses = new Map<string, 'connected' | 'failed'>();
     let toolMetadata: CanvasToolMetadataResult | undefined;
     const assertCurrent = async () => {

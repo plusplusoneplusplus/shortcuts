@@ -27,10 +27,6 @@ export function adminFrontRegistration({ dataDir, store, admin }: AdminFrontDeps
         release?.();
         release = undefined;
     };
-    const hold = (held: (() => void) | undefined) => {
-        releaseCanvases();
-        release = held;
-    };
     return {
         queries: {
             /** Before the front deletes all data: close the canvases and empty the queue, whose changes are then stored. */
@@ -42,7 +38,8 @@ export function adminFrontRegistration({ dataDir, store, admin }: AdminFrontDeps
                     held?.();
                     throw error;
                 }
-                hold(held);
+                releaseCanvases();
+                release = held;
                 return {};
             },
             /** The front deleted all data. */
@@ -70,14 +67,8 @@ export function adminFrontRegistration({ dataDir, store, admin }: AdminFrontDeps
                 admin.broadcast({ type: 'data-imported', timestamp: Date.now(), mode });
                 return { queueError };
             },
-            /** Before the front deletes all data for good, unless it runs the canvases itself: close them. The queue stays. */
-            'wipe-begin': async () => {
-                hold(await importSteps.closeCanvases());
-                return {};
-            },
             /** `wiped`: the front deleted all data. */
             'wipe-end': async ({ wiped }) => {
-                releaseCanvases();
                 if (wiped === true) {
                     store.onProcessChange?.({ type: 'processes-cleared' });
                     admin.broadcast({ type: 'data-wiped', timestamp: Date.now() });

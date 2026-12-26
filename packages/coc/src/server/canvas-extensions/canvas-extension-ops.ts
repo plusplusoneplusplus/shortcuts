@@ -5,13 +5,8 @@
  * map to Connect codes.
  */
 
-import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { CanvasRecord } from '../canvas/canvas-store';
-import { FrontCanvasExtensions } from './front-canvas-extensions';
-import { resolveOwnerCanvasExtensions } from './generated-packages';
-import {
-    canvasExtensionFailure, openCanvasExtensionByKey, reopenCanvasExtension, type CanvasExtensionRuntime,
-} from './instance-service';
+import type { CanvasExtensionRuntime, FrontOpenedCanvas } from './front-canvas-extensions';
 
 /** off: canvas extensions are turned off. not-found: no such extension canvas. failed: the extension failed. */
 export class CanvasExtensionOpError extends Error {
@@ -38,74 +33,44 @@ export interface CanvasExtensionOps {
     runCommand(workspaceId: string, processId: string, name: string, args: string, signal?: AbortSignal): Promise<boolean>;
 }
 
-export function createCanvasExtensionOps(deps: {
-    dataDir: string;
-    processStore: ProcessStore;
-    runtime?: CanvasExtensionRuntime;
-}): CanvasExtensionOps {
-    const enabled = () => deps.runtime?.config().canvasExtensions?.enabled ? deps.runtime : undefined;
-    const failed = (error: unknown) => new CanvasExtensionOpError('failed', canvasExtensionFailure(error).error.message);
-
-    const opened = (runtime: CanvasExtensionRuntime, workspaceId: string, result: {
-        canvasId: string; instanceId: string; title: string; url?: string; embed: string; extensionKey: string;
-    }): OpenedCanvasExtension => {
-        const canvas = runtime.canvasStore.getCanvas(workspaceId, result.canvasId);
+export function createCanvasExtensionOps(runtime: CanvasExtensionRuntime): CanvasExtensionOps {
+    const { canvasStore, hosts } = runtime;
+    const enabled = () => runtime.config().canvasExtensions?.enabled === true;
+    /** The canvas that `open` opened; what the extension says about a failure comes first. */
+    const opened = async (workspaceId: string, open: () => Promise<FrontOpenedCanvas>): Promise<OpenedCanvasExtension> => {
+        const { canvasId, instanceId, title, url, embed, extensionKey } = await open().catch((error: unknown) => { throw failed(error); });
+        const canvas = canvasStore.getCanvas(workspaceId, canvasId);
         if (!canvas) throw new CanvasExtensionOpError('failed', 'Canvas record is missing after opening');
-        return { canvas, instanceId: result.instanceId, title: result.title, url: result.url, embed: result.embed, extensionKey: result.extensionKey };
+        return { canvas, instanceId, title, url, embed, extensionKey };
     };
 
     return {
         async reopen(workspaceId, canvasId, options) {
-            const runtime = enabled();
-            if (!runtime) throw new CanvasExtensionOpError('off', 'Canvas extensions are turned off');
-            const canvas = runtime.canvasStore.getCanvas(workspaceId, canvasId);
+            if (!enabled()) throw new CanvasExtensionOpError('off', 'Canvas extensions are turned off');
+            const canvas = canvasStore.getCanvas(workspaceId, canvasId);
             if (!canvas || canvas.type !== 'copilot-extension') throw new CanvasExtensionOpError('not-found', 'Canvas not found');
-            if (!canvas.processId) throw new CanvasExtensionOpError('failed', 'Canvas has no owning conversation');
-            const { hosts } = runtime;
-            const owner = { workspaceId, processId: canvas.processId };
-            try {
-                const result = hosts instanceof FrontCanvasExtensions ? await hosts.reopen(owner, canvasId, options)
-                    : await reopenCanvasExtension({ ...runtime, hosts, dataDir: deps.dataDir, processStore: deps.processStore, ...owner }, canvasId, options);
-                return opened(runtime, workspaceId, result);
-            } catch (error) {
-                if (error instanceof CanvasExtensionOpError) throw error;
-                throw failed(error);
-            }
+            const { processId } = canvas;
+            if (!processId) throw new CanvasExtensionOpError('failed', 'Canvas has no owning conversation');
+            return opened(workspaceId, () => hosts.reopen({ workspaceId, processId }, canvasId, options));
         },
 
         async openByKey(workspaceId, processId, extensionKey) {
-            const runtime = enabled();
-            if (!runtime) throw new CanvasExtensionOpError('off', 'Canvas extensions are turned off');
-            const { hosts } = runtime;
-            const owner = { workspaceId, processId };
-            try {
-                const result = hosts instanceof FrontCanvasExtensions ? await hosts.openByKey(owner, extensionKey)
-                    : await openCanvasExtensionByKey({ ...runtime, hosts, dataDir: deps.dataDir, processStore: deps.processStore, ...owner }, extensionKey);
-                return opened(runtime, workspaceId, result);
-            } catch (error) {
-                if (error instanceof CanvasExtensionOpError) throw error;
-                throw failed(error);
-            }
+            if (!enabled()) throw new CanvasExtensionOpError('off', 'Canvas extensions are turned off');
+            return opened(workspaceId, () => hosts.openByKey({ workspaceId, processId }, extensionKey));
         },
 
         async runCommand(workspaceId, processId, name, args, signal) {
-            const runtime = enabled();
-            if (!runtime) return false;
-            const { hosts } = runtime;
-            const owner = { workspaceId, processId };
+            if (!enabled()) return false;
             try {
-                if (hosts instanceof FrontCanvasExtensions) return await hosts.runNamedCommand(owner, name, args, signal);
-                const extensions = await resolveOwnerCanvasExtensions({
-                    ...owner, dataDir: deps.dataDir, store: deps.processStore, config: runtime.config(),
-                });
-                const registrations = await hosts.sessionRegistrations(owner, extensions);
-                const target = registrations.find(item => item.commands.some(command => command.name === name));
-                if (!target) return false;
-                await hosts.runCommand(owner, target.extension, name, args, signal ?? new AbortController().signal);
-                return true;
+                return await hosts.runNamedCommand({ workspaceId, processId }, name, args, signal);
             } catch (error) {
                 throw failed(error);
             }
         },
     };
+}
+
+function failed(error: unknown): CanvasExtensionOpError {
+    const data = (error as { data?: { message?: unknown } } | null)?.data;
+    return new CanvasExtensionOpError('failed', typeof data?.message === 'string' ? data.message : error instanceof Error ? error.message : String(error));
 }

@@ -326,6 +326,7 @@ pub const ONLY_IN_SERVER: &[StoreId] = &[
     StoreId::ServerBrowser,
     StoreId::LanguageServers,
     StoreId::Dreams,
+    StoreId::CanvasExtensions,
 ];
 
 /// A bad `COC_STORE_OWNER_*` value.

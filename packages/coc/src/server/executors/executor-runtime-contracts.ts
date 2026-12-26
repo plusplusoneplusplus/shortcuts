@@ -29,7 +29,7 @@
  * contract.
  */
 
-import type { CanvasExtensionRuntime } from '../llm-tools/canvas-extension-tools';
+import type { CanvasExtensionRuntime } from '../canvas-extensions/front-canvas-extensions';
 import type { ChatStyle } from '@plusplusoneplusplus/coc-native';
 import type { ISDKService } from '../../agents';
 import type { ChatProvider } from '../tasks/task-types';

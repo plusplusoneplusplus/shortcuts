@@ -13,9 +13,8 @@
 //! `own_answers` does when no Node server runs.
 //!
 //! `ServerService/WipeData` deletes the same and puts nothing back, like coc's
-//! `server/storage/data-wiper.ts`. This process closes the canvases it runs
-//! (`COC_STORE_OWNER_CANVAS_EXTENSIONS=server`), else Node closes its own
-//! (`wipe-begin`); Node tells the pages (`wipe-end`), or
+//! `server/storage/data-wiper.ts`. This process closes the canvases it runs;
+//! Node tells the pages (`wipe-end`), or
 //! `own_changes` does when no Node server runs. A wipe leaves Node's queue
 //! as it is, so tasks that Node still has in memory stay there, as when Node
 //! wipes; without Node the queues are emptied too.
@@ -203,10 +202,7 @@ impl DataTransfer {
         .await?;
         let closed = match &self.canvases {
             Some(canvases) => Some(canvases.hold_for_wipe().await?),
-            None => {
-                self.tell("wipe-begin", &json!({})).await?;
-                None
-            }
+            None => None,
         };
         let errors = blocking(move || Ok(plan.execute(&database))).await;
         // Also after a failure: the canvases may open again.
