@@ -32,6 +32,7 @@ use coc_native_core::sqlite::Database;
 use coc_native_core::store::process::get_seen_map;
 use coc_native_core::store::process_index::{heads_json, summaries_json, ReplyPreviews};
 use coc_native_core::store::process_ops::{get_process_head_json, get_workspaces_json};
+use coc_native_core::store::workspace::{deleted_projects, get_workspace_row};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -177,7 +178,27 @@ impl Store {
     pub fn workspace(&self, id: &str) -> Read<Workspace> {
         let seen = get_seen_map(&self.database, id)
             .map_err(|error| failed("reading the chats seen", error))?;
-        Ok(Workspace { group: self.group(id), seen: seen.into_iter().collect() })
+        let seen = seen.into_iter().collect();
+        Ok(Workspace { seen, ..self.owner(id)? })
+    }
+
+    /// What a chat's row needs of its workspace, without when chats were
+    /// seen. A deleted project's folder stays, but its chats are chats with
+    /// no project.
+    fn owner(&self, id: &str) -> Read<Workspace> {
+        let deleted = is_group_id(id)
+            && get_workspace_row(&self.database, id)
+                .map_err(|error| failed("reading the workspaces", error))?
+                .is_none();
+        let group = if deleted { None } else { self.group(id) };
+        Ok(Workspace { group, deleted, ..Default::default() })
+    }
+
+    /// The deleted projects whose chats a list of chats with no project shows.
+    pub fn deleted_projects(&self) -> Read<Vec<String>> {
+        let ids = deleted_projects(&self.database)
+            .map_err(|error| failed("reading the deleted projects", error))?;
+        Ok(ids.into_iter().filter(|id| is_group_id(id)).collect())
     }
 
     /// The light view of a stored chat, with the part only Node knows.
@@ -185,7 +206,7 @@ impl Store {
         let entry = Entry::whole(&history.process)?;
         let runs_commands = !node.background_commands.is_empty();
         let seen = history.seen.iter().map(|seen| (entry.id.to_owned(), seen.clone())).collect();
-        let workspace = Workspace { group: self.group(entry.workspace), seen };
+        let workspace = Workspace { seen, ..self.owner(entry.workspace)? };
         let mut chat = entry.chat(&workspace, runs_commands, &history.turns)?;
         complete(&mut chat, node);
         Ok(chat)
@@ -319,8 +340,11 @@ impl ChatReads {
                 Some(Js::Str(id)) if is_group_id(id) => Some(id.clone()),
                 _ => None,
             }));
+            ids.extend(store.deleted_projects()?);
         } else if !req.project_id.is_empty() {
             ids = vec![req.project_id.clone()];
+        } else {
+            ids.extend(store.deleted_projects()?);
         }
         let mut rows = Vec::new();
         for id in ids {

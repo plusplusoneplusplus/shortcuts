@@ -13,6 +13,8 @@ const TURN_QUERY: &str =
 #[derive(Clone, Debug, Default)]
 pub struct ProcessFilter {
     pub workspace_id: Option<String>,
+    /// With `workspace_id`: these workspaces' chats too.
+    pub also_workspaces: Vec<String>,
     pub parent_process_id: Option<String>,
     /// `Some([])` must retain SQL's empty-IN behavior.
     pub statuses: Option<Vec<String>>,
@@ -55,8 +57,13 @@ pub(crate) fn where_clause(filter: &ProcessFilter, activity_time: bool) -> (Stri
     let mut conditions = Vec::new();
     let mut values = Vec::new();
     if let Some(workspace_id) = &filter.workspace_id {
-        conditions.push("workspace_id = ?".to_owned());
+        let marks = vec!["?"; 1 + filter.also_workspaces.len()].join(", ");
+        conditions.push(match filter.also_workspaces.is_empty() {
+            true => "workspace_id = ?".to_owned(),
+            false => format!("workspace_id IN ({marks})"),
+        });
         values.push(Value::Text(workspace_id.clone()));
+        values.extend(filter.also_workspaces.iter().cloned().map(Value::Text));
     }
     if let Some(parent_process_id) = &filter.parent_process_id {
         conditions.push("parent_process_id = ?".to_owned());

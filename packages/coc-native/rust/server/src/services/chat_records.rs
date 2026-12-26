@@ -28,10 +28,10 @@ use prost_types::Timestamp;
 
 use super::chat_acts::invalid;
 use super::chat_reads::{blocking, complete, node_parts, Asked, ChatReads, Context, Parts, Store};
-use super::chat_service::{resolve_with, stored_ids, History};
+use super::chat_service::{owner_asked, resolve_with, stored_ids, History};
 use super::{failed, page_offset, Answer, Code, ConnectError};
 use crate::chat_messages::values::{date_if_set, string, text, timestamp, Read};
-use crate::chats::{Entry, Whole, Workspace};
+use crate::chats::{Entry, Whole, Workspace, GLOBAL_WORKSPACE};
 
 /// Most turns a full view covers when the request names a number.
 const MAX_TURNS: i32 = 200;
@@ -221,7 +221,7 @@ fn asked<'a>(entries: impl Iterator<Item = Read<Entry<'a>>>) -> Read<Vec<Asked>>
 fn repo_workspace(store: &Store, id: &str) -> Read<Workspace> {
     let seen = get_seen_map(&store.database, id)
         .map_err(|error| failed("reading the chats seen", error))?;
-    Ok(Workspace { group: None, seen: seen.into_iter().collect() })
+    Ok(Workspace { seen: seen.into_iter().collect(), ..Default::default() })
 }
 
 fn page_size(asked: i32) -> i64 {
@@ -266,6 +266,8 @@ impl ChatReads {
         let store = self.store()?;
         let view = if req.job_preview { ChatView::Record } else { req.view() };
         let read = blocking(move || {
+            let workspace_id = owner_asked(&store.database, &req.id, &req.workspace_id)?;
+            let req = GetChatRequest { workspace_id, ..req };
             let mut record = match (Record::read(&store.database, &req)?, waiting) {
                 (Some(record), _) => record,
                 (None, Some(process)) => Record { process, turns: Vec::new() },
@@ -432,6 +434,10 @@ impl ChatReads {
         let context = Context::ask(&self.node, &[], Parts::Row).await?;
         let reads = Arc::clone(&self);
         let (store, rows, total) = blocking(move || {
+            let mut filter = filter;
+            if filter.workspace_id.as_deref() == Some(GLOBAL_WORKSPACE) {
+                filter.also_workspaces = store.deleted_projects()?;
+            }
             let page =
                 summaries_json(&store.database, &reads.previews, &filter, &context.last_output);
             let page = page.map_err(|error| failed("reading the chat list", error))?;

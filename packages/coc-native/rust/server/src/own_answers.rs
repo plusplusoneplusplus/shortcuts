@@ -74,7 +74,7 @@ use crate::running_work::{head, RunningWork};
 use crate::services::chat_context::ChatContext;
 use crate::services::chat_reads::blocking;
 use crate::services::chat_service::{
-    resolve_with, stored_ids, GET_CHAT, LIST_MESSAGES, UPDATE_CHAT,
+    owner_asked, resolve_with, stored_ids, GET_CHAT, LIST_MESSAGES, UPDATE_CHAT,
 };
 use crate::services::project_service::{registered_repos, LIST_REPOS};
 use crate::services::queue_rows::QUEUE_PREFIX;
@@ -959,11 +959,17 @@ impl OwnAnswers {
     }
 
     /// A project came, changed or went: the chats of its repos move into it or
-    /// back, and no agent waits for those of a project that is gone.
+    /// back, and no agent waits for those of a project that is gone. Its own
+    /// chats are then chats with no project, so every list of those is read
+    /// again.
     async fn move_chats(&self, body: &Value) {
         let project = body["projectId"].as_str().unwrap_or_default().to_owned();
+        let removed = body["action"] == "removed";
+        if removed {
+            _ = self.changes.tell("chat-list-changed", &Value::Null);
+        }
         let turns = self.ends.as_ref().and_then(|ends| ends.turns.get().cloned());
-        if let (Some(turns), true) = (turns, body["action"] == "removed") {
+        if let (Some(turns), true) = (turns, removed) {
             let filter = ProcessFilter { workspace_id: Some(project), ..Default::default() };
             let chats = self.read(move |database| {
                 get_process_ids(database, &filter).map_err(|error| error.to_string())
@@ -1108,6 +1114,7 @@ impl OwnAnswers {
         }
         let (database, asked) = (self.stores.chats.as_ref()?.get()?, id.clone());
         let found = blocking(move || {
+            let workspace = owner_asked(&database, &asked, &workspace)?;
             let read = |id: &str| get_process_head_json(&database, id, true);
             resolve_with(&asked, &workspace, read).map(|found| found.is_some())
         });

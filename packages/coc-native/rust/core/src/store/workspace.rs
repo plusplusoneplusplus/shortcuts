@@ -1,6 +1,7 @@
-//! Workspace registry rows, the workspace id rename and storage counts.
+//! Workspace registry rows, the workspace id rename, deleted projects and
+//! storage counts.
 
-use super::sql::{assignments, integer, named, positional, text, upsert_sql};
+use super::sql::{assignments, integer, named, positional, text, text_column, upsert_sql};
 use crate::sqlite::{Database, Result, Row, Value};
 
 /// Columns `register_workspace` writes.
@@ -62,6 +63,29 @@ pub fn get_workspace_rows(database: &Database) -> Result<Vec<Row>> {
 
 pub fn get_workspace_row(database: &Database, id: &str) -> Result<Option<Row>> {
     database.prepare("SELECT * FROM workspaces WHERE id = ?").get(&positional(vec![text(id)]))
+}
+
+/// Chats of a project that is no longer registered: deleting a project leaves
+/// its chats where they were, and they are then chats with no project. The
+/// range (`.` follows `-`) keeps these reads on the workspace index.
+const IN_DELETED_PROJECT: &str = "workspace_id >= 'group-' AND workspace_id < 'group.' \
+     AND workspace_id NOT IN (SELECT id FROM workspaces)";
+
+/// The deleted projects that still have chats, in id order.
+pub fn deleted_projects(database: &Database) -> Result<Vec<String>> {
+    let sql = format!(
+        "SELECT DISTINCT workspace_id FROM processes WHERE {IN_DELETED_PROJECT} \
+         ORDER BY workspace_id"
+    );
+    let rows = database.prepare(sql).all(&positional(Vec::new()))?;
+    Ok(rows.iter().filter_map(|row| text_column(row, "workspace_id")).map(str::to_owned).collect())
+}
+
+/// The deleted project chat `id` is in, if it is in one.
+pub fn deleted_project_of(database: &Database, id: &str) -> Result<Option<String>> {
+    let sql = format!("SELECT workspace_id FROM processes WHERE id = ? AND {IN_DELETED_PROJECT}");
+    let row = database.prepare(sql).get(&positional(vec![text(id)]))?;
+    Ok(row.as_ref().and_then(|row| text_column(row, "workspace_id")).map(str::to_owned))
 }
 
 /// Delete one workspace; returns the number deleted.

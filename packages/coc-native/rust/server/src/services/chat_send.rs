@@ -27,7 +27,7 @@ use serde_json::{json, Value};
 use super::chat_create::{attachments, text_parts};
 use super::chat_queue::{head, refuse, workspace_of, ChatQueue};
 use super::chat_reads::blocking;
-use super::chat_service::resolve_with;
+use super::chat_service::{owner_asked, resolve_with};
 use super::{failed, node_query_failed, watch_messages, Answer, Code, ConnectError};
 use crate::chat_delivery::Delivered;
 use crate::chat_messages::values::{number, string, text, Read};
@@ -219,6 +219,7 @@ impl ChatQueue {
                 true => HashSet::new(),
                 false => waiting_ids(&head(&database, &id)?.ok_or_else(|| no_chat(&id))?),
             };
+            let workspace = owner_asked(&database, &id, &workspace)?;
             let found = resolve_with(&id, &workspace, |id| get_process_json(&database, id))?;
             let gone = || refused(404, "Process not found".into(), Some("NOT_FOUND".into()));
             Ok((found.ok_or_else(gone)?.1, waited))

@@ -28,6 +28,7 @@ use coc_native_core::sqlite::{Database, Error as SqliteError};
 use coc_native_core::store::process_ops::{
     get_pinned_turns_json, get_process_head_json, get_process_history_json,
 };
+use coc_native_core::store::workspace::deleted_project_of;
 
 use super::chat_edits::is_edit;
 use super::chat_lookups;
@@ -44,6 +45,7 @@ use crate::chat_messages::{
     add_file_edits, has_strayed_steer, limit_outputs, limit_turn_outputs, number_attachments,
     pinned_at, turn_index, whole_turn, Chat, Read,
 };
+use crate::chats::GLOBAL_WORKSPACE;
 use crate::services::ServiceContext;
 
 pub const SERVICE: &str = "ChatService";
@@ -351,6 +353,8 @@ fn list_messages(
     database: &Database,
     req: &ListMessagesRequest,
 ) -> Read<Option<ListMessagesResponse>> {
+    let workspace_id = owner_asked(database, &req.chat_id, &req.workspace_id)?;
+    let req = &ListMessagesRequest { workspace_id, ..req.clone() };
     if req.pinned_only {
         return pinned_messages(database, req);
     }
@@ -469,6 +473,22 @@ fn resolve(database: &Database, id: &str, workspace: &str) -> Read<Option<(Strin
 /// prefix, which a caller may have added.
 pub fn stored_ids(id: &str) -> impl Iterator<Item = &str> {
     [Some(id), id.strip_prefix(QUEUE_PREFIX)].into_iter().flatten()
+}
+
+/// The workspace to find chat `id` in when it is asked for in `asked`: a chat
+/// of a deleted project is a chat with no project, so asked for there it is
+/// found in its project's workspace.
+pub fn owner_asked(database: &Database, id: &str, asked: &str) -> Read<String> {
+    if asked == GLOBAL_WORKSPACE {
+        for id in stored_ids(id) {
+            let project = deleted_project_of(database, id)
+                .map_err(|error| failed("reading the chat", error))?;
+            if let Some(project) = project {
+                return Ok(project);
+            }
+        }
+    }
+    Ok(asked.to_owned())
 }
 
 /// The id a chat is stored under and its record as `read` gives it; `None`

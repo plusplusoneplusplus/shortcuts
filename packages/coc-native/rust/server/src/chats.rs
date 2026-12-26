@@ -52,6 +52,8 @@ pub struct Workspace {
     pub group: Option<Js>,
     /// When each chat was last seen.
     pub seen: HashMap<String, String>,
+    /// The workspace is a deleted project: its chats are chats with no project.
+    pub deleted: bool,
 }
 
 /// A stored chat, from the chat index or from its whole record.
@@ -183,7 +185,7 @@ impl<'a> Entry<'a> {
     pub fn row(&self, workspace: &Workspace, runs_commands: bool) -> Read<Chat> {
         let record = self.record;
         let group = workspace.group.as_ref();
-        let in_project = is_group_id(self.workspace);
+        let in_project = is_group_id(self.workspace) && !workspace.deleted;
         let orchestrator = group.map_or("", |group| text(group, "orchestratorProcessId"));
         let kind = match in_project {
             false => ChatKind::Chat,

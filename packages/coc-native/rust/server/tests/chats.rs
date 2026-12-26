@@ -12,14 +12,20 @@ use coc_base::service_owner::ServiceOwners;
 use coc_base::store_owner::StoreOwners;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process::set_turn_deleted;
-use coc_native_core::store::process_ops::insert_process_json;
+use coc_native_core::store::process_ops::{
+    get_process_json, insert_process_json, register_workspace_json,
+};
+use coc_server::chat_database::ChatDatabase;
 use coc_server::rpc::Upstream;
+use coc_server::services::project_upkeep::ProjectUpkeep;
 use coc_server::services::{self, Answer, Code, Codec, Registry};
 use coc_server::stores::Stores;
 use hyper::header::HeaderValue;
 use serde_json::{json, Value};
 
 const LIST: &str = "coc.v1.ChatService/ListMessages";
+/// The workspace of chats with no project.
+const GLOBAL: &str = "global-workspace-00";
 
 /// Node's `chat-context`, its part of the asked chats: `busy` runs a command,
 /// the reply of `live` is streaming.
@@ -605,4 +611,187 @@ async fn a_search_finds_old_chats_by_title_in_repos_projects_and_outside_any() {
     assert_eq!(ids(&search("%", "").await), ["percent"]);
     assert_eq!(ids(&search("_", "").await), ["percent"]);
     assert!(search("archived", "").await.is_empty());
+}
+
+/// A chat as Node stores it, started `second` seconds into 2026; `over`
+/// replaces its fields.
+fn store_chat(database: &Database, id: &str, workspace: &str, second: u32, over: Value) {
+    let mut chat = json!({
+        "id": id, "type": "chat", "promptPreview": id, "fullPrompt": id, "status": "completed",
+        "startTime": format!("2026-01-01T00:00:{second:02}.000Z"),
+        "metadata": { "workspaceId": workspace },
+    });
+    for (key, value) in over.as_object().unwrap() {
+        chat[key] = value.clone();
+    }
+    insert_process_json(database, &chat.to_string(), "[]").unwrap();
+}
+
+/// A project's file, which stays when the project is deleted.
+fn project_file(data: &std::path::Path, id: &str, file: Value) {
+    let folder = data.join("repos").join(id);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("group.json"), file.to_string()).unwrap();
+}
+
+/// Registers a repo, or a project (`virtual`), as Node does.
+fn register(data: &std::path::Path, database: &Database, id: &str, is_virtual: bool) {
+    let root = data.join(id);
+    std::fs::create_dir_all(&root).unwrap();
+    let workspace = json!({ "id": id, "name": id, "rootPath": root, "virtual": is_virtual });
+    register_workspace_json(database, &workspace.to_string()).unwrap();
+}
+
+fn listed(answer: &Value) -> Vec<String> {
+    let chats = answer["chats"].as_array().unwrap_or_else(|| panic!("{answer}")).iter();
+    chats.map(|chat| chat["id"].as_str().unwrap().to_owned()).collect()
+}
+
+fn stored_workspace(database: &Database, id: &str) -> Value {
+    let chat: Value =
+        serde_json::from_str(&get_process_json(database, id).unwrap().unwrap()).unwrap();
+    chat["metadata"]["workspaceId"].clone()
+}
+
+/// `DeleteProject` keeps the project's chats where they are. Its own chats,
+/// running and waiting ones too, are then listed as chats with no project,
+/// in every list of those, and can be opened there. Those of its only repo go
+/// back to the repo once they are idle; until then they are chats with no
+/// project too.
+#[tokio::test]
+async fn a_deleted_projects_chats_are_listed_as_chats_with_no_project() {
+    let data = tempfile::tempdir().unwrap();
+    let front = chat_front().await;
+    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    let projects = Front::start("PROJECT_SERVICE").await;
+    projects.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
+    register(data.path(), &node_side, "ws", false);
+    project_file(data.path(), "group-a", json!({ "name": "A", "members": ["ws"] }));
+    register(data.path(), &node_side, "group-a", true);
+    let next = json!([{ "id": "m1", "content": "Next", "createdAt": "2026-01-01T00:01:00.000Z" }]);
+    let of_repo = json!({ "workspaceId": "group-a", "migratedFromWorkspaceId": "ws" });
+    store_chat(&node_side, "outside", GLOBAL, 0, json!({}));
+    store_chat(&node_side, "own-idle", "group-a", 1, json!({}));
+    store_chat(
+        &node_side,
+        "own-working",
+        "group-a",
+        2,
+        json!({ "status": "running", "pendingMessages": next }),
+    );
+    store_chat(&node_side, "own-queued", "group-a", 3, json!({ "status": "queued" }));
+    store_chat(&node_side, "repo-idle", "group-a", 4, json!({ "metadata": of_repo.clone() }));
+    store_chat(
+        &node_side,
+        "repo-working",
+        "group-a",
+        5,
+        json!({ "status": "running", "metadata": of_repo }),
+    );
+    let list = async |request: Value| front.rpc("ChatService/ListChats", request).await;
+    let get = async |request: Value| front.rpc("ChatService/GetChat", request).await;
+    let index = json!({ "allWorkspaces": true, "workspaceId": GLOBAL });
+    let project = ["repo-working", "repo-idle", "own-queued", "own-working", "own-idle"];
+    let working = json!({ "id": "own-working", "view": "CHAT_VIEW_FULL", "workspaceId": GLOBAL });
+
+    assert_eq!(listed(&list(json!({})).await), ["outside"]);
+    assert_eq!(listed(&list(json!({ "projectId": "group-a" })).await), project);
+    assert_eq!(listed(&list(index.clone()).await), ["outside"]);
+    assert_eq!(get(working.clone()).await["code"], "not_found", "it is the project's");
+
+    let deleted = projects.rpc("ProjectService/DeleteProject", json!({ "id": "group-a" })).await;
+    assert_eq!(deleted, json!({}));
+    let no_project = [&project[..], &["outside"]].concat();
+    let shown = list(json!({})).await;
+    assert_eq!(listed(&shown), no_project);
+    for chat in shown["chats"].as_array().unwrap() {
+        assert_eq!(chat["kind"], "CHAT_KIND_CHAT", "{chat}");
+        assert_eq!((chat.get("projectId"), chat.get("parentChatId")), (None, None), "{chat}");
+    }
+    assert_eq!(shown["chats"][2]["state"], "CHAT_STATE_WORKING", "a waiting chat still waits");
+    assert_eq!(shown["chats"][3]["state"], "CHAT_STATE_WORKING");
+    assert_eq!(listed(&list(json!({ "allProjects": true })).await), no_project);
+    assert_eq!(listed(&list(json!({ "includeDone": true })).await), no_project);
+    let working_only = json!({ "states": ["CHAT_STATE_WORKING"] });
+    assert_eq!(listed(&list(working_only).await), ["repo-working", "own-queued", "own-working"]);
+    // The sidebar's recents read the index of chats with no project.
+    let recents = list(index.clone()).await;
+    let mut found = listed(&recents);
+    found.sort();
+    let mut expected: Vec<String> = no_project.iter().map(|id| (*id).to_owned()).collect();
+    expected.sort();
+    assert_eq!((found, &recents["total"]), (expected, &json!(6)));
+    // Opened from there, it is found, with its waiting message.
+    let opened = get(working).await;
+    assert_eq!(opened["chat"]["state"], "CHAT_STATE_WORKING", "{opened}");
+    assert_eq!(opened["chat"]["queued"][0]["text"], "Next");
+    assert_eq!(opened["chat"].get("projectId"), None);
+    let messages = json!({ "chatId": "own-idle", "workspaceId": GLOBAL });
+    let messages = front.rpc("ChatService/ListMessages", messages).await;
+    assert_eq!(messages.get("code"), None, "{messages}");
+    let elsewhere = json!({ "id": "outside", "view": "CHAT_VIEW_FULL", "workspaceId": "group-a" });
+    assert_eq!(get(elsewhere).await["code"], "not_found");
+    // Nothing stored changed.
+    assert_eq!(stored_workspace(&node_side, "own-working"), "group-a");
+
+    // Chats of the repo go back to it once idle.
+    let chats = ChatDatabase::default();
+    chats.open(data.path().to_str().unwrap()).unwrap();
+    let upkeep = ProjectUpkeep::new(chats);
+    assert_eq!(upkeep.reconcile_chats().await.ok(), Some((0, 1)));
+    assert_eq!(listed(&list(json!({ "repoId": "ws" })).await), ["repo-idle"]);
+    let rest = ["repo-working", "own-queued", "own-working", "own-idle", "outside"];
+    assert_eq!(listed(&list(json!({})).await), rest);
+    node_side.exec("UPDATE processes SET status = 'completed' WHERE id = 'repo-working'").unwrap();
+    assert_eq!(upkeep.reconcile_chats().await.ok(), Some((0, 1)));
+    assert_eq!(listed(&list(json!({ "repoId": "ws" })).await), ["repo-working", "repo-idle"]);
+    assert_eq!(
+        listed(&list(json!({})).await),
+        ["own-queued", "own-working", "own-idle", "outside"]
+    );
+    assert_eq!(stored_workspace(&node_side, "repo-working"), "ws");
+}
+
+/// A project deleted before its chats were listed this way: its stored chats
+/// are not changed, and every list of chats with no project shows them.
+#[tokio::test]
+async fn chats_of_a_project_deleted_earlier_are_chats_with_no_project() {
+    let data = tempfile::tempdir().unwrap();
+    let front = chat_front().await;
+    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
+    // Its folder and file stay; only the registration went.
+    project_file(
+        data.path(),
+        "group-old",
+        json!({ "name": "Old", "orchestratorProcessId": "old-main" }),
+    );
+    project_file(data.path(), "group-kept", json!({ "name": "Kept" }));
+    register(data.path(), &node_side, "group-kept", true);
+    store_chat(&node_side, "outside", GLOBAL, 0, json!({}));
+    store_chat(&node_side, "old-main", "group-old", 1, json!({}));
+    store_chat(&node_side, "old-thread", "group-old", 2, json!({ "parentProcessId": "old-main" }));
+    store_chat(&node_side, "kept-thread", "group-kept", 3, json!({}));
+    let list = async |request: Value| front.rpc("ChatService/ListChats", request).await;
+
+    let shown = list(json!({})).await;
+    assert_eq!(listed(&shown), ["old-thread", "old-main", "outside"]);
+    for chat in shown["chats"].as_array().unwrap() {
+        assert_eq!(chat["kind"], "CHAT_KIND_CHAT", "{chat}");
+        assert_eq!((chat.get("projectId"), chat.get("parentChatId")), (None, None), "{chat}");
+    }
+    assert_eq!(shown["chats"][1]["title"], "old-main", "not the project chat of a project");
+    let all = list(json!({ "allProjects": true })).await;
+    assert_eq!(listed(&all), ["kept-thread", "old-thread", "old-main", "outside"]);
+    assert_eq!(all["chats"][0]["projectId"], "group-kept");
+    assert_eq!(listed(&list(json!({ "projectId": "group-kept" })).await), ["kept-thread"]);
+    let recents = list(json!({ "allWorkspaces": true, "workspaceId": GLOBAL })).await;
+    assert_eq!(recents["total"], 3, "{recents}");
+    let get = json!({ "id": "old-thread", "view": "CHAT_VIEW_RECORD", "workspaceId": GLOBAL });
+    let opened = front.rpc("ChatService/GetChat", get).await;
+    assert_eq!(opened["chat"]["kind"], "CHAT_KIND_CHAT", "{opened}");
+    for id in ["old-main", "old-thread"] {
+        assert_eq!(stored_workspace(&node_side, id), "group-old");
+    }
 }

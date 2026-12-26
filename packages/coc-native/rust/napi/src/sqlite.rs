@@ -110,6 +110,7 @@ pub(crate) fn process_read_filter(filter: Option<NativeProcessReadFilter>) -> Pr
     filter
         .map(|filter| ProcessFilter {
             workspace_id: filter.workspace_id,
+            also_workspaces: Vec::new(),
             parent_process_id: filter.parent_process_id,
             statuses: filter.statuses,
             process_type: filter.process_type,
