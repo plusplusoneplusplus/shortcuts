@@ -398,8 +398,10 @@ fn syncs_like_the_typescript_did() {
     conflicts_in_names_git_quotes_are_resolved(home.path());
     notes_saved_during_a_sync_are_kept(home.path());
     notes_saved_during_a_reconcile_are_kept(home.path());
-    a_failed_fetch_takes_nothing_and_loses_nothing(home.path());
-    a_remote_that_moves_during_the_pull_is_taken_next_time(home.path());
+    remote_changes_arrive_while_a_note_is_saved_here(home.path());
+    a_push_right_before_the_pull_arrives(home.path());
+    a_base_that_cannot_be_read_stops_the_sync(home.path());
+    the_same_line_changed_on_both_sides_keeps_both(home.path());
 }
 
 /// The mirror's git, with `during` run once just before the first `command`
@@ -793,71 +795,103 @@ fn note_temporary_files_are_never_copied_or_committed() {
     assert_eq!(git_text(&repo, &["diff", "--cached", "--name-only"]), "sub/a.md\n");
 }
 
-/// The fetch that reads the copied-out text of what the pull can change
-/// fails while the remote has changes, and the note is changed here and on
-/// the remote: the sync takes nothing and says so, the note keeps the text
-/// saved here, and the next sync holds both changes, here and on the remote.
-fn a_failed_fetch_takes_nothing_and_loses_nothing(home: &Path) {
-    let mut world = SyncWorld::new(home, "fetch-fails");
-    write_files(&world.notes, &json!({ "note.md": "one\ntwo\nthree\nfour\nfive\n" }));
+/// A note changed only on the remote arrives here and one deleted there
+/// disappears here, while an unrelated note is saved here during the sync;
+/// after the next sync the remote holds all of it.
+fn remote_changes_arrive_while_a_note_is_saved_here(home: &Path) {
+    let mut world = SyncWorld::new(home, "remote-changes-arrive");
+    write_files(
+        &world.notes,
+        &json!({ "changed-there.md": "old\n", "deleted-there.md": "doomed\n", "mine.md": "mine\n" }),
+    );
     world.sync(None);
-    world.push_from_another_device(&json!({ "note.md": "ONE\ntwo\nthree\nfour\nfive\n" }));
-
-    let notes = world.notes.clone();
-    let logs = world.sync_with(
-        "fetch",
-        true,
-        Some(Box::new(move || {
-            write_files(&notes, &json!({ "note.md": "one\ntwo\nthree\nfour\nFIVE here\n" }));
-        })),
+    world.push_from_another_device(
+        &json!({ "changed-there.md": "new from there\n", "deleted-there.md": null }),
     );
 
-    let error = world.last_error();
-    assert!(error.starts_with("Could not read what changed on the remote"), "{error} {logs:?}");
-    assert_eq!(world.notes(), json!({ "note.md": "one\ntwo\nthree\nfour\nFIVE here\n" }));
-    assert_eq!(world.remote_notes(), json!({ "note.md": "ONE\ntwo\nthree\nfour\nfive\n" }));
+    let notes = world.notes.clone();
+    let logs = world.sync(Some(Box::new(move || {
+        write_files(&notes, &json!({ "mine.md": "mine, saved during the sync\n" }));
+    })));
 
+    let expected = json!({
+        "changed-there.md": "new from there\n",
+        "mine.md": "mine, saved during the sync\n",
+    });
+    assert_eq!(world.notes(), expected, "{logs:?}");
     world.sync(None);
-    let both = json!({ "note.md": "ONE\ntwo\nthree\nfour\nFIVE here\n" });
-    assert_eq!(world.notes(), both);
-    assert_eq!(world.remote_notes(), both);
+    assert_eq!(world.notes(), expected);
+    assert_eq!(world.remote_notes(), expected);
 }
 
-/// Another device pushes between the fetch that read the bases and the pull,
-/// changing a note the fetched commit did not touch, which is also changed
-/// here: the sync undoes the pull in the mirror and says so, the note keeps
-/// the text saved here, and the next sync holds both changes.
-fn a_remote_that_moves_during_the_pull_is_taken_next_time(home: &Path) {
-    let mut world = SyncWorld::new(home, "remote-moves");
-    let base = "one\ntwo\nthree\nfour\nfive\n";
-    write_files(&world.notes, &json!({ "a.md": base, "b.md": base }));
+/// Another device pushes right before the pull runs, after the local commit:
+/// the pull takes its change, it arrives here, and it is still on the remote
+/// after the next sync.
+fn a_push_right_before_the_pull_arrives(home: &Path) {
+    let mut world = SyncWorld::new(home, "push-before-pull");
+    write_files(&world.notes, &json!({ "a.md": "a\n", "b.md": "b\n" }));
     world.sync(None);
-    world.push_from_another_device(&json!({ "a.md": "ONE\ntwo\nthree\nfour\nfive\n" }));
+    write_files(&world.notes, &json!({ "a.md": "a, changed here\n" }));
 
-    let (root, remote, notes) = (world.root.clone(), world.remote.clone(), world.notes.clone());
+    let (root, remote) = (world.root.clone(), world.remote.clone());
     let logs = world.sync_with(
         "pull",
         false,
         Some(Box::new(move || {
-            push_from_another_device(
-                &root,
-                &remote,
-                &json!({ "b.md": "ONE\ntwo\nthree\nfour\nfive\n" }),
-            );
-            write_files(&notes, &json!({ "b.md": "one\ntwo\nthree\nfour\nFIVE here\n" }));
+            push_from_another_device(&root, &remote, &json!({ "b.md": "b, changed there\n" }));
         })),
     );
 
+    assert_eq!(world.status["lastError"], Value::Null, "{logs:?}");
+    let expected = json!({ "a.md": "a, changed here\n", "b.md": "b, changed there\n" });
+    assert_eq!(world.notes(), expected, "{logs:?}");
+    world.sync(None);
+    assert_eq!(world.notes(), expected);
+    assert_eq!(world.remote_notes(), expected);
+}
+
+/// Reading a base fails: the sync ends with an error before any note here
+/// changes, and the next sync takes the remote's change and keeps the one
+/// saved here.
+fn a_base_that_cannot_be_read_stops_the_sync(home: &Path) {
+    let mut world = SyncWorld::new(home, "base-unreadable");
+    write_files(&world.notes, &json!({ "a.md": "a\n", "b.md": "b\n" }));
+    world.sync(None);
+    world.push_from_another_device(&json!({ "a.md": "a, changed there\n" }));
+    write_files(&world.notes, &json!({ "b.md": "b, changed here\n" }));
+
+    let logs = world.sync_with("hash-object", true, Some(Box::new(|| {})));
+
     let error = world.last_error();
-    assert!(error.starts_with("The remote changed while this sync read it"), "{error} {logs:?}");
-    let here = json!({ "a.md": base, "b.md": "one\ntwo\nthree\nfour\nFIVE here\n" });
-    assert_eq!(world.notes(), here);
+    assert!(error.starts_with("Could not read what this sync copied out"), "{error} {logs:?}");
+    let before = json!({ "a.md": "a\n", "b.md": "b, changed here\n" });
+    assert_eq!(world.notes(), before);
 
     world.sync(None);
-    let both = json!({
-        "a.md": "ONE\ntwo\nthree\nfour\nfive\n",
-        "b.md": "ONE\ntwo\nthree\nfour\nFIVE here\n",
-    });
-    assert_eq!(world.notes(), both);
-    assert_eq!(world.remote_notes(), both);
+    let expected = json!({ "a.md": "a, changed there\n", "b.md": "b, changed here\n" });
+    assert_eq!(world.notes(), expected);
+    assert_eq!(world.remote_notes(), expected);
+}
+
+/// The same line changed here during the sync and on the remote: the note
+/// holds both lines afterwards, and no conflict markers.
+fn the_same_line_changed_on_both_sides_keeps_both(home: &Path) {
+    let mut world = SyncWorld::new(home, "same-line");
+    write_files(&world.notes, &json!({ "note.md": "one\ntwo\nthree\nfour\n" }));
+    world.sync(None);
+    world.push_from_another_device(&json!({ "note.md": "one\ntwo\nthree (there)\nfour\n" }));
+
+    let notes = world.notes.clone();
+    let logs = world.sync(Some(Box::new(move || {
+        write_files(&notes, &json!({ "note.md": "one\ntwo\nthree (here)\nfour\n" }));
+    })));
+
+    let note = fs::read_to_string(world.notes.join("note.md")).unwrap();
+    assert!(note.contains("three (here)") && note.contains("three (there)"), "{note} {logs:?}");
+    for marker in ["<<<<<<<", "=======", ">>>>>>>", "|||||||"] {
+        assert!(!note.contains(marker), "{note}");
+    }
+    assert!(note.starts_with("one\ntwo\n") && note.ends_with("four\n"), "{note}");
+    world.sync(None);
+    assert_eq!(world.remote_notes(), json!({ "note.md": note }));
 }

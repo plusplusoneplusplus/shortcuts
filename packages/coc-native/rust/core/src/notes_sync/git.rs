@@ -63,6 +63,24 @@ impl SyncGitRunner for MirrorRunner<'_> {
     }
 }
 
+/// `git diff --raw -z` lines: `:<mode> <mode> <old> <new> <status>`, then
+/// the path. An all-zero old blob is no blob.
+fn parse_raw_changes(raw: &str) -> Result<Vec<(String, Option<String>)>, String> {
+    let mut fields = raw.split('\0').filter(|field| !field.is_empty());
+    let mut changes = Vec::new();
+    while let Some(meta) = fields.next() {
+        let path = fields.next().ok_or_else(|| format!("git diff --raw: no path after {meta}"))?;
+        let old = meta
+            .trim_start_matches(':')
+            .split(' ')
+            .nth(2)
+            .ok_or_else(|| format!("git diff --raw: unreadable line {meta}"))?;
+        let old = (!old.bytes().all(|b| b == b'0')).then(|| old.to_owned());
+        changes.push((path.to_owned(), old));
+    }
+    Ok(changes)
+}
+
 fn args(items: &[&str]) -> Vec<String> {
     items.iter().map(|s| (*s).to_owned()).collect()
 }
@@ -186,7 +204,7 @@ fn unquote_path(printed: &str) -> String {
 }
 
 /// Git's empty tree: what a mirror with no commit is compared from.
-const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+pub const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 /// The mirror's git operations over a runner.
 pub struct SyncGit<'a, R: SyncGitRunner> {
@@ -290,23 +308,23 @@ impl<'a, R: SyncGitRunner> SyncGit<'a, R> {
         self.run(&["ls-files", "--unmerged"]).is_ok_and(|out| !out.is_empty())
     }
 
-    /// Fetch the remote's HEAD. Answers the fetched commit and the paths it
-    /// differs in from the mirror's HEAD: every path a pull of that commit
-    /// can change.
-    pub fn fetch_incoming(&mut self) -> Result<(String, Vec<String>), String> {
-        self.run(&["fetch", "origin", "HEAD"])?;
-        let fetched = self.fetched_sha()?;
-        // A mirror with no commit yet differs in every path.
-        let ours =
-            self.run(&["rev-parse", "--verify", "HEAD"]).unwrap_or_else(|_| EMPTY_TREE.to_owned());
-        let names = self.run(&["diff", "--name-only", "-z", &ours, &fetched])?;
-        let paths = names.split('\0').filter(|name| !name.is_empty()).map(str::to_owned);
-        Ok((fetched, paths.collect()))
+    /// Every path whose blob differs between `from` (a commit or a tree)
+    /// and `to`, with its blob in `from`: `None` when it was not there.
+    /// Renames count as a deletion and an addition.
+    pub fn changed_since(
+        &mut self,
+        from: &str,
+        to: &str,
+    ) -> Result<Vec<(String, Option<String>)>, String> {
+        let raw = self.run(&["diff", "--raw", "-z", "--no-renames", "--no-abbrev", from, to])?;
+        parse_raw_changes(&raw)
     }
 
-    /// The commit the last fetch or pull took from the remote.
-    pub fn fetched_sha(&mut self) -> Result<String, String> {
-        self.run(&["rev-parse", "FETCH_HEAD"])
+    /// The blob id `git add` would store for `file` (a path in the mirror)
+    /// as the note at `path`: with that path's attributes, line-ending
+    /// conversion and clean filters.
+    pub fn clean_id(&mut self, path: &str, file: &str) -> Result<String, String> {
+        self.run(&["hash-object", &format!("--path={path}"), "--", file])
     }
 
     /// Put the mirror back at `rev`, working tree and all.
@@ -319,7 +337,11 @@ impl<'a, R: SyncGitRunner> SyncGit<'a, R> {
     /// The paths are relative to the mirror. A merge with conflicts fails;
     /// `ours` then holds the markers.
     pub fn merge_file(&mut self, ours: &str, base: &str, theirs: &str) -> Result<(), String> {
+        // The plain marker style whatever the user's `merge.conflictStyle`:
+        // the conflict resolution reads only `<<<<<<<`, `=======`, `>>>>>>>`.
         let mut items = vec![
+            "-c",
+            "merge.conflictStyle=merge",
             "merge-file",
             "-L",
             LOCAL_CONFLICT_LABEL,
@@ -476,6 +498,26 @@ pub fn run_request<R: SyncGitRunner>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn raw_changes_carry_the_old_blob() {
+        let old = "1".repeat(40);
+        let raw = format!(
+            ":100644 100644 {old} {new} M\0a b.md\0:000000 100644 {zero} {new} A\0new.md\0\
+             :100644 000000 {old} {zero} D\0gone/x.md\0",
+            new = "2".repeat(40),
+            zero = "0".repeat(40),
+        );
+        assert_eq!(
+            parse_raw_changes(&raw).unwrap(),
+            [
+                ("a b.md".to_owned(), Some(old.clone())),
+                ("new.md".to_owned(), None),
+                ("gone/x.md".to_owned(), Some(old)),
+            ]
+        );
+        assert!(parse_raw_changes(":100644 100644 x").is_err());
+    }
 
     #[test]
     fn conflicted_names_are_unquoted() {

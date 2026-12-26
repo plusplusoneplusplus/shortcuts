@@ -39,47 +39,67 @@ use crate::notes_fs::{lock_note_paths, move_revision_past, note_temp_path};
 #[derive(Debug, Clone, Default)]
 pub struct CopiedOut {
     /// The notes folder's files when the copy out began. A path not here had
-    /// no note to copy out.
+    /// no note to copy out: its base is "no note".
     pub paths: HashSet<String>,
-    /// The copied-out bytes of the notes a merge may change, read before it;
-    /// `None` when there was nothing at that path. A note of `paths` that is
-    /// not here was copied out as the mirror still holds it.
-    pub texts: HashMap<String, Option<Vec<u8>>>,
+    /// The bases that are not the mirror's own file. A note of `paths` that
+    /// is not here was copied out as the mirror still holds it: nothing since
+    /// changed it there.
+    pub bases: HashMap<String, Base>,
+}
+
+/// The copied-out version of a note the mirror no longer holds as such.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Base {
+    /// Read from the notes folder itself (the reconcile reads every note
+    /// before merging): compared byte for byte.
+    Read(Vec<u8>),
+    /// As the copy out was committed, before the pull changed it. `text` is
+    /// that blob (`None`: there was no such note). `untouched` is what the
+    /// note held here when it was found to be that same version: git's clean
+    /// form of it (line endings, filters) is that blob, or both are missing.
+    Committed { text: Option<Vec<u8>>, untouched: Option<Option<Vec<u8>>> },
 }
 
 impl CopiedOut {
     /// The notes folder as it is now, before the copy out.
     pub fn list(local_dir: &Path, ignore: &[String]) -> Self {
-        CopiedOut { paths: list_files(local_dir, ignore), texts: HashMap::new() }
+        CopiedOut { paths: list_files(local_dir, ignore), bases: HashMap::new() }
     }
 
     /// Notes read whole (the reconcile reads every note before merging).
     pub fn read(notes: HashMap<String, Vec<u8>>) -> Self {
         CopiedOut {
             paths: notes.keys().cloned().collect(),
-            texts: notes.into_iter().map(|(path, bytes)| (path, Some(bytes))).collect(),
+            bases: notes.into_iter().map(|(path, bytes)| (path, Base::Read(bytes))).collect(),
         }
     }
 
-    /// Keep the mirror's current bytes of `paths` as their base: called
-    /// before a merge that may change them.
-    pub fn keep_from_mirror(&mut self, mirror_dir: &Path, paths: &[String]) -> Result<(), String> {
-        for path in paths {
-            if self.paths.contains(path) && !self.texts.contains_key(path) {
-                let bytes = read_optional(&under(mirror_dir, path))?;
-                self.texts.insert(path.clone(), bytes);
-            }
-        }
-        Ok(())
-    }
-
-    fn base<'a>(&'a self, path: &str, mirror: Option<&'a [u8]>) -> Option<&'a [u8]> {
+    /// The copied-out text of the note at `path`, for combining.
+    fn text<'a>(&'a self, path: &str, mirror: Option<&'a [u8]>) -> Option<&'a [u8]> {
         if !self.paths.contains(path) {
             return None;
         }
-        match self.texts.get(path) {
-            Some(bytes) => bytes.as_deref(),
+        match self.bases.get(path) {
             None => mirror,
+            Some(Base::Read(bytes)) => Some(bytes.as_slice()),
+            Some(Base::Committed { text, .. }) => text.as_deref(),
+        }
+    }
+
+    /// Whether the note here, and the mirror's, are still what was copied out.
+    fn unchanged(&self, path: &str, here: Option<&[u8]>, mirror: Option<&[u8]>) -> (bool, bool) {
+        if !self.paths.contains(path) {
+            return (here.is_none(), mirror.is_none());
+        }
+        match self.bases.get(path) {
+            None => (here == mirror, true),
+            Some(Base::Read(bytes)) => {
+                (here == Some(bytes.as_slice()), mirror == Some(bytes.as_slice()))
+            }
+            // Listed as changed by the pull, so the mirror's is not the base.
+            Some(Base::Committed { untouched, .. }) => {
+                (untouched.as_ref().is_some_and(|was| was.as_deref() == here), false)
+            }
         }
     }
 }
@@ -153,12 +173,19 @@ enum Step {
     Combine,
 }
 
-fn step(here: Option<&[u8]>, mirror: Option<&[u8]>, base: Option<&[u8]>) -> Step {
+/// `here_is_base`, `mirror_is_base`: whether each side is still what was
+/// copied out.
+fn step(
+    here: Option<&[u8]>,
+    mirror: Option<&[u8]>,
+    here_is_base: bool,
+    mirror_is_base: bool,
+) -> Step {
     if here == mirror {
         Step::Same
-    } else if here == base {
+    } else if here_is_base {
         Step::TakeMirror
-    } else if mirror == base {
+    } else if mirror_is_base {
         Step::KeepLocal
     } else {
         match (here, mirror) {
@@ -188,14 +215,16 @@ impl Note<'_> {
         let source = under(self.mirror_dir, self.mirror);
         let target = under(self.local_dir, self.local);
         let mirror = read_optional(&source)?;
-        let base = copied.base(self.local, mirror.as_deref());
+        let base = copied.text(self.local, mirror.as_deref());
         // A note saved again while the texts were combined is settled afresh;
         // one that keeps changing is left as saved for the next sync.
         for _ in 0..3 {
             let here = {
                 let _lock = lock_note_paths(&[target.as_path()]);
                 let here = read_optional(&target)?;
-                match step(here.as_deref(), mirror.as_deref(), base) {
+                let (here_is_base, mirror_is_base) =
+                    copied.unchanged(self.local, here.as_deref(), mirror.as_deref());
+                match step(here.as_deref(), mirror.as_deref(), here_is_base, mirror_is_base) {
                     Step::Same => {
                         if mirror.is_some() {
                             align_times(&source, &target);
@@ -242,7 +271,7 @@ impl Note<'_> {
 }
 
 /// A file's bytes, `None` when there is none.
-fn read_optional(path: &Path) -> Result<Option<Vec<u8>>, String> {
+pub(super) fn read_optional(path: &Path) -> Result<Option<Vec<u8>>, String> {
     match fs::read(path) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => {
@@ -317,6 +346,11 @@ fn remove_empty_folders(dir: &Path) {
 mod tests {
     use super::*;
 
+    /// `step` with the base compared byte for byte.
+    fn step(here: Option<&[u8]>, mirror: Option<&[u8]>, base: Option<&[u8]>) -> Step {
+        super::step(here, mirror, here == base, mirror == base)
+    }
+
     #[test]
     fn each_side_is_settled_against_the_copied_out_text() {
         let (a, b, c): (&[u8], &[u8], &[u8]) = (b"a", b"b", b"c");
@@ -335,5 +369,32 @@ mod tests {
         assert_eq!(step(Some(b), Some(c), None), Step::Combine);
         assert_eq!(step(None, Some(c), Some(a)), Step::TakeMirror);
         assert_eq!(step(Some(b), None, Some(a)), Step::KeepLocal);
+    }
+
+    #[test]
+    fn a_base_is_the_mirror_a_reading_or_the_commit() {
+        let mut copied = CopiedOut {
+            paths: ["kept.md", "read.md", "pulled.md"].map(str::to_owned).into(),
+            bases: HashMap::new(),
+        };
+        copied.bases.insert("read.md".into(), Base::Read(b"r".to_vec()));
+        let untouched = Some(Some(b"crlf\r\n".to_vec()));
+        let committed = Base::Committed { text: Some(b"crlf\n".to_vec()), untouched };
+        copied.bases.insert("pulled.md".into(), committed);
+        let (x, y): (&[u8], &[u8]) = (b"x", b"y");
+
+        // Not changed by the pull: the mirror's file is what was copied out.
+        assert_eq!(copied.unchanged("kept.md", Some(x), Some(x)), (true, true));
+        assert_eq!(copied.unchanged("kept.md", Some(y), Some(x)), (false, true));
+        assert_eq!(copied.text("kept.md", Some(x)), Some(x));
+        // Nothing copied out.
+        assert_eq!(copied.unchanged("new.md", None, Some(x)), (true, false));
+        assert_eq!(copied.text("new.md", Some(x)), None);
+        // Read before the merge.
+        assert_eq!(copied.unchanged("read.md", Some(b"r"), Some(x)), (true, false));
+        // Committed: here is the copied-out note in its own line endings.
+        assert_eq!(copied.unchanged("pulled.md", Some(b"crlf\r\n"), Some(x)), (true, false));
+        assert_eq!(copied.unchanged("pulled.md", Some(b"crlf\n"), Some(x)), (false, false));
+        assert_eq!(copied.text("pulled.md", Some(x)), Some(&b"crlf\n"[..]));
     }
 }
