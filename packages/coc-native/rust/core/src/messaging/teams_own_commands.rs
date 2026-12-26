@@ -7,7 +7,7 @@ use super::teams::{
 };
 use super::teams_rich_text::rich_text;
 use super::without_blockquotes;
-use crate::connector::js::is_js_whitespace;
+use crate::connector::js::is_js_space;
 use crate::preferences::Val;
 use crate::repos::pr_review_state::date_parse;
 use crate::schedules::js_trim;
@@ -75,7 +75,7 @@ pub fn command_prompt(text: &str, html: Option<&str>) -> Option<String> {
     let rest =
         text.get(..4).filter(|name| name.eq_ignore_ascii_case("@coc")).map(|_| &text[4..])?;
     let prompt = js_trim(rest);
-    (rest.starts_with(is_js_whitespace) && !prompt.is_empty()).then(|| prompt.to_owned())
+    (rest.starts_with(is_js_space) && !prompt.is_empty()).then(|| prompt.to_owned())
 }
 
 /// The message a reply answers.

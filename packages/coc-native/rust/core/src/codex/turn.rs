@@ -109,7 +109,7 @@ impl CodexTurn {
             "turn/plan/updated" => step.events.push(self.plan_event(params.get("plan"))),
             "thread/tokenUsage/updated" => {
                 if let Some(last) = params.get("tokenUsage").and_then(|usage| usage.get("last")) {
-                    if truthy(last) {
+                    if last.truthy() {
                         self.saw_usage = true;
                         self.usage.input += count(last.get("inputTokens"));
                         self.usage.cached_input += count(last.get("cachedInputTokens"));
@@ -273,17 +273,6 @@ impl WithField for Json {
             None => entries.push((key.to_owned(), value)),
         }
         Json::Obj(entries)
-    }
-}
-
-/// JavaScript truthiness of a parsed value.
-fn truthy(value: &Json) -> bool {
-    match value {
-        Json::Null => false,
-        Json::Bool(value) => *value,
-        Json::Num(value) => *value != 0.0 && !value.is_nan(),
-        Json::Str(value) => !value.is_empty(),
-        Json::Arr(_) | Json::Obj(_) => true,
     }
 }
 

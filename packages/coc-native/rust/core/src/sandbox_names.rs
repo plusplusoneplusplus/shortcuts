@@ -1,5 +1,6 @@
 //! Sandbox branch names and copy-pattern matching.
 
+use coc_base::js_text::is_js_space;
 use sha1::{Digest, Sha1};
 
 /// Max branch-slug length so branch names stay reasonable.
@@ -38,10 +39,6 @@ enum Token {
     AnyUnit,
     Segment,
     Deep,
-}
-
-fn is_js_space(ch: char) -> bool {
-    ch == '\u{feff}' || (ch.is_whitespace() && ch != '\u{85}')
 }
 
 fn is_line_terminator(unit: u16) -> bool {

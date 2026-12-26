@@ -18,7 +18,7 @@ use coc_base::workspace::{translate_for_execution, ExecutionContext, Host};
 
 use crate::forge_git::transport::{Invocation, ProcessSpawner, Route, Spawner};
 use crate::forge_git::{parse_count, safe_directory};
-use crate::forge_utils::{is_js_whitespace, js_trim};
+use crate::forge_utils::{is_js_space, js_trim};
 use crate::git::branch::current_branch_name;
 use crate::git::commit::file_content_at_commit;
 use crate::git::log::{history_args, parse_history, read_history, Commit};
@@ -121,7 +121,7 @@ fn strings(args: &[&str]) -> Vec<String> {
 
 /// First whitespace-separated token of `text` (`text.split(/\s+/)[0]`).
 pub fn first_token(text: &str) -> String {
-    text.split(is_js_whitespace).next().unwrap_or("").to_owned()
+    text.split(is_js_space).next().unwrap_or("").to_owned()
 }
 
 impl<'a> RepoGit<'a> {

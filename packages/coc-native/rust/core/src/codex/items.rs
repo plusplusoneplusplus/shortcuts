@@ -13,6 +13,8 @@
 //! tool call (TypeScript accepted a numeric id and threw on a numeric type),
 //! and a `null` entry in `changes` or `content` counts as an empty object.
 
+use coc_base::js_text::{is_js_space, js_trim};
+
 use crate::tool_result::serialize_with_images;
 use crate::transcripts::json::{write_js_number, Json};
 
@@ -68,7 +70,7 @@ pub fn todo_items(item: &Json) -> Option<Json> {
             if js_trim(text).is_empty() {
                 return None;
             }
-            let completed = entry.get("completed").is_some_and(truthy);
+            let completed = entry.get("completed").is_some_and(Json::truthy);
             Some(Json::Obj(vec![
                 ("text".into(), Json::Str(text.into())),
                 ("completed".into(), Json::Bool(completed)),
@@ -582,7 +584,7 @@ fn to_snake_case(value: &str) -> String {
     let mut out = String::with_capacity(split.len());
     let mut in_run = false;
     for ch in split.chars() {
-        if ch == '-' || is_js_whitespace(ch) {
+        if ch == '-' || is_js_space(ch) {
             if !in_run {
                 out.push('_');
             }
@@ -627,17 +629,6 @@ fn set_field(value: Json, key: &str, field: Json) -> Json {
     Json::Obj(entries)
 }
 
-/// JavaScript truthiness of a parsed value.
-fn truthy(value: &Json) -> bool {
-    match value {
-        Json::Null => false,
-        Json::Bool(value) => *value,
-        Json::Num(value) => *value != 0.0 && !value.is_nan(),
-        Json::Str(value) => !value.is_empty(),
-        Json::Arr(_) | Json::Obj(_) => true,
-    }
-}
-
 /// Object keys in `Object.keys` order: array-index keys (canonical integers
 /// below 2^32 - 1) ascending first, then the rest in insertion order.
 fn js_key_order(entries: &[(String, Json)]) -> Vec<(&str, &Json)> {
@@ -653,25 +644,6 @@ fn js_key_order(entries: &[(String, Json)]) -> Vec<(&str, &Json)> {
         .map(|(_, k, v)| (k, v))
         .chain(entries.iter().filter(|(k, _)| index_of(k).is_none()).map(|(k, v)| (k.as_str(), v)))
         .collect()
-}
-
-/// `\s` in a JavaScript regular expression (and `String.prototype.trim`).
-fn is_js_whitespace(ch: char) -> bool {
-    matches!(
-        ch,
-        '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200A}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202F}'
-                | '\u{205F}'
-                | '\u{3000}'
-                | '\u{FEFF}'
-    )
-}
-
-fn js_trim(text: &str) -> &str {
-    text.trim_matches(is_js_whitespace)
 }
 
 #[cfg(test)]

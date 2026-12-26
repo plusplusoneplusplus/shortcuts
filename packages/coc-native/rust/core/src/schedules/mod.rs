@@ -49,6 +49,9 @@ pub mod store_service;
 pub mod tasks;
 pub mod yaml_store;
 
+pub use crate::transcripts::json::truthy;
+pub use coc_base::js_text::js_trim;
+
 use crate::notes_fs::timestamp::format_iso_instant;
 use crate::transcripts::json::{write_js_number, Json};
 
@@ -61,39 +64,6 @@ pub fn iso_from_ms(ms: f64) -> Result<String, String> {
         return Err(INVALID_TIME.to_owned());
     }
     Ok(format_iso_instant(ms.trunc() as i64))
-}
-
-/// `String.prototype.trim`: JavaScript white space and line terminators.
-pub fn js_trim(text: &str) -> &str {
-    text.trim_matches(|c: char| {
-        matches!(
-            c,
-            '\t' | '\n'
-                | '\u{0B}'
-                | '\u{0C}'
-                | '\r'
-                | ' '
-                | '\u{A0}'
-                | '\u{1680}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202F}'
-                | '\u{205F}'
-                | '\u{3000}'
-                | '\u{FEFF}'
-        ) || ('\u{2000}'..='\u{200A}').contains(&c)
-    })
-}
-
-/// JavaScript truthiness of a JSON value.
-pub fn truthy(value: Option<&Json>) -> bool {
-    match value {
-        None | Some(Json::Null) => false,
-        Some(Json::Bool(value)) => *value,
-        Some(Json::Num(value)) => *value != 0.0 && !value.is_nan(),
-        Some(Json::Str(value)) => !value.is_empty(),
-        Some(Json::Arr(_)) | Some(Json::Obj(_)) => true,
-    }
 }
 
 /// `String(value)` for a JSON value.

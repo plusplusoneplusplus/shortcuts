@@ -25,6 +25,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use coc_api_core::sandbox_capacity::{self, Admission};
+use coc_base::js_text::{is_js_space, js_trim};
 use coc_base::paths::{get_wsl_unc_root, normalize_lexical, to_forward_slashes};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -51,25 +52,6 @@ const DAY_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 // ---------------------------------------------------------------------------
 // JavaScript helpers
 // ---------------------------------------------------------------------------
-
-/// JavaScript `WhiteSpace` and `LineTerminator`: what `trim()` and `\s` match.
-fn is_js_space(ch: char) -> bool {
-    matches!(
-        ch,
-        '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200A}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202F}'
-                | '\u{205F}'
-                | '\u{3000}'
-                | '\u{FEFF}'
-    )
-}
-
-fn js_trim(text: &str) -> &str {
-    text.trim_matches(is_js_space)
-}
 
 /// `text.slice(-n)` in UTF-16 units. A surrogate pair cut in half loses its
 /// lone half (it could not cross into JavaScript anyway).

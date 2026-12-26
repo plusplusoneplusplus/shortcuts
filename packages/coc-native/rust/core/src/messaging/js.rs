@@ -2,7 +2,7 @@
 
 use regress::{Match, Regex};
 
-use crate::connector::js::is_js_whitespace;
+use crate::connector::js::is_js_space;
 
 /// Text as JavaScript indexes it.
 pub(super) type Units = Vec<u16>;
@@ -92,7 +92,7 @@ pub(super) fn group<'t>(text: &'t [u16], found: &Match, n: usize) -> &'t [u16] {
 }
 
 fn is_space(unit: u16) -> bool {
-    char::from_u32(u32::from(unit)).is_some_and(is_js_whitespace)
+    char::from_u32(u32::from(unit)).is_some_and(is_js_space)
 }
 
 pub(super) fn trim_end(text: &[u16]) -> &[u16] {

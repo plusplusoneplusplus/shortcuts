@@ -11,6 +11,7 @@
 
 use std::sync::LazyLock;
 
+use coc_base::js_text::{is_js_space, utf16_len};
 use regex::Regex;
 
 /// JavaScript's `\s`: WhiteSpace plus LineTerminator.
@@ -40,20 +41,6 @@ pub enum CutOut {
     Slice { index: usize, start: usize, end: usize },
 }
 
-fn is_js_space(c: char) -> bool {
-    matches!(
-        c,
-        '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200A}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202F}'
-                | '\u{205F}'
-                | '\u{3000}'
-                | '\u{FEFF}'
-    )
-}
-
 /// `text.match(/^[ \t]{0,3}(```|~~~)/gm).length`: fences opening a line
 /// (after a start, `\n`, `\r`, U+2028 or U+2029).
 fn fence_count(text: &str) -> usize {
@@ -78,10 +65,6 @@ fn fence_count(text: &str) -> usize {
 fn at_boundary(text: &str) -> bool {
     text.chars().all(is_js_space)
         || (ENDS_AT_BREAK.is_match(text) && fence_count(text).is_multiple_of(2))
-}
-
-fn utf16_len(text: &str) -> usize {
-    text.encode_utf16().count()
 }
 
 /// `before.slice(-8)`: the last 8 UTF-16 units. Half a surrogate pair at the

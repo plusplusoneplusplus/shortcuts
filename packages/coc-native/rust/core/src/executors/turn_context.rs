@@ -6,7 +6,7 @@
 //! discovery.
 
 use super::compaction::has_compaction_since;
-use super::{get, is_js_whitespace, js_trim};
+use super::{get, is_js_space, js_trim};
 use serde_json::Value as Json;
 
 /// How project threads and orchestrators publish documents (shown on their
@@ -182,7 +182,7 @@ fn one_line(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     let mut in_space = false;
     for c in value.chars() {
-        if is_js_whitespace(c) {
+        if is_js_space(c) {
             if !in_space {
                 out.push(' ');
             }
@@ -228,7 +228,7 @@ pub fn browser_mode_requested(query: &str) -> bool {
         let end = at + WORD.len();
         let before = query[..at].chars().next_back();
         let after = query[end..].chars().next();
-        if before.is_none_or(is_js_whitespace) && after.is_none_or(is_js_whitespace) {
+        if before.is_none_or(is_js_space) && after.is_none_or(is_js_space) {
             return true;
         }
         start = at + 1;

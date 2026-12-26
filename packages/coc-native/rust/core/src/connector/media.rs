@@ -39,7 +39,7 @@ pub fn validate_whatsapp_media(
     filename: &str,
     mime_type: &str,
 ) -> Option<&'static str> {
-    let bad_filename = filename.trim_matches(super::js::is_js_whitespace).is_empty()
+    let bad_filename = filename.trim_matches(super::js::is_js_space).is_empty()
         || filename.chars().any(|c| matches!(c, '/' | '\\' | '\u{0}'..='\u{1f}' | '\u{7f}'));
     if bytes.is_empty() || bad_filename || !is_mime_type(mime_type) {
         return Some("invalid");

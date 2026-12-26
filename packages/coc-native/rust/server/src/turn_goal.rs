@@ -11,7 +11,8 @@
 //! user's stop ends it as usual.
 
 use async_trait::async_trait;
-use coc_native_core::executors::{is_js_whitespace, js_trim};
+use coc_base::js_text::utf16_len;
+use coc_native_core::executors::{is_js_space, js_trim};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::shared_chat::visible_prompt_text;
 use serde_json::Value;
@@ -36,10 +37,6 @@ pub trait GoalChecker: Send + Sync {
     async fn check(&self, prompt: &str) -> Result<String, String>;
 }
 
-fn utf16_len(text: &str) -> usize {
-    text.encode_utf16().count()
-}
-
 /// The first `units` UTF-16 units of `text`.
 fn utf16_head(text: &str, units: usize) -> String {
     String::from_utf16_lossy(&text.encode_utf16().take(units).collect::<Vec<_>>())
@@ -62,7 +59,7 @@ pub fn parse_command(message: &str) -> Option<String> {
     }
     let rest = &visible[5..];
     // `(?:\s+([\s\S]*))?$`: nothing, or whitespace first.
-    if !rest.is_empty() && !rest.starts_with(is_js_whitespace) {
+    if !rest.is_empty() && !rest.starts_with(is_js_space) {
         return None;
     }
     let condition = js_trim(rest);
@@ -80,8 +77,8 @@ pub fn rewrite_prompt(prompt: &str) -> String {
     let mut from = 0;
     while let Some(found) = lower[from..].find("/goal") {
         let at = from + found;
-        let lead = at == 0 || prompt[..at].ends_with(is_js_whitespace);
-        let follows = prompt[at + 5..].starts_with(is_js_whitespace);
+        let lead = at == 0 || prompt[..at].ends_with(is_js_space);
+        let follows = prompt[at + 5..].starts_with(is_js_space);
         if lead && follows {
             return format!("{}{DIRECTIVE}{}", &prompt[..at], &prompt[at + 5..]);
         }
@@ -152,7 +149,7 @@ pub fn parse_verdict(text: &str) -> Option<(Verdict, String)> {
 }
 
 fn is_regex_space(c: char) -> bool {
-    is_js_whitespace(c)
+    is_js_space(c)
 }
 
 /// `.replace(/^```(?:json)?\s*|\s*```$/g, '')`.
@@ -160,10 +157,10 @@ fn strip_fences(text: &str) -> String {
     let mut text = text;
     if let Some(rest) = text.strip_prefix("```") {
         let rest = rest.strip_prefix("json").unwrap_or(rest);
-        text = rest.trim_start_matches(is_js_whitespace);
+        text = rest.trim_start_matches(is_js_space);
     }
     if let Some(rest) = text.strip_suffix("```") {
-        text = rest.trim_end_matches(is_js_whitespace);
+        text = rest.trim_end_matches(is_js_space);
     }
     text.to_owned()
 }
@@ -175,7 +172,7 @@ fn one_line(value: &Js, max: usize) -> String {
         Js::Undef => String::new(),
         other => other.stringify().unwrap_or_default(),
     };
-    let flat = text.split(is_js_whitespace).filter(|part| !part.is_empty()).collect::<Vec<_>>();
+    let flat = text.split(is_js_space).filter(|part| !part.is_empty()).collect::<Vec<_>>();
     let flat = flat.join(" ");
     if utf16_len(&flat) > max {
         format!("{}…", utf16_head(&flat, max))

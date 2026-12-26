@@ -2,7 +2,7 @@
 //! chat reply answers one.
 
 use super::teams::Question as Layout;
-use crate::connector::js::{is_js_whitespace, trim};
+use crate::connector::js::{is_js_space, trim};
 use crate::ralph::json::Js;
 
 /// One option of a select or multi-select question.
@@ -157,7 +157,7 @@ pub fn parse_reply(question: &QuestionShape, text: &str) -> QuestionReply {
             return answer(AnswerValue::List(vec![option.value.clone()]));
         } else {
             let numbers = reply
-                .split(|c| c == ',' || is_js_whitespace(c))
+                .split(|c| c == ',' || is_js_space(c))
                 .filter(|part| !part.is_empty())
                 .map(|part| if is_number(part) { question.option_by_number(part) } else { None })
                 .collect::<Option<Vec<_>>>();
