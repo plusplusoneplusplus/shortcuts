@@ -266,7 +266,7 @@ impl Server {
         let queues = TaskQueues::new(chats.clone());
         let delivery = ChatDelivery::new(chats.clone(), queues.clone());
         let running_work = RunningWork::new(chats.clone(), queues.clone());
-        let timers = ChatTimers::new(chats.clone(), Some(delivery.clone()));
+        let timers = ChatTimers::new(chats.clone(), delivery.clone());
         let settings = LiveConfig::default();
         let starts = ThreadStarts::new(StartParts {
             chats: chats.clone(),

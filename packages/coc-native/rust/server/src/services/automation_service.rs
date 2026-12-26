@@ -68,6 +68,7 @@ pub const STORES: &[StoreId] = &[
     StoreId::ScheduleRuns,
     StoreId::Sqlite,
     StoreId::Queue,
+    StoreId::ChatDelivery,
     StoreId::ChatTimers,
     StoreId::PrWatches,
     StoreId::AgentCatalog,

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
-import { initializeDatabase, type ProcessStore, type TaskQueueManager } from '@plusplusoneplusplus/forge';
+import { initializeDatabase, type ProcessStore } from '@plusplusoneplusplus/forge';
 import { NativeCronStore as CronStore } from '@plusplusoneplusplus/coc-native';
 import { createCronInfrastructure } from '../../src/server/infrastructure/cron-infrastructure';
 
@@ -66,11 +66,9 @@ describe('Cron Infrastructure', () => {
 
             await createCronInfrastructure({
                 dataDir: '',
-                queueFacade: {} as TaskQueueManager,
                 store: { getDatabase: () => db } as unknown as ProcessStore,
                 emit: vi.fn(),
                 resolveWorkspaceId: async processId => (processId === 'proc_resolvable' ? 'ws-resolved' : undefined),
-                executeFollowUp: vi.fn(),
             });
 
             // Resolvable cron should be backfilled

@@ -67,7 +67,7 @@ async fn start(data: &tempfile::TempDir, answers: Answers) -> Server {
     cron::ensure_wakeups_table(&database).unwrap();
     let queue = TaskQueues::new(chats.clone());
     let delivery = ChatDelivery::new(chats.clone(), queue.clone());
-    let timers = ChatTimers::new(chats.clone(), Some(delivery.clone()));
+    let timers = ChatTimers::new(chats.clone(), delivery.clone());
     let stores = Stores {
         queue: Some(queue),
         thread_results: Some(ThreadResults::new(chats.clone(), delivery.clone())),
@@ -221,8 +221,6 @@ async fn a_due_cron_waits_in_its_chat_and_gets_a_task() {
 
     server.queue("enqueue", json!([task])).await;
     server.queue("markStarted", json!([task["id"]])).await;
-    // Node says so too, for the timers whose messages it sends.
-    server.front.store("chat_timers/cron_done", json!({ "id": "c", "success": false })).await;
     server.queue("markCompleted", json!([task["id"]])).await;
     let row = || cron::get_cron(&server.database, "c").unwrap().unwrap();
     server.until("the tick is over", || row().tick_count == 1.0).await;

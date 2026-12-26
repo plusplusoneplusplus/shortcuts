@@ -31,7 +31,7 @@ import { featureFlags } from '../feature-flags';
 import { BrowserToolStateStore } from '../llm-tools/browser-tools';
 import { createSendMessageCapability } from '../processes/send-message-capability';
 import type { PeerLinksApi } from '../peers/front-peer-channel';
-import { createProjectMessageDelivery, createProjectMessages, type ProjectMessages } from '../peers/project-messages';
+import { deliverProjectMessage, createProjectMessages, type ProjectMessages } from '../peers/project-messages';
 import { registerThreadMessages } from '../peers/thread-messages';
 import { registerSandboxChanges } from '../peers/sandbox-changes';
 import { registerThreadRuns, startThreadRuns } from '../peers/thread-runs';
@@ -39,7 +39,6 @@ import { registerThreadStart, startedSandbox, THREAD_START, THREAD_START_TIMEOUT
 import { DelegatedJobStore } from '../delegation/delegated-job-store';
 import { createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING } from '../sandboxes/thread-run-reports';
 import { createHandOffs, type HandOffs } from '../delegation/hand-offs';
-import { ProcessMessageDeliveryService } from '../processes/process-message-delivery-service';
 import { compactProcess } from '../processes/compact-process';
 import { registerTaskRoutes } from '../tasks/tasks-handler';
 import { createTasksFileOps, type TasksFileOps } from '../tasks/tasks-file-ops';
@@ -481,14 +480,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const jobNotices: JobNoticeCalls = frontMessaging ?? ownMessaging!.jobNotices;
     // Messages between this server's projects and other servers' (needs the remote servers, below).
     let projectMessages: ProjectMessages | undefined;
-    const handOffs = createHandOffs({
-        jobs: delegatedJobs, store, queue: queueFacade,
-        getRetainedTask: (workspaceId, taskId) => queuePersistence.getRetainedTerminalTask(workspaceId, taskId),
-        reconcileMessagingNotices: () => jobNotices.reconcile(),
-        delivery: new ProcessMessageDeliveryService({ store, bridge: bridgeWithResolvedDefaults }),
-        recoverPendingMessages: (workspaceId, processId) => bridge.recoverPendingMessages(workspaceId, processId),
-        replyToServer: job => projectMessages?.reply(job),
-    });
+    const handOffs = createHandOffs(job => projectMessages?.reply(job));
     // Quarantine interrupted outbound sends before recovered results can add new receipts.
     const delegatedResultsRestored = jobNotices.restore().catch(error =>
         console.error('[job-notices] Could not restore notices:', error))
@@ -559,9 +551,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 const chat = chatId ? await store.getProcess(chatId, projectId) : undefined;
                 return chat?.type === 'chat' && !chat.archived ? chatId : undefined;
             },
-            deliver: createProjectMessageDelivery(store, new ProcessMessageDeliveryService({ store, bridge })),
+            deliver: deliverProjectMessage,
             settle: handOffs.settle,
-            onResult: handOffs.onResult,
+            onResult: handOffs.settle,
         });
     }
     // Connectors register their completion/result transports below.
@@ -961,7 +953,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     whatsappMessagingManager.setDisposeHandler(() => {
         whatsappBridge?.dispose();
         ownMessaging?.jobNotices.dispose();
-        handOffs.dispose();
         if (store.removeWorkspace === canvasRemoveWorkspace) store.removeWorkspace = previousRemoveWorkspace;
     });
 
@@ -1145,26 +1136,15 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         }
         // Local projects whose chats run in sandboxes (group.json runOn): on a
         // remote server, or on this one (runOn.serverId 'local').
-        const threadRunReporter = createThreadRunReporter({
-            store,
-            delivery: new ProcessMessageDeliveryService({ store, bridge: bridgeWithResolvedDefaults }),
-            recoverPendingMessages: (workspaceId, processId) => bridge.recoverPendingMessages(workspaceId, processId),
-            batching: () => {
-                const config = (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.chat?.threadResultBatching;
-                const defaults = DEFAULT_CONFIG.chat.threadResultBatching;
-                return {
-                    enabled: config?.enabled ?? defaults.enabled,
-                    windowMs: (config?.windowSeconds ?? defaults.windowSeconds) * 1000,
-                    maxWaitMs: (config?.maxWaitSeconds ?? defaults.maxWaitSeconds) * 1000,
-                    quietMs: DEFAULT_THREAD_RESULT_BATCHING.quietMs,
-                };
-            },
-            activeTask: processId => {
-                const found = bridge.findTaskByProcessId(processId);
-                if (!found || (found.status !== 'running' && found.status !== 'queued')) return undefined;
-                const relayRequestId = bridge.getTask(found.id)?.payload.relayRequestId;
-                return { status: found.status, ...(typeof relayRequestId === 'string' ? { relayRequestId } : {}) };
-            },
+        const threadRunReporter = createThreadRunReporter(() => {
+            const config = (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.chat?.threadResultBatching;
+            const defaults = DEFAULT_CONFIG.chat.threadResultBatching;
+            return {
+                enabled: config?.enabled ?? defaults.enabled,
+                windowMs: (config?.windowSeconds ?? defaults.windowSeconds) * 1000,
+                maxWaitMs: (config?.maxWaitSeconds ?? defaults.maxWaitSeconds) * 1000,
+                quietMs: DEFAULT_THREAD_RESULT_BATCHING.quietMs,
+            };
         });
         const peerChannel = opts.peerChannel;
         const remoteProjectChats = new RemoteProjectChats({

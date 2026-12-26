@@ -86,7 +86,6 @@ export interface WakeupChangeEvent {
  * rows older than this are pruned at startup to keep `processes.db` compact.
  * 7 days.
  */
-export const WAKEUP_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Wakeups in the shared `processes.db` (coc-native's store). */
 export type WakeupStore = NativeWakeupStore<WakeupEntry>;

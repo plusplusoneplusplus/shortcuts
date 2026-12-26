@@ -114,6 +114,5 @@ export type CronEventEmit = (event: CronChangeEvent) => void;
 export interface CronTimers {
     armTimer(cron: CronEntry): void;
     disarmTimer(cronId: string): void;
-    onTickComplete(cronId: string, success: boolean): Promise<void>;
     shutdownAll(): void;
 }

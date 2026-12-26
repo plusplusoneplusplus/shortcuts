@@ -68,8 +68,7 @@ export async function startCanvasExtensions({ dataDir, enabled = () => true, wor
     let hosts: FrontCanvasExtensions;
     let store: SqliteProcessStore | undefined;
     const start = async () => {
-        // What an extension says goes to `send` here.
-        front = await startFrontBesideStandIn({ COC_STORE_OWNER_CANVAS_EXTENSIONS: 'server', COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_CHAT_DELIVERY: 'node' });
+        front = await startFrontBesideStandIn({ COC_STORE_OWNER_CANVAS_EXTENSIONS: 'server', COC_STORE_OWNER_SQLITE: 'server' });
         await front.channel.call('sqlite', 'open', { dataDir });
         store ??= new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
         const serving = hosts = new FrontCanvasExtensions({ log: () => {}, ...deps, config, store, dataDir, canvasStore, notifier }, front.channel);

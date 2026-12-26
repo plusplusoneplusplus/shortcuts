@@ -34,8 +34,6 @@ import {
     resolveChatProvider,
     VALID_CHAT_PROVIDERS,
 } from '../tasks/task-types';
-import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-native';
-import { buildFollowUpChatModeDisplayBlock, prependChatModeDirective } from '../executors/chat-mode-directive';
 import { readActiveProviderSession, turnProviderAttribution } from './active-provider-session';
 import {
     ProcessOperationAdmission,
@@ -44,7 +42,6 @@ import {
 import { pendingMessageTask } from './queued-pending-message';
 import { recordSteeredUserTurn } from './idle-pending-delivery';
 import { truncateDisplayName } from '../shared/queue-utils';
-import { resolveFollowUpMode } from '../executors/follow-up-mode';
 import { emitMessageQueued, emitPendingMessageAdded, emitMessageSteering } from '../streaming/sse-handler';
 import { isAgentIdleOnBackgroundTasks as agentIdleOnBackgroundTasks } from '../streaming/background-tasks-registry';
 import { cleanupChatAttachmentTempDir } from '../executors/chat-image-policy';
@@ -62,12 +59,6 @@ const VALID_EFFORTS = new Set(['low', 'medium', 'high', 'xhigh']);
 /** Delivery modes accepted from the client. */
 /** `steer` is the tool-facing name for `immediate`. */
 const VALID_DELIVERY_MODES = ['immediate', 'enqueue', 'steer'];
-
-function carriesDeliveryId(context: unknown, deliveryId: string, triggerId?: string): boolean {
-    return typeof context === 'object' && context !== null
-        && 'deliveryId' in context && context.deliveryId === deliveryId
-        && (triggerId === undefined || ('triggerId' in context && context.triggerId === triggerId));
-}
 
 export type ReasoningEffort = 'low' | 'medium' | 'high' | 'xhigh';
 
@@ -316,8 +307,6 @@ export type DeliveryEvent =
 
 export interface DeliveryResult {
     path: DeliveryPath;
-    /** A durable receipt already covers this server-owned message; no new events. */
-    reused?: boolean;
     /** Appended user-turn index, or -1 when the message was buffered. */
     turnIndex: number;
     /** Pending message identifier when the follow-up was buffered. */
@@ -330,7 +319,7 @@ export interface DeliveryResult {
     userTurn?: ConversationTurn;
 }
 
-/** Emit accepted admission intents; reused receipts contain no intents. */
+/** Emit accepted admission intents. */
 export function emitDeliveryEvents(store: ProcessStore, processId: string, events: DeliveryEvent[]): void {
     for (const event of events) {
         switch (event.kind) {
@@ -349,9 +338,6 @@ export function emitDeliveryEvents(store: ProcessStore, processId: string, event
 
 /** A permanent routing/admission rejection; transient storage errors remain retryable. */
 export class ReviewDeliveryRejectedError extends Error {}
-
-/** The parent chat was stopped; server-owned messages never resume it. */
-export class ReviewParentStoppedError extends ReviewDeliveryRejectedError {}
 
 /** Definitive rejection before a tracked remote follow-up enters durable delivery. */
 export class RemoteFollowUpRejectedError extends ReviewDeliveryRejectedError {}
@@ -396,8 +382,6 @@ export interface ProcessMessageDeliveryDeps {
     now?: () => Date;
     /** ID provider — injectable for deterministic pending-message IDs in tests. */
     newId?: () => string;
-    /** Aggregate queue snapshot for automation identity reconciliation. */
-    listTasks?: () => import('@plusplusoneplusplus/forge').QueuedTask[];
 }
 
 /**
@@ -412,7 +396,6 @@ export class ProcessMessageDeliveryService {
     private readonly admission: ProcessOperationAdmission;
     private readonly now: () => Date;
     private readonly newId: () => string;
-    private readonly listTasks?: ProcessMessageDeliveryDeps['listTasks'];
 
     constructor(deps: ProcessMessageDeliveryDeps) {
         this.store = deps.store;
@@ -420,7 +403,6 @@ export class ProcessMessageDeliveryService {
         this.admission = deps.admission ?? processOperationAdmission;
         this.now = deps.now ?? (() => new Date());
         this.newId = deps.newId ?? (() => randomUUID());
-        this.listTasks = deps.listTasks;
     }
 
     async deliver(proc: AIProcess, input: FollowUpMessageInput): Promise<DeliveryResult> {
@@ -455,213 +437,7 @@ export class ProcessMessageDeliveryService {
                 throw new ProviderSwitchRequiresIdleError();
             }
             const admittedInput = input.requestReceiptId ? { ...input, relayRequestId: input.requestReceiptId } : input;
-            return await this.deliverAdmitted(currentProc, admittedInput, undefined, {}, undefined, nextTurnIndex);
-        });
-    }
-
-    /**
-     * Trusted remote admission uses a destination-owned receipt, never steering or
-     * direct execution. Validate ownership/session again under mutation admission
-     * and during asynchronous queue routing. Provider switching is excluded.
-     */
-    async deliverRemoteFollowUpOnce(
-        workspaceId: string, processId: string, receiptId: string,
-        body: { content: string; mode?: string; model?: string; reasoningEffort?: ReasoningEffort },
-    ): Promise<DeliveryResult> {
-        if (!receiptId.trim() || !this.bridge.enqueue || !this.bridge.enqueueAdmitted || !this.bridge.getTask) {
-            throw new RemoteFollowUpRejectedError('Durable follow-up admission is unavailable');
-        }
-        return this.admission.runExclusive(processId, async () => {
-            const proc = await this.store.getProcess(processId, workspaceId);
-            if (!proc || proc.id !== processId || proc.metadata?.workspaceId !== workspaceId) {
-                throw new RemoteFollowUpRejectedError('Remote follow-up owner is unavailable');
-            }
-            const existing = this.followUpReceipt(proc, receiptId);
-            if (existing) return existing;
-            const binding = readActiveProviderSession(proc);
-            const validate = (current: AIProcess | undefined) => {
-                if (!current || current.id !== processId || current.type !== 'chat' || current.archived
-                    || current.metadata?.workspaceId !== workspaceId
-                    || normalizeChatModeOrDefault(current.metadata?.mode) === 'ralph'
-                    || getStoppedChatResumeUnavailableMessage(current)
-                    || (current.status === 'cancelled' && !readActiveProviderSession(current).sessionId)
-                    || readActiveProviderSession(current).provider !== binding.provider
-                    || readActiveProviderSession(current).sessionId !== binding.sessionId
-                    || readActiveProviderSession(current).segmentId !== binding.segmentId) {
-                    throw new RemoteFollowUpRejectedError('Remote follow-up target is unavailable or changed');
-                }
-                if (body.mode !== undefined) {
-                    try {
-                        validateFollowUpModeBoundary(current, normalizeChatMode(body.mode));
-                    } catch (error) {
-                        if (error instanceof FollowUpModeTransitionError) { throw new RemoteFollowUpRejectedError(error.message); }
-                        throw error;
-                    }
-                }
-            };
-            validate(proc);
-            const normalized = normalizeFollowUpInput(body, binding.provider as ChatProvider);
-            if (!normalized.ok || !body.content.trim()
-                || (body.mode !== undefined && !['ask', 'autopilot', 'plan'].includes(body.mode))) {
-                throw new RemoteFollowUpRejectedError('Invalid tracked follow-up');
-            }
-            const fields = normalized.value;
-            const mode = normalizeChatModeOrDefault(fields.mode, normalizeChatModeOrDefault(proc.metadata?.mode));
-            return this.deliverAdmitted(proc, {
-                content: body.content,
-                displayContent: prependChatModeDirective(body.content, buildFollowUpChatModeDisplayBlock({
-                    mode, previousMode: normalizeChatModeOrDefault(proc.metadata?.mode), process: proc,
-                })),
-                mode, model: fields.model, effort: fields.effort,
-                modeBoundary: body.mode !== undefined,
-                provider: binding.provider as ChatProvider,
-                ...(proc.status === 'cancelled' ? { resumeSessionId: binding.sessionId } : {}),
-                relayRequestId: receiptId, requestReceiptId: receiptId,
-                // A cross-chat follow-up steers into the running turn, like a local one.
-                deliveryMode: 'immediate', pasteExternalized: false,
-            }, receiptId, { respectQueueBarriers: true }, validate);
-        });
-    }
-
-    private followUpReceipt(proc: AIProcess, receiptId: string): DeliveryResult | undefined {
-        const directTask = this.bridge.getTask?.(receiptId);
-        const pendingTask = this.bridge.getTask?.(`pending-${proc.id}-${receiptId}`);
-        const pending = proc.pendingMessages?.find(message => message.id === receiptId || message.relayRequestId === receiptId);
-        const turn = proc.conversationTurns?.find(message => message.relayRequestId === receiptId);
-        if ((directTask && !this.isReviewTask(directTask, proc, receiptId))
-            || (pendingTask && !this.isReviewTask(pendingTask, proc, receiptId))
-            || (pending && (pending.id !== receiptId || pending.relayRequestId !== receiptId))
-            || (turn && turn.role !== 'user')) {
-            throw new Error('Remote follow-up receipt conflicts with persisted work');
-        }
-        const task = directTask ?? pendingTask;
-        if (!task && !pending && !turn) return undefined;
-        return { path: pending ? 'buffered' : 'enqueued', reused: true, turnIndex: turn?.turnIndex ?? -1,
-            ...(pending ? { pendingMessageId: pending.id } : {}), ...(task ? { taskId: task.id } : {}),
-            pasteExternalized: false, events: [] };
-    }
-
-    /**
-     * Admit a server-owned review or PR repair once, using a stable receipt ID.
-     * The existing request correlation persists through pending-message drain and
-     * execution. This entry point always queues and never resumes a stopped parent.
-     */
-    async deliverOnce(
-        workspaceId: string,
-        processId: string,
-        receiptId: string,
-        input: Pick<FollowUpMessageInput, 'content' | 'displayContent' | 'turnSource'> & {
-            respectQueueBarriers?: boolean;
-            /** Join the chat's running turn when it can take a steer; otherwise queue as usual. */
-            steer?: boolean;
-        },
-        validateAdmission?: (process: AIProcess | undefined) => void,
-    ): Promise<DeliveryResult> {
-        return this.deliverReceipt(workspaceId, processId, receiptId, input, 'review', validateAdmission);
-    }
-
-    /** Caller validates the PR binding and holds its PR-qualified writer receipt. */
-    async deliverPrRepairOnce(
-        workspaceId: string, processId: string, receiptId: string,
-        input: Pick<FollowUpMessageInput, 'content' | 'displayContent' | 'turnSource'>,
-    ): Promise<DeliveryResult> {
-        return this.deliverReceipt(workspaceId, processId, receiptId, input, 'pr-repair');
-    }
-
-    private async deliverReceipt(
-        workspaceId: string, processId: string, receiptId: string,
-        input: Pick<FollowUpMessageInput, 'content' | 'displayContent' | 'turnSource'> & { respectQueueBarriers?: boolean; steer?: boolean },
-        kind: 'review' | 'pr-repair',
-        validateAdmission?: (process: AIProcess | undefined) => void,
-    ): Promise<DeliveryResult> {
-        const prRepair = kind === 'pr-repair';
-        if (prRepair && input.turnSource?.source !== 'trigger') {
-            throw new ReviewDeliveryRejectedError('PR automation requires a trigger-owned delivery identity');
-        }
-        if (!receiptId.trim()) throw new ReviewDeliveryRejectedError('A stable review receipt is required');
-        if (!this.bridge.enqueue || !this.bridge.getTask) {
-            throw new ReviewDeliveryRejectedError('Durable review delivery requires queue admission and lookup');
-        }
-        if (validateAdmission && !this.bridge.enqueueAdmitted) {
-            throw new ReviewDeliveryRejectedError('Guarded delivery requires admitted queue routing');
-        }
-        return this.admission.runExclusive(processId, async () => {
-            let proc = await this.store.getProcess(processId, workspaceId);
-            if (!proc || proc.metadata?.workspaceId !== workspaceId) {
-                throw new ReviewDeliveryRejectedError('Review parent is unavailable in its originating workspace');
-            }
-            if (input.turnSource?.source === 'trigger' && (
-                !prRepair || input.turnSource.deliveryId !== receiptId
-                || !input.turnSource.triggerId
-            )) {
-                throw new ReviewDeliveryRejectedError('A trigger delivery must be a PR repair with its delivery identity');
-            }
-            validateAdmission?.(proc);
-            const pending = proc.pendingMessages?.find(message => message.relayRequestId === receiptId
-                || (input.turnSource && message.context?.deliveryId === receiptId));
-            const turn = proc.conversationTurns?.find(message => message.role === 'user'
-                && (message.relayRequestId === receiptId || (input.turnSource && message.turnSource?.deliveryId === receiptId)));
-            const task = this.bridge.getTask!(receiptId) ?? (input.turnSource ? this.listTasks?.().find(task =>
-                carriesDeliveryId(task.payload.context, receiptId)) : undefined);
-            const matchesWake = task?.type === 'chat' && task.processId === processId
-                && task.payload.processId === processId && task.payload.workspaceId === workspaceId
-                && carriesDeliveryId(task.payload.context, receiptId, input.turnSource?.triggerId);
-            if (task && (input.turnSource ? !matchesWake : !this.isReviewTask(task, proc, receiptId))) {
-                throw new ReviewDeliveryRejectedError('Review receipt conflicts with another queue task');
-            }
-
-            if (pending || turn || task) {
-                return {
-                    path: pending ? 'buffered' : 'enqueued', reused: true,
-                    turnIndex: turn?.turnIndex ?? -1,
-                    ...(pending ? { pendingMessageId: pending.id } : {}),
-                    ...(task ? { taskId: task.id } : {}),
-                    pasteExternalized: false, events: [],
-                };
-            }
-            if (proc.status === 'cancelled' || proc.status === 'cancelling') {
-                throw new ReviewParentStoppedError('Review parent has been stopped');
-            }
-            const mode = prRepair ? 'autopilot' : await resolveFollowUpMode(this.store, processId);
-            if (validateAdmission) {
-                proc = await this.store.getProcess(processId, workspaceId);
-                validateAdmission(proc);
-                if (!proc) throw new ReviewDeliveryRejectedError('Review parent is unavailable');
-            }
-            return this.deliverAdmitted(proc, {
-                ...input, relayRequestId: receiptId, deliveryMode: input.steer && !prRepair ? 'immediate' : 'enqueue', pasteExternalized: false,
-                mode,
-            }, receiptId, prRepair ? { queuePriority: 'high', respectQueueBarriers: true }
-                : input.respectQueueBarriers ? { respectQueueBarriers: true } : {}, validateAdmission);
-        });
-    }
-
-    /** Persist a server notice without an AI request or any change to queue state. */
-    async deliverNoticeOnce(
-        workspaceId: string, processId: string, receiptId: string, content: string,
-    ): Promise<'deferred' | 'delivered'> {
-        if (!receiptId.trim()) throw new ReviewDeliveryRejectedError('A stable notice receipt is required');
-        return this.admission.runExclusive(processId, async () => {
-            const proc = await this.store.getProcess(processId, workspaceId);
-            if (!proc || proc.metadata?.workspaceId !== workspaceId) {
-                throw new ReviewDeliveryRejectedError('Notice parent is unavailable in its originating workspace');
-            }
-            const existing = proc.conversationTurns?.find(turn => turn.relayRequestId === receiptId);
-            if (existing) {
-                if (existing.role !== 'assistant' || !existing.displayOnly) {
-                    throw new ReviewDeliveryRejectedError('Notice receipt conflicts with another conversation turn');
-                }
-                return 'delivered';
-            }
-            const task = this.bridge.findTaskByProcessId?.(processId);
-            if (NONTERMINAL_STATUSES.has(proc.status) || (task && NONTERMINAL_STATUSES.has(task.status))
-                || proc.pendingAskUser || proc.pendingAskUserAnswer) return 'deferred';
-            const appended = await this.store.appendConversationTurn(processId, turnIndex => ({
-                role: 'assistant', content, timestamp: this.now(), turnIndex,
-                timeline: [], displayOnly: true, relayRequestId: receiptId,
-            }));
-            if (!appended) throw new ReviewDeliveryRejectedError('Notice parent is unavailable');
-            return 'delivered';
+            return await this.deliverAdmitted(currentProc, admittedInput, nextTurnIndex);
         });
     }
 
@@ -700,15 +476,7 @@ export class ProcessMessageDeliveryService {
         });
     }
 
-    private isReviewTask(task: import('@plusplusoneplusplus/forge').QueuedTask, proc: AIProcess, receiptId: string): boolean {
-        return task.type === 'chat' && task.processId === proc.id
-            && task.payload.processId === proc.id
-            && task.payload.workspaceId === proc.metadata?.workspaceId
-            && task.payload.relayRequestId === receiptId;
-    }
-
-    private async deliverAdmitted(proc: AIProcess, input: FollowUpMessageInput, reviewReceiptId?: string, scheduling: Pick<PendingMessage, 'queuePriority' | 'respectQueueBarriers'> = {},
-        validateAdmission?: (process: AIProcess | undefined) => void,
+    private async deliverAdmitted(proc: AIProcess, input: FollowUpMessageInput,
         /** From the store when `proc` was read without its turns. */
         nextTurnIndex?: number): Promise<DeliveryResult> {
         const id = proc.id;
@@ -751,13 +519,11 @@ export class ProcessMessageDeliveryService {
         // [user, assistant, user, assistant] ordering. The append is atomic so
         // concurrent follow-ups cannot lose each other's pending messages.
         const bufferAsPendingMessage = async () => {
-            validateAdmission?.(proc);
             buffered = true;
             path = 'buffered';
             const pendingMessage = {
-                id: reviewReceiptId ?? input.requestReceiptId ?? input.messageId ?? this.newId(),
+                id: input.requestReceiptId ?? input.messageId ?? this.newId(),
                 ...requestCorrelation,
-                ...scheduling,
                 ...(input.resumeSessionId ? { resumeSessionId: input.resumeSessionId } : {}),
                 content: input.browserDemo ? input.contentWithContext ?? input.content : input.content,
                 displayContent: input.displayContent,
@@ -815,11 +581,11 @@ export class ProcessMessageDeliveryService {
                 // A queued (not steered) message also goes in now when the
                 // agent's reply is done and only background tasks keep the
                 // turn open: the agent is idle, so waiting gains nothing.
-                plainWhileIdle: taskRunning && !reviewReceiptId && !input.images?.length && !input.attachments?.length
-                    && !input.selectedSkillNames?.length && !input.resumeSessionId && !scheduling.queuePriority
-                    && !scheduling.respectQueueBarriers && (!input.provider || input.provider === activeBinding.provider)
+                plainWhileIdle: taskRunning && !input.images?.length && !input.attachments?.length
+                    && !input.selectedSkillNames?.length && !input.resumeSessionId
+                    && (!input.provider || input.provider === activeBinding.provider)
                     && agentIdleOnBackgroundTasks(id),
-                review: !!reviewReceiptId,
+                review: false,
                 waitingInput: hasLiveAskUser(proc.pendingAskUser) || !!proc.pendingMessages?.length,
             });
             if (route === 'direct') {
@@ -855,12 +621,12 @@ export class ProcessMessageDeliveryService {
                 // Terminal status (failed or resumable cancelled) or restart fallback → enqueue.
                 const enqueueWsId = (proc.metadata?.workspaceId as string) ?? undefined;
                 taskId = await (this.bridge.enqueueAdmitted ?? this.bridge.enqueue)!.call(this.bridge, {
-                    ...(reviewReceiptId || input.requestReceiptId
-                        ? { id: reviewReceiptId ?? input.requestReceiptId }
+                    ...(input.requestReceiptId
+                        ? { id: input.requestReceiptId }
                         : isQueueProcessId(id) ? { id: toTaskId(id) } : {}),
                     processId: id,
                     type: 'chat',
-                    priority: scheduling.queuePriority ?? 'normal',
+                    priority: 'normal',
                     payload: {
                         kind: 'chat',
                         prompt: input.contentWithContext ?? input.content,
@@ -889,21 +655,20 @@ export class ProcessMessageDeliveryService {
                     },
                     // Mirror the per-turn reasoning-effort into config so executors
                     // that inspect `task.config.reasoningEffort` also see it.
-                    config: { ...(input.effort ? { reasoningEffort: input.effort } : {}),
-                        ...(scheduling.respectQueueBarriers ? { respectQueueBarriers: true } : {}) },
+                    config: input.effort ? { reasoningEffort: input.effort } : {},
                     displayName,
-                }, ...(validateAdmission ? [validateAdmission] as const : []));
+                });
                 path = 'enqueued';
             }
         } catch (err) {
             // taskAdded observers may throw after durable admission. Retain that
             // exact receipt rather than rolling back accepted work or replaying it.
-            const receiptId = reviewReceiptId ?? input.requestReceiptId;
+            const receiptId = input.requestReceiptId;
             const accepted = receiptId ? this.bridge.getTask?.(receiptId) : undefined;
-            if (accepted && this.isReviewTask(accepted, proc, receiptId!)) {
+            if (accepted?.type === 'chat' && accepted.processId === id && accepted.payload.processId === id
+                && accepted.payload.workspaceId === proc.metadata?.workspaceId && accepted.payload.relayRequestId === receiptId) {
                 taskId = accepted.id;
             } else {
-                if (err instanceof ReviewDeliveryRejectedError) throw err;
                 await this.store.updateProcess(id, { status: priorStatus as AIProcessStatus }).catch(() => {});
                 throw new FollowUpDeliveryError(err);
             }

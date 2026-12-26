@@ -512,7 +512,7 @@ impl CanvasExtensions {
                         extensions.check_entry(&entry)?;
                         extensions.listed(&entry.owner).await.map(|listed| listed.to_json())
                     }
-                    "send" if extensions.0.delivery.is_some() => {
+                    "send" => {
                         extensions.check_entry(&entry)?;
                         let key = lock(&entry.extension).key.clone();
                         let prompt = parsed(&params).prop("prompt").js_string();
@@ -533,7 +533,7 @@ impl CanvasExtensions {
     }
 
     /// Give the chat what its extension says, once: a turn of its own, also when
-    /// a restart comes between (coc's `conversation-callbacks.ts`).
+    /// a restart comes between.
     async fn say(&self, owner: &Owner, extension: &str, prompt: &str) -> Done<Js> {
         if js_trim(prompt).is_empty() {
             return Err("Canvas extension follow-up needs a non-empty prompt".into());
@@ -545,7 +545,6 @@ impl CanvasExtensions {
         if !mine.await? {
             return Err(NO_CANVASES.into());
         }
-        let delivery = self.0.delivery.as_ref().ok_or("Node sends the messages")?;
         let receipt = uuid::Uuid::new_v4().to_string();
         let content = format!("[Canvas extension {extension}]\n\n{prompt}");
         let note = Note {
@@ -556,7 +555,7 @@ impl CanvasExtensions {
             kind: Kind::Canvas,
         };
         let message = Message { chat: &owner.process_id, note, name: None };
-        delivery.accept(self.node()?, &message).await??;
+        self.0.delivery.accept(self.node()?, &message).await??;
         eprintln!(
             "[coc-server] [canvas-extension {extension}] session.send workspace={} process={} message={receipt}",
             owner.workspace_id, owner.process_id

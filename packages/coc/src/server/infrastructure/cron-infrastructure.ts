@@ -1,11 +1,10 @@
 /** The crons and wake-ups of the execution server: their stores, and coc-server's timers for them. */
 
-import type { TaskQueueManager, ProcessStore } from '@plusplusoneplusplus/forge';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { NativeCronStore, NativeWakeupStore } from '@plusplusoneplusplus/coc-native';
 import type { CronEntry, CronEventEmit, CronStore, CronTimers } from '../cron/cron-types';
 import { FrontChatTimers } from '../cron/front-chat-timers';
-import type { WakeupExecuteFollowUp } from '../cron/wakeup-message';
 import type { WakeupEntry, WakeupEventEmit, WakeupStore, WakeupTimers } from '../cron/wakeup-types';
 
 // ============================================================================
@@ -28,19 +27,12 @@ export interface CronInfrastructure {
 export interface CronInfrastructureOptions {
     /** Root data directory (e.g. `~/.coc/`). */
     dataDir: string;
-    /** Aggregate queue facade for follow-up execution. */
-    queueFacade: TaskQueueManager;
     /** Process store instance (its SQLite database is shared). */
     store: ProcessStore;
     /** Emit cron change events (for WebSocket broadcasting). */
     emit: CronEventEmit;
     /** Resolve processId → workspaceId for multi-repo routing. */
     resolveWorkspaceId: (processId: string) => Promise<string | undefined>;
-    /**
-     * Run a wakeup's follow-up turn when its timer fires. Wired to the queue
-     * bridge's `executeFollowUp` by the server. Required for durable wakeups.
-     */
-    executeFollowUp: WakeupExecuteFollowUp;
     /** Emit wakeup change events (for WebSocket broadcasting). Optional. */
     emitWakeup?: WakeupEventEmit;
 }
@@ -54,16 +46,15 @@ export interface CronInfrastructureOptions {
  * server. coc-server starts the clocks from the rows, so they go on across restarts.
  */
 export async function createCronInfrastructure(options: CronInfrastructureOptions): Promise<CronInfrastructure> {
-    const { queueFacade, store, emit, resolveWorkspaceId, executeFollowUp, emitWakeup } = options;
+    const { store, emit, resolveWorkspaceId, emitWakeup } = options;
 
     const db = store.getDatabase();
 
     const cronStore: CronStore = new NativeCronStore<CronEntry>(db);
     const wakeupStore: WakeupStore = new NativeWakeupStore<WakeupEntry>(db);
-    const messages = { processStore: store, queueManager: queueFacade, resolveWorkspaceId, executeFollowUp };
 
     // coc-server prunes the rows and starts the clocks once this server is healthy.
-    const frontTimers = new FrontChatTimers({ ...messages, crons: cronStore, wakeups: wakeupStore, emit, emitWakeup });
+    const frontTimers = new FrontChatTimers({ crons: cronStore, wakeups: wakeupStore, emit, emitWakeup });
 
     // Backfill workspaceId for legacy rows that lack it.
     const allCrons = cronStore.getAll();

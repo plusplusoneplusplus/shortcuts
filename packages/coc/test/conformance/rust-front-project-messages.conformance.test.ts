@@ -1,9 +1,8 @@
 /**
  * A message of a project on another server reaches the project's chat here,
- * and its reply goes back, the same way whoever puts it into the chat:
- * coc-server (`COC_STORE_OWNER_CHAT_DELIVERY=server`) or Node. This process is
- * the other server, with a real event channel and job ledger. Some servers are
- * killed on the way. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * and its reply goes back. This process is the other server, with a real event
+ * channel and job ledger. Some servers are killed on the way.
+ * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';
@@ -23,9 +22,6 @@ const why = rustFrontUnavailable();
 const HOME = '11111111-1111-4111-8111-111111111111';
 const ARM = '22222222-2222-4222-8222-222222222222';
 const PARENT = { workspaceId: 'group-home', processId: 'home-chat' };
-const DELIVERY = { COC_STORE_OWNER_CHAT_DELIVERY: 'server' };
-/** The channel, its peers and the replies are coc-server's too. */
-const ALL = { ...DELIVERY, COC_STORE_OWNER_PROJECT_REPLIES: 'server', COC_STORE_OWNER_PEER_CHANNEL: 'server', COC_STORE_OWNER_REMOTE_SERVERS: 'server' };
 const identity = (dataDir: string, serverIdentity: string) =>
     fs.writeFileSync(path.join(dataDir, 'server-identity.json'), JSON.stringify({ version: 1, serverIdentity }));
 
@@ -47,10 +43,10 @@ describe.skipIf(why !== undefined)(`Rust front project messages${why ? ` [skippe
      * the sender have in the end. `kills`: by which query each run of the
      * server is cut off, once it finds a row.
      */
-    async function send(owners: Record<string, string>, chat: Partial<AIProcess>, kills: readonly string[] = []) {
+    async function send(chat: Partial<AIProcess>, kills: readonly string[] = []) {
         const dataDir = folder('arm', ARM);
         fs.writeFileSync(path.join(dataDir, 'config.yaml'), 'skills:\n  autoUpdate: false\n  defaultSkills: []\n');
-        const serve = () => startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server', ...owners }, false, dataDir);
+        const serve = () => startRustFront('127.0.0.1', {}, false, dataDir);
         let front: RustFront = await serve();
         cleanups.push(() => front.close());
         const { id: projectId } = (await createClient(ProjectService, createConnectTransport({ baseUrl: `${front.url}/rpc` })).createProject({ name: 'Arm' })).project!;
@@ -106,11 +102,9 @@ describe.skipIf(why !== undefined)(`Rust front project messages${why ? ` [skippe
         { state: 'was stopped', chat: { status: 'cancelled' as const }, refused: undefined },
         { state: 'runs Ralph', chat: { metadata: { type: 'chat', mode: 'ralph' } }, refused: 'Remote follow-up target is unavailable or changed' },
     ])('gives a chat that $state the message, and the sender its reply or why it was refused', async ({ chat, refused }) => {
-        const [node, server, all] = await Promise.all([{}, DELIVERY, ALL].map(owners => send(owners, chat)));
-        expect(server).toEqual(node);
-        expect(all).toEqual(node);
-        expect(node).toMatchObject({ told: refused ? [] : ONCE, waiting: 0, result: { outcome: 'failed' } });
-        if (refused) {expect(node.result.reason).toBe(refused);}
+        const got = await send(chat);
+        expect(got).toMatchObject({ told: refused ? [] : ONCE, waiting: 0, result: { outcome: 'failed' } });
+        if (refused) {expect(got.result.reason).toBe(refused);}
     }, 180_000);
 
     // The steps of a message: it waits in its chat, has a task, and the task starts.
@@ -119,7 +113,6 @@ describe.skipIf(why !== undefined)(`Rust front project messages${why ? ` [skippe
         { cutOff: 'once it has its task', kill: "SELECT 1 FROM queue_tasks WHERE id LIKE 'pending-main%'" },
         { cutOff: 'once its turn starts', kill: "SELECT 1 FROM queue_tasks WHERE id LIKE 'pending-main%' AND started_at IS NOT NULL" },
     ])('gives the chat the message once when the servers are killed $cutOff', async ({ kill }) => {
-        const once = { told: ONCE, waiting: 0 };
-        expect(await Promise.all([DELIVERY, ALL].map(owners => send(owners, {}, [kill])))).toMatchObject([once, once]);
+        expect(await send({}, [kill])).toMatchObject({ told: ONCE, waiting: 0 });
     }, 180_000);
 });

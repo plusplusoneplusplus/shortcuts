@@ -1,5 +1,5 @@
 import type {
-    CanvasExtensionCallbacks, CanvasExtensionDelivery, CanvasExtensionHostStartOptions, CanvasMcpServerList, CanvasToolMetadataResult,
+    CanvasExtensionCallbacks, CanvasExtensionHostStartOptions, CanvasMcpServerList, CanvasToolMetadataResult,
 } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { OwnerScriptRunner } from '../executors/owner-script-runner';
@@ -14,7 +14,6 @@ export interface CanvasExtensionOwner {
 export interface CanvasExtensionCallbackDeps {
     store: Pick<ProcessStore, 'getProcess'> & Partial<Pick<ProcessStore, 'getWorkspaces' | 'onProcessOutput'>>;
     log: (message: string) => void;
-    send?: (owner: CanvasExtensionOwner, extensionKey: string, prompt: string) => Promise<CanvasExtensionDelivery>;
     ephemeralQuery?: (owner: CanvasExtensionOwner, extensionKey: string, question: string) => Promise<{ answer: string }>;
     getOwnerScriptRunner?: () => OwnerScriptRunner | undefined;
     listMcpServers?: (owner: CanvasExtensionOwner) => Promise<CanvasMcpServerList>;
@@ -77,11 +76,6 @@ export function canvasExtensionCallbacks(deps: CanvasExtensionCallbackDeps, owne
                 };
             },
         } } : {}),
-        send: prompt => {
-            assertActive();
-            if (!deps.send) throw new Error('Canvas extension follow-up service is unavailable');
-            return deps.send(owner, extensionKey, prompt);
-        },
         runScript: async (request, tools, signal): Promise<OwnerToolScriptOutcome> => {
             assertActive();
             await assertCurrent();

@@ -1,30 +1,24 @@
-import { randomUUID } from 'node:crypto';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ISDKService } from '../../agents';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { createCLIAIInvoker } from '../../ai-invoker';
 import { CANVAS_COMPLETE_TIMEOUT_MS, createExtensionCompleteFn } from './completion';
-import type { QueueExecutorBridge } from '../core/api-handler';
 import { resolveChatTurnModel } from '../executors/chat-turn-policy-resolver';
 import { resolveActiveProvider } from '../processes/active-provider-session';
-import { emitDeliveryEvents, ProcessMessageDeliveryService } from '../processes/process-message-delivery-service';
 import type { ChatProvider } from '../tasks/task-types';
 import type { CanvasExtensionCallbackDeps, CanvasExtensionOwner } from './host-callbacks';
 
 interface ConversationCallbackOptions {
     config: () => Pick<CLIConfig, 'canvasExtensions'>;
     store: ProcessStore;
-    bridge: QueueExecutorBridge;
     dataDir: string;
     resolveAiService: (provider: ChatProvider) => ISDKService;
     log: (message: string) => void;
 }
 
-/** Reuse ordinary follow-up admission and canvas one-shot completion, never provider sessions. */
+/** Canvas one-shot completions, never provider sessions. */
 export function createCanvasExtensionCallbacks(options: ConversationCallbackOptions):
-    Required<Pick<CanvasExtensionCallbackDeps, 'send' | 'ephemeralQuery'>> {
-    const delivery = new ProcessMessageDeliveryService({ store: options.store, bridge: options.bridge });
-
+    Required<Pick<CanvasExtensionCallbackDeps, 'ephemeralQuery'>> {
     function validateOwner(owner: CanvasExtensionOwner, process: AIProcess | undefined): asserts process is AIProcess {
         if (!options.config().canvasExtensions?.enabled) throw new Error('Canvas extensions are disabled');
         if (!process || process.archived || process.metadata?.workspaceId !== owner.workspaceId) {
@@ -40,18 +34,6 @@ export function createCanvasExtensionCallbacks(options: ConversationCallbackOpti
     }
 
     return {
-        async send(owner, extensionKey, prompt) {
-            if (!prompt.trim()) throw new Error('Canvas extension follow-up needs a non-empty prompt');
-            await readOwner(owner);
-            const messageId = randomUUID();
-            const content = `[Canvas extension ${extensionKey}]\n\n${prompt}`;
-            const result = await delivery.deliverOnce(owner.workspaceId, owner.processId, messageId,
-                { content, displayContent: content }, process => validateOwner(owner, process));
-            emitDeliveryEvents(options.store, owner.processId, result.events);
-            options.log(`[canvas-extension ${extensionKey}] session.send workspace=${owner.workspaceId} `
-                + `process=${owner.processId} message=${messageId}`);
-            return { messageId, turnIndex: result.turnIndex, content };
-        },
         async ephemeralQuery(owner, extensionKey, question) {
             const process = await readOwner(owner);
             const provider = resolveActiveProvider(process);

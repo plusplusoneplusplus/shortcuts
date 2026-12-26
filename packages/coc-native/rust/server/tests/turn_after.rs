@@ -1,5 +1,5 @@
 //! What follows a chat turn that ran here (`turn_after.rs`): the compaction,
-//! the messages that waited, the plan file and the cron or pull request watch
+//! the messages that waited, the plan file and the pull request watch
 //! that sent the message, the chat's title and binding the pull requests it
 //! opened, against a real chat database and queue and a fake
 //! Node that records the queue changes it is asked for.
@@ -7,7 +7,6 @@
 mod common;
 
 use coc_native_core::sqlite::Database;
-use coc_native_core::store::cron::{self, CronRecord};
 use coc_native_core::store::process_ops::{
     edit_pending_messages, get_process_json, insert_process_json, PendingMessageEdit,
 };
@@ -15,7 +14,6 @@ use coc_native_core::store::trigger::{self, TriggerRecord};
 use coc_server::chat_database::ChatDatabase;
 use coc_server::chat_delivery::ChatDelivery;
 use coc_server::chat_runner::Providers;
-use coc_server::chat_timers::ChatTimers;
 use coc_server::chat_turns::{Links, Prepared, Provider, Reply};
 use coc_server::one_shot::{Question, Reply as Answer};
 use coc_server::pr_watches::PrWatches;
@@ -50,8 +48,6 @@ async fn start(fields: Value, turns: Value) -> Setup {
     let chats = ChatDatabase::default();
     chats.open(data.path().to_str().unwrap()).unwrap();
     let database = chats.get().unwrap();
-    cron::ensure_crons_table(&database).unwrap();
-    cron::ensure_wakeups_table(&database).unwrap();
     trigger::ensure_table(&database).unwrap();
     let mut chat = json!({
         "id": CHAT, "type": "chat", "status": "completed", "promptPreview": "",
@@ -67,10 +63,8 @@ async fn start(fields: Value, turns: Value) -> Setup {
     queue.change("open", json!([100])).await;
     let (node, seen) = node_answering([("queue-change", taking(&queue))]).await;
     let delivery = ChatDelivery::new(chats.clone(), queues.clone());
-    // Without chat delivery the timers follow a cron's turn themselves.
-    let timers = ChatTimers::new(chats.clone(), None);
-    let watches = PrWatches::new(chats.clone(), None);
-    let after = TurnAfter::new(chats, queues, &delivery, timers, watches);
+    let watches = PrWatches::new(chats.clone(), delivery.clone());
+    let after = TurnAfter::new(chats, queues, &delivery, watches);
     Setup { after, node, seen, queue, database, _data: data }
 }
 
@@ -467,56 +461,6 @@ async fn an_ask_chat_that_wrote_a_plan_keeps_its_path() {
     assert!(setup.chat()["metadata"].get("planFilePath").is_none());
 }
 
-fn due_cron() -> CronRecord {
-    CronRecord {
-        id: "c".to_owned(),
-        process_id: CHAT.to_owned(),
-        description: "Look".to_owned(),
-        interval_ms: MINUTE,
-        status: "active".to_owned(),
-        created_at: iso(now_ms()),
-        last_tick_at: None,
-        next_tick_at: Some(iso(now_ms())),
-        tick_count: 0.0,
-        consecutive_failures: 0.0,
-        expires_at: iso(now_ms() + 60.0 * MINUTE),
-        paused_reason: None,
-        prompt: "Check".to_owned(),
-        model: None,
-        workspace_id: Some("w1".to_owned()),
-    }
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_cron_that_sent_the_message_hears_how_its_turn_went() {
-    let cron_turn = later(json!({ "source": "cron", "cronId": "c" }));
-    let setup = start(json!({}), json!([user(0, "Hi", json!({}))])).await;
-    cron::insert_cron(&setup.database, &due_cron()).unwrap();
-    setup.done(&cron_turn).await;
-    let row = cron::get_cron(&setup.database, "c").unwrap().unwrap();
-    assert_eq!((row.tick_count, row.consecutive_failures), (1.0, 0.0));
-
-    let setup = setup_failed().await;
-    cron::insert_cron(&setup.database, &due_cron()).unwrap();
-    setup.after(&cron_turn, json!({ "outcome": "failed", "message": "boom" }), false).await;
-    let row = cron::get_cron(&setup.database, "c").unwrap().unwrap();
-    assert_eq!(row.consecutive_failures, 1.0);
-}
-
-async fn setup_failed() -> Setup {
-    start(json!({ "status": "failed", "error": "boom" }), json!([user(0, "Hi", json!({}))])).await
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_first_turn_tells_no_cron() {
-    let setup = start(json!({}), json!([user(0, "Hi", json!({}))])).await;
-    cron::insert_cron(&setup.database, &due_cron()).unwrap();
-    let mut payload = first();
-    payload["context"] = json!({ "source": "cron", "cronId": "c" });
-    setup.done(&payload).await;
-    assert_eq!(cron::get_cron(&setup.database, "c").unwrap().unwrap().tick_count, 0.0);
-}
-
 fn watch(status: &str, delivery: &str) -> TriggerRecord {
     TriggerRecord {
         id: "w".into(),
@@ -569,6 +513,26 @@ async fn the_watch_that_sent_a_fix_hears_how_its_turn_went() {
     let context = json!({ "source": "trigger", "triggerId": "w", "deliveryId": "d0" });
     setup.done(&later(context)).await;
     assert!(watch_event(&setup.database).0);
+
+    let setup =
+        start(json!({ "status": "failed", "error": "boom" }), json!([user(0, "Hi", json!({}))]))
+            .await;
+    trigger::insert(&setup.database, &watch("active", "d1")).unwrap();
+    let context = json!({ "source": "trigger", "triggerId": "w", "deliveryId": "d1" });
+    setup.after(&later(context), json!({ "outcome": "failed", "message": "boom" }), false).await;
+    let (in_flight, event) = watch_event(&setup.database);
+    assert!(!in_flight);
+    assert!(event["repairStatus"].as_str().unwrap().starts_with("Repair failed"), "{event}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_first_turn_tells_no_watch() {
+    let setup = start(json!({}), json!([user(0, "Hi", json!({}))])).await;
+    trigger::insert(&setup.database, &watch("active", "d1")).unwrap();
+    let mut payload = first();
+    payload["context"] = json!({ "source": "trigger", "triggerId": "w", "deliveryId": "d1" });
+    setup.done(&payload).await;
+    assert!(watch_event(&setup.database).0);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -602,22 +566,24 @@ async fn a_failed_queue_change_leaves_the_message_waiting() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_ralph_repair_turn_that_did_not_finish_the_loop_tells_its_cron_nothing() {
-    let repair = json!({ "source": "cron", "cronId": "c", "ralph": { "finalCheck": { "repairTurn": true } } });
+async fn a_ralph_repair_turn_that_did_not_finish_the_loop_tells_its_watch_nothing() {
+    let repair = json!({
+        "source": "trigger", "triggerId": "w", "deliveryId": "d1",
+        "ralph": { "finalCheck": { "repairTurn": true } },
+    });
     let mut payload = later(repair);
     payload["mode"] = json!("ralph");
     // Ralph went on with another turn: the chat runs.
     let setup = start(json!({ "status": "running" }), json!([user(0, "Hi", json!({}))])).await;
-    cron::insert_cron(&setup.database, &due_cron()).unwrap();
+    trigger::insert(&setup.database, &watch("active", "d1")).unwrap();
     setup.done(&payload).await;
-    let row = cron::get_cron(&setup.database, "c").unwrap().unwrap();
-    assert_eq!((row.tick_count, row.consecutive_failures), (0.0, 0.0));
+    assert!(watch_event(&setup.database).0);
 
-    // The loop is done: the cron hears of it.
+    // The loop is done: the watch hears of it.
     let setup = start(json!({}), json!([user(0, "Hi", json!({}))])).await;
-    cron::insert_cron(&setup.database, &due_cron()).unwrap();
+    trigger::insert(&setup.database, &watch("active", "d1")).unwrap();
     setup.done(&payload).await;
-    assert_eq!(cron::get_cron(&setup.database, "c").unwrap().unwrap().tick_count, 1.0);
+    assert!(!watch_event(&setup.database).0);
 }
 
 // ----------------------------------------------------------------------

@@ -33,7 +33,7 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
         let store: SqliteProcessStore, canvasStore: CanvasStore;
         let hosts: FrontCanvasExtensions;
         const config = () => ({ canvasExtensions: { enabled } });
-        const updated = vi.fn(), send = vi.fn(), ephemeralQuery = vi.fn(), runScript = vi.fn();
+        const updated = vi.fn(), ephemeralQuery = vi.fn(), runScript = vi.fn();
         const runtime = () => ({ config, hosts, canvasStore, notifier: { canvasUpdated: updated } });
         const ops = () => createCanvasExtensionOps(runtime());
         const tools = (scope = owner) => hosts.tools(scope);
@@ -62,12 +62,10 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
             source = path.join(repo, 'generated.mjs');
             fs.copyFileSync(COUNTER, source);
             enabled = true;
-            for (const mock of [updated, send, ephemeralQuery, runScript]) {mock.mockReset();}
-            send.mockResolvedValue({ messageId: 'sent-1', turnIndex: 0, content: 'hi' });
+            for (const mock of [updated, ephemeralQuery, runScript]) {mock.mockReset();}
             ephemeralQuery.mockResolvedValue({ answer: 'Three' });
             runScript.mockResolvedValue({ ok: true, result: 7, logs: [] });
-            // What an extension says goes to `send` here; `gets a turn` below has coc-server send it.
-            front = await startFrontBesideStandIn({ COC_STORE_OWNER_CANVAS_EXTENSIONS: 'server', COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_CHAT_DELIVERY: 'node' });
+            front = await startFrontBesideStandIn({ COC_STORE_OWNER_CANVAS_EXTENSIONS: 'server', COC_STORE_OWNER_SQLITE: 'server' });
             await front.channel.call('sqlite', 'open', { dataDir: data });
             store = new SqliteProcessStore({ dbPath: path.join(data, 'processes.db') });
             await store.registerWorkspace({ id: ws, name: 'canvas', rootPath: repo });
@@ -75,7 +73,7 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
             await addChat('chat/two');
             canvasStore = new CanvasStore(data);
             hosts = new FrontCanvasExtensions({
-                config, dataDir: data, store, canvasStore, notifier: { canvasUpdated: updated }, log: vi.fn(), send, ephemeralQuery,
+                config, dataDir: data, store, canvasStore, notifier: { canvasUpdated: updated }, log: vi.fn(), ephemeralQuery,
                 getOwnerScriptRunner: () => runScript as never, listMcpServers: async () => ({ servers: [] }),
             }, front.channel);
             await front.serveEvents([hosts.registration(), canvasExtensionsFrontRegistration({ dataDir: data, store, config: config as never, canvasExtensions: { runCommand: vi.fn() } })]);
@@ -147,13 +145,15 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
 
         it('answers what an extension asks about its conversation', async () => {
             await open({ instanceId: 'one' });
-            expect(await act('one', 'callbacks')).toMatchObject({ success: true, result: { messageId: 'sent-1', answer: 'Three' } });
-            expect(send).toHaveBeenCalledExactlyOnceWith(owner, `${ws}:counter`, 'hi');
+            expect(await act('one', 'callbacks')).toMatchObject({ success: true, result: { messageId: expect.any(String), answer: 'Three' } });
+            const waits = async () => (await store.getProcess(owner.processId))!.pendingMessages!.map(({ content }) => content);
+            expect(await waits()).toEqual([`[Canvas extension ${ws}:counter]\n\nhi`]);
             expect(ephemeralQuery).toHaveBeenCalledExactlyOnceWith(owner, `${ws}:counter`, 'How many?');
             expect(await act('one', 'tool-script')).toMatchObject({ success: true });
             expect(runScript).toHaveBeenCalledTimes(1);
-            send.mockRejectedValueOnce(new Error('the chat is busy'));
-            expect((await act('one', 'callbacks')).error.message).toContain('the chat is busy');
+            await store.updateProcess(owner.processId, { status: 'running' });
+            await store.updateProcess(owner.processId, { status: 'cancelled' });
+            expect((await act('one', 'callbacks')).error.message).toContain('has been stopped');
             const environment = (await act('one', 'environment')).result;
             expect(environment).toMatchObject({ sessionId: owner.processId, home: path.join(data, 'canvas-ext', 'home'), cwd: repo });
         }, 60_000);
@@ -419,15 +419,13 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
     }, 90_000);
 
     describe('what an extension says to its chat', () => {
-        const NODE = { COC_STORE_OWNER_CANVAS_EXTENSIONS: 'server', COC_STORE_OWNER_SQLITE: 'server' };
-        const SERVER = { ...NODE, COC_STORE_OWNER_QUEUE: 'server', COC_STORE_OWNER_CHAT_DELIVERY: 'server' };
         const cleanups: (() => Promise<void> | void)[] = [];
         afterEach(async () => {
             for (const cleanup of cleanups.splice(0).reverse()) {await cleanup();}
         }, 60_000);
 
         /** A server with a finished chat, whose repo has an extension with `/say` and `/ask`. */
-        async function setUp(owners: Record<string, string>) {
+        async function setUp() {
             const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-canvas-says-')));
             cleanups.push(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
             const folder = path.join(root, '.github', 'extensions', 'says');
@@ -438,7 +436,7 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
                     { name: 'say', description: 'Says it.', handler: async ({ args }) => { await session.send({ prompt: args }); } },
                     { name: 'ask', description: 'Says it and waits.', handler: async ({ args }) => { await session.sendAndWait({ prompt: args }); } },
                 ] });`);
-            const serve = (dataDir?: string) => startRustFront('127.0.0.1', owners, false, dataDir, ['canvasExtensions:', '  enabled: true']);
+            const serve = (dataDir?: string) => startRustFront('127.0.0.1', {}, false, dataDir, ['canvasExtensions:', '  enabled: true']);
             let front = await serve();
             cleanups.push(() => front.close());
             const { id: workspaceId } = await rpcAddRepo(front.url)(root, 'Canvas');
@@ -471,31 +469,24 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
         }
         const message = (text: string) => `[Canvas extension WS:says]\n\n${text}`;
 
-        it('gets a turn, or the extension hears why not, whoever delivers it', async () => {
-            const run = async (owners: Record<string, string>) => {
-                const host = await setUp(owners);
-                const first = await host.run('say', 'look');
-                await host.said(1);
-                // No agent is signed in here: the failed turn is an end too.
-                const waited = await host.run('ask', 'look');
-                const said = await host.said(2);
-                const empty = await host.run('say', ' ');
-                await host.store.updateProcess('chat', { status: 'cancelled' });
-                const stopped = await host.run('say', 'still there?');
-                return { first, waited, said, empty, stopped, after: await host.said(2) };
-            };
-            const [node, server] = await Promise.all([NODE, SERVER].map(run));
-            expect(server).toEqual(node);
-            expect(server).toMatchObject({ first: undefined, waited: undefined, said: [message('look'), message('look')], after: [message('look'), message('look')] });
-            expect(server.empty).toContain('non-empty prompt');
-            expect(server.stopped).toContain('has been stopped');
+        it('gets a turn, or the extension hears why not', async () => {
+            const host = await setUp();
+            expect(await host.run('say', 'look')).toBeUndefined();
+            expect(await host.said(1)).toEqual([message('look')]);
+            // No agent is signed in here: the failed turn is an end too.
+            expect(await host.run('ask', 'look')).toBeUndefined();
+            expect(await host.said(2)).toEqual([message('look'), message('look')]);
+            expect(await host.run('say', ' ')).toContain('non-empty prompt');
+            await host.store.updateProcess('chat', { status: 'cancelled' });
+            expect(await host.run('say', 'still there?')).toContain('has been stopped');
+            expect(await host.said(2)).toEqual([message('look'), message('look')]);
         }, 120_000);
 
         it.each([
             { cutOff: 'once it waits', kill: "SELECT 1 FROM documents WHERE collection = 'chat-message-receipts'" },
             { cutOff: 'once it has its task', kill: "SELECT 1 FROM queue_tasks WHERE id LIKE 'pending-chat-%'" },
         ])('arrives once when the servers are killed $cutOff', async ({ kill }) => {
-            const host = await setUp(SERVER);
+            const host = await setUp();
             const asked = host.run('say', 'look');
             await vi.waitFor(() => expect(host.row(kill)).toBeDefined(), { timeout: 60_000, interval: 1 });
             await host.restart();

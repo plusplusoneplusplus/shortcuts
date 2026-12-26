@@ -21,7 +21,6 @@ import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
 import { TeamsMessagingManager } from '../../src/server/messaging/teams-messaging-manager';
 import { WhatsAppMessagingManager } from '../../src/server/messaging/whatsapp-messaging-manager';
 import { MessagingJobNotices } from '../../src/server/messaging/job-notices';
-import { DelegatedJobResults } from '../../src/server/delegation/delegated-job-results';
 import { DelegatedJobStore } from '../../src/server/delegation/delegated-job-store';
 import { TeamsChannelBindings } from '../../src/server/messaging/teams-channel-binding';
 import { createMockProcessStore } from '../helpers/mock-process-store';
@@ -185,6 +184,9 @@ async function bindTeamsSentinel(dataDir: string, store: ProcessStore, workspace
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
+
+const settle = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('../../src/server/delegation/hand-offs', () => ({ createHandOffs: () => ({ settle, front: {} }) }));
 
 describe('registerAllRoutes', () => {
 
@@ -596,8 +598,6 @@ describe('registerAllRoutes', () => {
                 'taskCompleted', 'taskFailed', 'taskCancelled',
                 'taskAdded', 'taskStarted',
                 'taskCompleted', 'taskFailed', 'taskCancelled',
-                'taskCompleted', 'taskFailed', 'taskCancelled',
-                'taskCompleted', 'taskFailed', 'taskCancelled',
                 // Teams IC3 own-command replies, subscribed even while the feature is off.
                 'taskCompleted', 'taskFailed', 'taskCancelled',
                 // One server-owned reaction coordinator survives native reconfiguration.
@@ -614,13 +614,13 @@ describe('registerAllRoutes', () => {
         let finishNotices!: () => void;
         const notices = vi.spyOn(MessagingJobNotices.prototype, 'restore').mockImplementation(() =>
             new Promise<void>(resolve => { finishNotices = resolve; }));
-        const results = vi.spyOn(DelegatedJobResults.prototype, 'restore').mockResolvedValue(undefined);
+        settle.mockClear();
         registerAllRoutes([], makeOpts());
         expect(notices).toHaveBeenCalledOnce();
-        expect(results).not.toHaveBeenCalled();
+        expect(settle).not.toHaveBeenCalled();
         finishNotices();
         await new Promise(resolve => setTimeout(resolve, 0));
-        expect(results).toHaveBeenCalledOnce();
+        expect(settle).toHaveBeenCalledOnce();
         expect(notices).toHaveBeenCalledOnce();
     });
 

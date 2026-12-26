@@ -1,8 +1,7 @@
-//! The server's own messages to chats, when this front owns them
-//! (`COC_STORE_OWNER_CHAT_DELIVERY=server`, which needs the chat database and
-//! the task queues here too): what a due cron or wake-up says, and what a
-//! pull request watch, a chat of another project or a project thread
-//! (`thread_results`) does.
+//! The server's own messages to chats, which only this process sends (it needs
+//! the chat database and the task queues here too): what a due cron or wake-up
+//! says, and what a pull request watch, a canvas extension, a chat of another
+//! project or a project thread (`thread_results`) does.
 //!
 //! A message has a receipt, a name that is the same whenever the same message
 //! is sent again. [`ChatDelivery::send`] stores the message in its chat

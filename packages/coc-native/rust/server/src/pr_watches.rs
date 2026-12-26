@@ -8,9 +8,8 @@
 //!
 //! This process keeps the clocks and decides what a look at the pull request
 //! leads to (`triggers::lifecycle`). It reads the pull request itself
-//! ([`crate::watch_checks`]). With [`ChatDelivery`] it sends the chat the fix
-//! and the notes too; without, Node does (`pr-watch-deliver`,
-//! `pr-watch-notify`). Node adds a note to a turn that runs (`pr-watch-steer`)
+//! ([`crate::watch_checks`]) and sends the chat the fix and the notes with
+//! [`ChatDelivery`]. Node adds a note to a turn that it runs (`pr-watch-steer`)
 //! and wakes the chat once the pull request is settled (`pr-watch-settled`). It
 //! tells the open pages (the `pr-watch-changed` event) and says when a fix
 //! ended (`pr_watches/done`). It also says when a chat's turn ended
@@ -59,7 +58,7 @@ use crate::chat_database::ChatDatabase;
 use crate::chat_delivery::{ChatDelivery, Joining, Message};
 use crate::clocks::Clocks;
 use crate::internal::{argument, ChannelError, ErrorCode, Registry};
-use crate::rpc::{self, RpcError, Upstream};
+use crate::rpc::{self, Upstream};
 use crate::services::opened_pull_requests::{self, Opened};
 use crate::services::pull_request_cache::now_ms;
 use crate::services::sandbox_reads::{rule, sandbox_record};
@@ -99,7 +98,7 @@ pub type Judge =
 struct Shared {
     chats: ChatDatabase,
     /// `None` while Node sends the chats their messages.
-    delivery: Option<ChatDelivery>,
+    delivery: ChatDelivery,
     /// What time it is, in milliseconds.
     now: fn() -> f64,
     /// Set once Node is healthy; no clock runs before.
@@ -152,12 +151,6 @@ struct KeyedText {
     text: String,
 }
 
-/// Node's answer to a query that may fail on its own account.
-#[derive(Deserialize)]
-struct Answered {
-    error: Option<String>,
-}
-
 /// Why a watch was not created.
 #[derive(Debug)]
 pub enum NotCreated {
@@ -196,15 +189,11 @@ impl From<Error> for CreateError {
 }
 
 impl PrWatches {
-    pub fn new(chats: ChatDatabase, delivery: Option<ChatDelivery>) -> Self {
+    pub fn new(chats: ChatDatabase, delivery: ChatDelivery) -> Self {
         Self::with_clock(chats, delivery, now_ms)
     }
 
-    pub fn with_clock(
-        chats: ChatDatabase,
-        delivery: Option<ChatDelivery>,
-        now: fn() -> f64,
-    ) -> Self {
+    pub fn with_clock(chats: ChatDatabase, delivery: ChatDelivery, now: fn() -> f64) -> Self {
         let (node, judge) = (OnceLock::new(), OnceLock::new());
         let clocks = Clocks::new(now);
         Self(Arc::new(Shared {
@@ -751,7 +740,8 @@ impl PrWatches {
                     self.arm_by_row(sibling, false).await;
                 }
                 let body = json!({ "trigger": watch.text(), "settled": settled.to_json() });
-                ask(node, "pr-watch-settled", &body).await?;
+                let told = rpc::query_and_wait(node, "pr-watch-settled", &body).await;
+                told.map_err(|error| format!("pr-watch-settled: {error}"))?;
             }
         }
         next.refused.map_or(Ok(()), Err)
@@ -861,16 +851,14 @@ impl PrWatches {
         let Some(watch) = read.await? else { return Ok(false) };
         let (chat, workspace) = (watch.0.prop("processId"), watch.0.prop("workspaceId"));
         let (chat, workspace) = (chat.js_string(), workspace.js_string());
-        let delivery = self.0.delivery.as_ref().filter(|delivery| delivery.runs(&chat));
-        let taken = match delivery {
-            Some(delivery) => {
-                let receipt = lifecycle::receipt_id("pr-conflict-steer", id, &note.key);
-                let (workspace, text) = (&workspace, &note.text);
-                let joining =
-                    Joining { chat: &chat, workspace, receipt: &receipt, text, from: Js::Undef };
-                delivery.join(node, &joining).await?
-            }
-            None => note_taken(node, "pr-watch-steer", "pr-conflict-steer", id, &watch, note).await,
+        let receipt = lifecycle::receipt_id("pr-conflict-steer", id, &note.key);
+        let taken = if self.0.delivery.runs(&chat) {
+            let (workspace, text) = (&workspace, &note.text);
+            let joining =
+                Joining { chat: &chat, workspace, receipt: &receipt, text, from: Js::Undef };
+            self.0.delivery.join(node, &joining).await?
+        } else {
+            node_steers(node, id, &watch, &receipt, &note.text).await
         };
         if !taken {
             return Ok(false);
@@ -888,20 +876,13 @@ impl PrWatches {
         watch: &Watch,
         note: &KeyedText,
     ) -> Result<(), String> {
-        let taken = match &self.0.delivery {
-            Some(delivery) => {
-                let receipt = lifecycle::receipt_id("pr-repair-notice", id, &note.key);
-                let chat = watch.0.prop("processId").js_string();
-                let posted = delivery.post(node, &chat, &receipt, &note.text).await;
-                posted.unwrap_or_else(|error| {
-                    eprintln!(
-                        "[coc-server] pull request watch {id}: no note for the chat: {error}"
-                    );
-                    false
-                })
-            }
-            None => note_taken(node, "pr-watch-notify", "pr-repair-notice", id, watch, note).await,
-        };
+        let receipt = lifecycle::receipt_id("pr-repair-notice", id, &note.key);
+        let chat = watch.0.prop("processId").js_string();
+        let posted = self.0.delivery.post(node, &chat, &receipt, &note.text).await;
+        let taken = posted.unwrap_or_else(|error| {
+            eprintln!("[coc-server] pull request watch {id}: no note for the chat: {error}");
+            false
+        });
         if taken && self.record_note(id, "conflictNoticeKey", note).await? {
             self.tell("trigger-updated", id).await;
         }
@@ -929,7 +910,6 @@ impl PrWatches {
     async fn send_fix(
         &self,
         node: &Upstream,
-        delivery: &ChatDelivery,
         watch: &Watch,
         receipt: &str,
     ) -> Result<Result<(), String>, String> {
@@ -956,7 +936,7 @@ impl PrWatches {
         }
         let text = fix.prop("prompt").js_string();
         let note = Note { receipt, text: &text, model: None, source, kind: Kind::Fix };
-        delivery.hand_over(node, &Message { chat: &chat, note, name: None }).await
+        self.0.delivery.hand_over(node, &Message { chat: &chat, note, name: None }).await
     }
 
     /// Send the fix a watch holds and record how that went; the inner error is
@@ -969,13 +949,7 @@ impl PrWatches {
         delivery: Delivery,
     ) -> Result<Result<(), String>, String> {
         let Delivery { watch, id: receipt, attempts } = delivery;
-        let sent = match &self.0.delivery {
-            Some(delivery) => self.send_fix(node, delivery, &watch, &receipt).await?,
-            None => {
-                let body = json!({ "trigger": watch.text() });
-                ask(node, "pr-watch-deliver", &body).await?.error.map_or(Ok(()), Err)
-            }
-        };
+        let sent = self.send_fix(node, &watch, &receipt).await?;
         let failed = sent.is_err();
         let (now, watch_id) = ((self.0.now)(), id.to_owned());
         let recorded = self.0.chats.transaction(move |database| {
@@ -1474,30 +1448,14 @@ fn keyed_text(outcome: &Js, name: &str) -> Option<KeyedText> {
     }
 }
 
-/// Ask Node for work of any length; the error says that it gave no answer.
-async fn ask(node: &Upstream, name: &str, body: &Value) -> Result<Answered, String> {
-    let answer = rpc::query_and_wait(node, name, body).await;
-    let answer = answer.map_err(|error| format!("{name}: {error}"))?;
-    serde_json::from_value(answer)
-        .map_err(|error| format!("{name}: {}", RpcError::Decode(error.to_string())))
-}
-
-/// Whether the chat took a note (or had it already). A failure leaves the note
-/// for the next look.
-async fn note_taken(
-    node: &Upstream,
-    query: &str,
-    prefix: &str,
-    id: &str,
-    watch: &Watch,
-    note: &KeyedText,
-) -> bool {
-    let receipt = lifecycle::receipt_id(prefix, id, &note.key);
-    let body = json!({ "trigger": watch.text(), "receiptId": receipt, "text": note.text });
-    match rpc::query_and_wait(node, query, &body).await {
+/// Whether Node added the text to the turn it runs (or had done so). A failure
+/// leaves the text for the next look.
+async fn node_steers(node: &Upstream, id: &str, watch: &Watch, receipt: &str, text: &str) -> bool {
+    let body = json!({ "trigger": watch.text(), "receiptId": receipt, "text": text });
+    match rpc::query_and_wait(node, "pr-watch-steer", &body).await {
         Ok(taken) => taken == Value::Bool(true),
         Err(error) => {
-            eprintln!("[coc-server] pull request watch {id}: {query} failed: {error}");
+            eprintln!("[coc-server] pull request watch {id}: pr-watch-steer failed: {error}");
             false
         }
     }

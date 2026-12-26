@@ -5,6 +5,7 @@ use coc_native_core::store::process_ops::insert_process_json;
 use super::*;
 use crate::agent_catalog::Limit;
 use crate::chat_database::ChatDatabase;
+use crate::chat_delivery::ChatDelivery;
 use crate::live_config::LiveConfig;
 use crate::own_queues::QueueOptions;
 use crate::running_work::update;
@@ -27,7 +28,10 @@ impl Server {
         let config = Js::parse(config).unwrap();
         settings.open(&format!("{data_dir}/config.yaml"), Some(config)).unwrap();
         let stores = Stores {
-            chat_timers: Some(crate::chat_timers::ChatTimers::new(chats.clone(), None)),
+            chat_timers: Some(crate::chat_timers::ChatTimers::new(
+                chats.clone(),
+                ChatDelivery::new(chats.clone(), TaskQueues::new(chats.clone())),
+            )),
             queue: Some(TaskQueues::new(chats.clone())),
             chats: Some(chats),
             settings: Some(settings),

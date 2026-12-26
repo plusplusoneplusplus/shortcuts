@@ -127,6 +127,7 @@ describe.skipIf(recording)('CoC extension host conformance with the Copilot CLI'
     let golden: { cli: string; records: ProbeRecord[] };
     let coc: ProbeRecord[];
     let running: RunningCanvasExtensions | undefined;
+    let waiting: NodeJS.Timeout | undefined;
     let root: string;
 
     beforeAll(async () => {
@@ -171,14 +172,15 @@ describe.skipIf(recording)('CoC extension host conformance with the Copilot CLI'
             dataDir: path.join(root, 'data'), workspaces: [{ id: 'ws', rootPath: made.repo }],
             listMcpServers: async () => ({ servers: [] }),
             ephemeralQuery: async () => ({ answer: '' }),
-            send: async (_owner, _key, prompt) => {
-                const pending = turns.length;
-                setTimeout(() => void runTurn(prompt), 10);
-                return { messageId: 'message-2', turnIndex: pending, content: prompt };
-            },
         });
         const { store } = running;
         await running.addChat('conversation', 'ws');
+        // coc-server leaves what the extension says waiting in the chat; its turn runs here.
+        const stored = store.getProcess.bind(store);
+        waiting = setInterval(() => void (async () => {
+            const [message] = (await stored('conversation'))?.pendingMessages ?? [];
+            if (message && await store.removePendingMessage('conversation', message.id)) {await runTurn(message.content);}
+        })(), 10);
         vi.spyOn(store, 'getProcess').mockImplementation(async () => process() as never);
         const registrations = await running.hosts.session(owner);
         const { extensionKey } = registrations[0].extension;
@@ -191,12 +193,14 @@ describe.skipIf(recording)('CoC extension host conformance with the Copilot CLI'
         await agent.open(owner, extensionKey, { canvasId: 'probe', instanceId: 'i1' });
         await agent.invoke(owner, { instanceId: 'i1', actionName: 'rpc_probe' });
         await agent.invoke(owner, { instanceId: 'i1', actionName: 'send_and_wait', input: { prompt: 'ping' } });
+        clearInterval(waiting);
         await running.close();
         running = undefined;
         coc = readRecords(made.records);
     }, 60_000);
 
     afterAll(async () => {
+        clearInterval(waiting);
         await running?.close();
         if (root) fs.rmSync(root, { recursive: true, force: true });
     });
