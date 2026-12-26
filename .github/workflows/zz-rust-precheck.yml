@@ -48,6 +48,5 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           cd packages/coc-native/rust; bad=0
-          cargo test --locked -p coc-native-core --test branch_service --test sandboxes --test git_service --test forge_git_services --no-fail-fast 2>&1 | grep -E "^test |panicked|^error|left:|right:|differ" || bad=1
-          cargo test --locked -p coc-server --test git_service --no-fail-fast 2>&1 | grep -E "^test |panicked|^error|left:|right:|differ" || bad=1
+          cargo test --locked -p coc-native-core --test branch_service --test sandboxes --test forge_git_services --test notes_git --test git_rules --test server_git --test git_reads --no-fail-fast 2>&1 | grep -E "^test |panicked|^error|left:|right:|differ" || bad=1
           exit $bad
