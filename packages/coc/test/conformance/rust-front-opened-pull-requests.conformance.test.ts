@@ -11,7 +11,7 @@ import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
 import { AutomationService, ChatService, ProjectService } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
-import { TriggerStore } from '../../src/server/triggers/trigger-store';
+import { TriggerStore } from '../helpers/stores/trigger-store';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();

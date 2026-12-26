@@ -17,7 +17,7 @@ import * as path from 'path';
 import { SqliteProcessStore, getRepoDataPath } from '@plusplusoneplusplus/forge';
 import { startFilesServer } from '../without-node';
 import { rustFrontUnavailable } from '../targets';
-import { writeRepoPreferences } from '../../../src/server/preferences-handler';
+import { writeRepoPreferences } from '../../helpers/stores/preferences';
 import { safeRm } from '../../helpers/safe-rm';
 import { isWorkspaceWireRequest, workspaceRequest } from '../../helpers/workspace-rpc-request';
 import { isNotesFileUrl, notesRequest } from '../../helpers/notes-rpc-request';

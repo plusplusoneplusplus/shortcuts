@@ -11,10 +11,9 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as http from 'http';
-import { createRouter } from '../../src/server/shared/router';
+import { createRouter, type Route } from './helpers/test-routes';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import { gitServer } from './helpers/git-server';
-import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
 import { CommitChatBindingStore } from '@plusplusoneplusplus/coc-native';

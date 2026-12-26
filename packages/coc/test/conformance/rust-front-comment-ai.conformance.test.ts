@@ -11,7 +11,7 @@ import { pathToFileURL } from 'url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CommentService, encodeCommentId } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { CanvasStore } from '../../src/server/canvas/canvas-store';
+import { CanvasStore } from '../helpers/stores/canvas-store';
 import { addChat, ended } from './front-chats';
 import { oneServiceAnswer } from './front-parity';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';

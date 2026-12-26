@@ -13,7 +13,7 @@ import { ValueSchema, type Value } from '@bufbuild/protobuf/wkt';
 import { Code } from '@connectrpc/connect';
 import { createCocClient, createCocTransport, SettingScopeKind, SettingService, SettingSource } from '@plusplusoneplusplus/coc-api';
 import { ADMIN_SETTING_DEFINITIONS } from '@plusplusoneplusplus/coc-shared/coc';
-import { readPreferences, readRepoPreferences, writePreferences, writeRepoPreferences } from '../../src/server/preferences-handler';
+import { readPreferences, readRepoPreferences, writePreferences, writeRepoPreferences } from '../helpers/stores/preferences';
 import { createExecutionServer, type RustServer } from '../helpers/rust-server';
 import { safeRmSync } from '../helpers/safe-rm';
 

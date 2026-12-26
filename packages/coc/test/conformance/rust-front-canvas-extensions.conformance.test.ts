@@ -9,7 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { ChatService, FileService, RootKind, createCocClient, createCocTransport, recordDocumentId } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { generatedOwnerRoot, listGeneratedPackages, sessionWorkspacePath } from '@plusplusoneplusplus/coc-native';
-import { CanvasStore } from '../../src/server/canvas/canvas-store';
+import { CanvasStore } from '../helpers/stores/canvas-store';
 import { createCanvasExtensionOps } from '../../src/server/canvas-extensions/canvas-extension-ops';
 import { FrontCanvasExtensions } from '../../src/server/canvas-extensions/front-canvas-extensions';
 import { canvasExtensionsFrontRegistration } from '../../src/server/canvas-extensions/front-registration';

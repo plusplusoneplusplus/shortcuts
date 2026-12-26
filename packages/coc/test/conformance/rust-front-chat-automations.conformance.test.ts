@@ -11,10 +11,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { encodeAutomationId } from '@plusplusoneplusplus/coc-api';
 import { DocumentCollection, NativeCronStore, NativeDatabase, NativeWakeupStore, PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
-import { TriggerStore } from '../../src/server/triggers/trigger-store';
-import type { CronEntry } from '../../src/server/cron/cron-types';
-import type { WakeupEntry } from '../../src/server/cron/wakeup-types';
-import type { Trigger } from '../../src/server/triggers/trigger-types';
+import { TriggerStore } from '../helpers/stores/trigger-store';
+import type { CronEntry } from '../helpers/stores/cron-types';
+import type { WakeupEntry } from '../helpers/stores/wakeup-types';
+import type { Trigger } from '../helpers/stores/trigger-types';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();

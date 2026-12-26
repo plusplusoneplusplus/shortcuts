@@ -6,7 +6,7 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import type { DescService } from '@bufbuild/protobuf';
 import { ProjectService, RemoteServerKind, ServerService, createCocClient, createCocTransport, type Project } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { readRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
+import { readRepoGroup } from '@plusplusoneplusplus/coc-native';
 import { rustFrontUnavailable } from '../targets';
 import { startFilesServer } from '../without-node';
 

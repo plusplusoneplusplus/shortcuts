@@ -9,7 +9,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { recordDocumentId } from '@plusplusoneplusplus/coc-api';
-import { CanvasStore } from '../../src/server/canvas/canvas-store';
+import { CanvasStore } from '../helpers/stores/canvas-store';
 import { rustFrontUnavailable, type RustFront } from './targets';
 import { startWithoutNode } from './without-node';
 

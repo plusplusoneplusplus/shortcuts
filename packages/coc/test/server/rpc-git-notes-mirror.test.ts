@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, it, expect } from 'vitest';
 import { Code, ConnectError, createClient } from '@connectrpc/connect';
 import { createCocTransport, GitService } from '@plusplusoneplusplus/coc-api';
 import { getNotesRoot } from '../../src/server/notes/notes-paths';
-import { writeRepoPreferences } from '../../src/server/preferences-handler';
+import { writeRepoPreferences } from '../helpers/stores/preferences';
 import { createExecutionServer, type RustServer } from '../helpers/rust-server';
 import { safeRm } from '../helpers/safe-rm';
 

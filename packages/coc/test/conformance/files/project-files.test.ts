@@ -9,7 +9,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { FileService, RootKind, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
-import { createRepoGroup, readRepoGroup, projectFilesRoot } from '../../../src/server/workspaces/repo-group-workspace';
+import { createRepoGroup, readRepoGroup, projectFilesRoot } from '@plusplusoneplusplus/coc-native';
 import { wire } from '../../helpers/file-rpc';
 import { rustFrontUnavailable } from '../targets';
 import { startFilesServer } from '../without-node';

@@ -11,8 +11,8 @@ import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
 import { AutomationService, ProjectService } from '@plusplusoneplusplus/coc-api';
 import { NativeCronStore, NativeDatabase, NativeWakeupStore } from '@plusplusoneplusplus/coc-native';
-import type { CronEntry } from '../../src/server/cron/cron-types';
-import type { WakeupEntry } from '../../src/server/cron/wakeup-types';
+import type { CronEntry } from '../helpers/stores/cron-types';
+import type { WakeupEntry } from '../helpers/stores/wakeup-types';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();

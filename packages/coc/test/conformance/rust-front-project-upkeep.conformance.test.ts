@@ -12,7 +12,7 @@ import { createConnectTransport } from '@connectrpc/connect-node';
 import { ProjectService } from '@plusplusoneplusplus/coc-api';
 import { sidenoteFileName } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
-import { CanvasStore } from '../../src/server/canvas/canvas-store';
+import { CanvasStore } from '../helpers/stores/canvas-store';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();

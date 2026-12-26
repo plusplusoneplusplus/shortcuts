@@ -33,7 +33,7 @@ import { createFixedQueueRuntimeConfig } from '../../src/server/queue/queue-runt
 import type { WorkspaceDirectory } from '../../src/server/servers/workspace-directory';
 import { skillsFrontRegistration } from '../../src/server/skills/front-registration';
 import { projectClonesFrontRegistration } from '../../src/server/workspaces/front-registration';
-import { createRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
+import { createRepoGroup } from '@plusplusoneplusplus/coc-native';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { defaultsInNode } from '../helpers/rust-switches';
 import { builtCocServer, rustFrontUnavailable } from './targets';

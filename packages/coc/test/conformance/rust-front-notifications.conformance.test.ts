@@ -10,7 +10,7 @@ import { pathToFileURL } from 'url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createCocClient, createCocTransport, ProjectService } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { mutateRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
+import { mutateRepoGroup } from '@plusplusoneplusplus/coc-native';
 import { addChat } from './front-chats';
 import { openBoth, until, type Stream, type Transport } from './front-streams';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';

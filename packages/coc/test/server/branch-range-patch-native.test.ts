@@ -5,9 +5,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
-import { createRouter } from '../../src/server/shared/router';
+import { createRouter, type Route } from './helpers/test-routes';
 import { createMockProcessStore } from './helpers/mock-process-store';
-import type { Route } from '../../src/server/types';
 
 /** Lines of a file's diff sent unless the full diff is asked for. */
 const DIFF_LINE_LIMIT = 100_000;

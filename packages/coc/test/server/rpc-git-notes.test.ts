@@ -12,7 +12,7 @@ import { getRepoDataPath } from '@plusplusoneplusplus/forge';
 import { execGitAsync } from '@plusplusoneplusplus/coc-native';
 import { closeGitServers, gitServer } from './helpers/git-server';
 import type { RustServer } from '../helpers/rust-server';
-import { readRepoPreferences, writeRepoPreferences } from '../../src/server/preferences-handler';
+import { readRepoPreferences, writeRepoPreferences } from '../helpers/stores/preferences';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import { safeRm } from '../helpers/safe-rm';
 

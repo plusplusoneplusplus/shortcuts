@@ -13,7 +13,7 @@ import {
     turnToProto,
     type TurnInput,
 } from '@plusplusoneplusplus/coc-api';
-import { processFromChat } from '../../../src/server/rpc/chat-detail';
+import { processFromChat } from '../../helpers/chat-detail';
 import { chatDetailToProto, chatMetadataToProto } from '../../helpers/chat-to-proto';
 
 type ProcessJson = Record<string, any>;

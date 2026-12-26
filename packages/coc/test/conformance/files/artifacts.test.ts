@@ -9,7 +9,7 @@ import * as path from 'node:path';
 import {
     DocumentKind, FileService, RootKind, SettingScopeKind, SettingService, createCocClient, createCocTransport, parseDocumentId, recordDocumentId as recordPath,
 } from '@plusplusoneplusplus/coc-api';
-import { CanvasStore } from '../../../src/server/canvas/canvas-store';
+import { CanvasStore } from '../../helpers/stores/canvas-store';
 import { rustFrontUnavailable } from '../targets';
 import { startFilesServer } from '../without-node';
 

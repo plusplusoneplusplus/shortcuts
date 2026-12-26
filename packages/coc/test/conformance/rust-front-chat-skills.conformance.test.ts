@@ -24,7 +24,7 @@ import { GLOBAL_SKILLS_PLUGIN_ID, getPluginService } from '../../src/server/plug
 import { saveSandboxPluginSnapshot } from '../../src/server/sandboxes/sandbox-plugins';
 import { readSkillFolderConfig } from '../../src/server/skills/skill-ops';
 import { skillsFrontRegistration } from '../../src/server/skills/front-registration';
-import { createRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
+import { createRepoGroup } from '@plusplusoneplusplus/coc-native';
 import { builtCocServer, rustFrontUnavailable } from './targets';
 
 const why = rustFrontUnavailable();

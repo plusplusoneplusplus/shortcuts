@@ -14,8 +14,8 @@ import { createConnectTransport } from '@connectrpc/connect-node';
 import { AutomationService, ProjectService } from '@plusplusoneplusplus/coc-api';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
-import { TriggerStore } from '../../src/server/triggers/trigger-store';
-import type { Trigger } from '../../src/server/triggers/trigger-types';
+import { TriggerStore } from '../helpers/stores/trigger-store';
+import type { Trigger } from '../helpers/stores/trigger-types';
 import { GITHUB_TOKEN, startFakeGitHub, type FakePull } from '../helpers/fake-github';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 

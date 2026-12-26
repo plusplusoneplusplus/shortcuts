@@ -7,7 +7,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { SqliteProcessStore, type ProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { startFrontBesideStandIn, type StandInFront } from '../conformance/targets';
-import { CanvasStore } from '../../src/server/canvas/canvas-store';
+import { CanvasStore } from './stores/canvas-store';
 import { FrontCanvasExtensions, type CanvasExtensionRuntime, type FrontCanvasExtensionDeps } from '../../src/server/canvas-extensions/front-canvas-extensions';
 import type { CanvasExtensionOwner } from '../../src/server/canvas-extensions/host-callbacks';
 import { canvasExtensionsFrontRegistration } from '../../src/server/canvas-extensions/front-registration';

@@ -7,8 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadCommitShowPatch } from '@plusplusoneplusplus/coc-native';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import { withGitRpc } from './helpers/git-rpc';
-import type { Route } from '../../src/server/types';
-import { createRouter } from '../../src/server/shared/router';
+import { type Route, createRouter } from './helpers/test-routes';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import { forgetGitReads } from '@plusplusoneplusplus/coc-native';
 

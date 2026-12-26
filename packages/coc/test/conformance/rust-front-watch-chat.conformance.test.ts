@@ -15,7 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
 import { SettingScopeKind, SettingService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { createBotControlMetadata } from '../../src/server/messaging/bot-control-metadata';
+import { createBotControlMetadata } from '../helpers/stores/bot-control-metadata';
 import { CHATS, addChat, at, ended, iso, reply, type Loose } from './front-chats';
 import { expectLogged, loggedUpdates } from './answer-log';
 import { openBoth, overHttp, until, type Stream, type Transport } from './front-streams';

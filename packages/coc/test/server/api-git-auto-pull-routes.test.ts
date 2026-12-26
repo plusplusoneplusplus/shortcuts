@@ -13,10 +13,9 @@ import { fromJson } from '@bufbuild/protobuf';
 import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import { createCocClient, createCocTransport, SettingScopeKind, SettingService } from '@plusplusoneplusplus/coc-api';
 import { writeAutoPullState } from '@plusplusoneplusplus/coc-native';
-import { createRouter } from '../../src/server/shared/router';
+import { createRouter, type Route } from './helpers/test-routes';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import { closeGitServers, gitServer } from './helpers/git-server';
-import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import { safeRm } from '../helpers/safe-rm';
 

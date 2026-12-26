@@ -1,8 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import * as http from 'http';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { createRouter } from '../../src/server/shared/router';
-import type { Route } from '../../src/server/types';
+import { createRouter, type Route } from './helpers/test-routes';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import { gitServer } from './helpers/git-server';

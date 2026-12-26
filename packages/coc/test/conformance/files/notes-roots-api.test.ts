@@ -23,7 +23,7 @@ import * as path from 'path';
 import { SqliteProcessStore, getRepoDataPath } from '@plusplusoneplusplus/forge';
 import { startFilesServer } from '../without-node';
 import { rustFrontUnavailable } from '../targets';
-import { writeRepoPreferences, readRepoPreferences } from '../../../src/server/preferences-handler';
+import { writeRepoPreferences, readRepoPreferences } from '../../helpers/stores/preferences';
 import { safeRm } from '../../helpers/safe-rm';
 import { MAX_ADDITIONAL_NOTES_ROOTS } from '@plusplusoneplusplus/coc-native';
 import { isWorkspaceWireRequest, workspaceRequest } from '../../helpers/workspace-rpc-request';

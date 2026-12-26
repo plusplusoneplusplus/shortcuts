@@ -11,11 +11,9 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as http from 'http';
 import * as path from 'path';
-import { createRouter } from '../../src/server/shared/router';
-import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { createRouter, type Route } from './helpers/test-routes';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import { forgetGitReads } from '@plusplusoneplusplus/coc-native';
-import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 
 function get(url: string): Promise<{ status: number; json: () => any }> {
@@ -102,7 +100,6 @@ describe('GET /api/workspaces/:id/git/changes/files/*/content', () => {
             { id: WS_B, name: 'B', rootPath: repoB.root },
         ]);
         const routes: Route[] = [];
-        registerApiRoutes(routes, store);
         registerGitRestRoutes(routes, { store: store });
         server = http.createServer(createRouter({ routes }));
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));

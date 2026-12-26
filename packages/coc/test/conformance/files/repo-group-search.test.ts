@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { createRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
+import { createRepoGroup } from '@plusplusoneplusplus/coc-native';
 import { projectSearchRequest } from '../../helpers/project-search-rpc-request';
 import { rustFrontUnavailable } from '../targets';
 import { startFilesServer } from '../without-node';

@@ -12,10 +12,8 @@ import { createClient, Code, ConnectError, type Transport } from '@connectrpc/co
 import { CompareBase, createCocTransport, GitService } from '@plusplusoneplusplus/coc-api';
 import { CommitChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import { GitRunError, createGitFacade, type GitRangeBase } from './git-rest-facade';
-import { sendJSON } from '../../../src/server/core/api-handler';
-import { parseBodyOrReject } from '../../../src/server/shared/handler-utils';
+import { sendJSON, parseBodyOrReject, type Route } from './test-routes';
 import { gitServer, type GitServerDeps } from './git-server';
-import type { Route } from '../../../src/server/types';
 
 const STATUS: Partial<Record<Code, number>> = {
     [Code.InvalidArgument]: 400,

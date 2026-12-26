@@ -4,11 +4,10 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
 import { execFileSync } from 'child_process';
-import { createRouter } from '../../src/server/shared/router';
+import { createRouter, type Route } from './helpers/test-routes';
 import { registerApiTestRoutes } from '../helpers/api-routes-with-messages';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import { closeGitServers } from './helpers/git-server';
-import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 
 function request(

@@ -7,8 +7,8 @@ import { Code } from '@connectrpc/connect';
 import { ProjectService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { followProjectArtifacts, isArtifactsFolderMissing } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { CanvasStore } from '../../../src/server/canvas/canvas-store';
-import { createRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
+import { CanvasStore } from '../../helpers/stores/canvas-store';
+import { createRepoGroup } from '@plusplusoneplusplus/coc-native';
 import { rustFrontUnavailable } from '../targets';
 import { startFilesServer } from '../without-node';
 

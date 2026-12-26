@@ -5,12 +5,10 @@ import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
 import type { AddressInfo } from 'net';
-import { createRouter } from '../../src/server/shared/router';
-import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { createRouter, type Route } from './helpers/test-routes';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import { forgetGitReads } from '@plusplusoneplusplus/coc-native';
 import type { WorkingTreeFileContent } from '@plusplusoneplusplus/coc-native';
-import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 
 /** A side past this many bytes is flagged `tooLarge`. */
@@ -123,7 +121,6 @@ describe('commit and branch-range full-text diff content', () => {
             { id: 'ws-c', name: 'C', rootPath: c.root },
         ]);
         const routes: Route[] = [];
-        registerApiRoutes(routes, store);
         registerGitRestRoutes(routes, { store: store });
         server = http.createServer(createRouter({ routes }));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));

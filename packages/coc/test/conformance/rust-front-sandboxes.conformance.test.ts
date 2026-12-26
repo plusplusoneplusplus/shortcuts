@@ -11,7 +11,7 @@ import { fromBinary, fromJson, fromJsonString, toBinary, toJsonString } from '@b
 import { createCocClient, createCocTransport, SandboxService, SettingScopeKind, SettingService } from '@plusplusoneplusplus/coc-api';
 import { DocumentCollection, createRepoGroup } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
-import { CanvasStore } from '../../src/server/canvas/canvas-store';
+import { CanvasStore } from '../helpers/stores/canvas-store';
 import { expectLogged, loggedAnswer } from './answer-log';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 

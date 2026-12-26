@@ -18,7 +18,7 @@ import { getBundledSkillsPath, SqliteProcessStore } from '@plusplusoneplusplus/f
 import { PluginService } from '../../src/server/plugins';
 import { pluginSnapshotForSandbox } from '../../src/server/sandboxes/sandbox-plugin-snapshot';
 import { projectExtensionsForSandbox } from '../../src/server/workspaces/project-extensions';
-import { mutateRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
+import { mutateRepoGroup } from '@plusplusoneplusplus/coc-native';
 import { addChat } from './front-chats';
 import { overHttp, type Stream } from './front-streams';
 import { rustFrontUnavailable, type RustFront } from './targets';

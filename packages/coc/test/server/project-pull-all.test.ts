@@ -10,7 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { Code, ConnectError, createClient } from '@connectrpc/connect';
 import { createCocTransport, GitService } from '@plusplusoneplusplus/coc-api';
-import { createRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
+import { createRepoGroup } from '@plusplusoneplusplus/coc-native';
 import { createExecutionServer, type RustServer } from '../helpers/rust-server';
 import { safeRm } from '../helpers/safe-rm';
 

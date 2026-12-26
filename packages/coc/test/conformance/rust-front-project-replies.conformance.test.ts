@@ -10,7 +10,7 @@ import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { SqliteProcessStore, type AIProcess, type ConversationTurn } from '@plusplusoneplusplus/forge';
 import { delegatedReviewReceipt } from '@plusplusoneplusplus/coc-native';
-import { DelegatedJobStore, type DelegatedJob } from '../../src/server/delegation/delegated-job-store';
+import { DelegatedJobStore, type DelegatedJob } from '../helpers/stores/delegated-job-store';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();

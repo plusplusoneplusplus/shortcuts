@@ -6,9 +6,7 @@ import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createRouter } from '../../src/server/shared/router';
-import { registerApiRoutes } from '../../src/server/core/api-handler';
-import type { Route } from '../../src/server/types';
+import { createRouter, type Route } from './helpers/test-routes';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
 import { gitRun, withGitRpc } from './helpers/git-rpc';
@@ -33,7 +31,6 @@ describe('GitService.Run stage/unstage with several paths', () => {
         store = createMockProcessStore({ initialWorkspaces: [{ id: 'ws-1', name: 'project-a', rootPath: repo }] });
 
         const routes: Route[] = [];
-        registerApiRoutes(routes, store);
 
         server = http.createServer(withGitRpc(createRouter({ routes }), { store }));
         await new Promise<void>((resolve) => {

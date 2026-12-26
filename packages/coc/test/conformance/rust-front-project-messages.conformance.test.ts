@@ -12,10 +12,10 @@ import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
 import { ProjectService } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
-import { DelegatedJobStore } from '../../src/server/delegation/delegated-job-store';
+import { DelegatedJobStore } from '../helpers/stores/delegated-job-store';
 import { openPeer } from '../helpers/peers';
 import { createProjectMessages } from '../../src/server/peers/project-messages';
-import { mutateRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
+import { mutateRepoGroup } from '@plusplusoneplusplus/coc-native';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();

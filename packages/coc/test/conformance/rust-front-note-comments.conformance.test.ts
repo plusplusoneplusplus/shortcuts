@@ -10,7 +10,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { getRepoDataPath, SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { writeRepoPreferences } from '../../src/server/preferences-handler';
+import { writeRepoPreferences } from '../helpers/stores/preferences';
 import { encodeRootPath } from '@plusplusoneplusplus/coc-native';
 import { commentsUrl, commentUrl, commentActionUrl } from '../helpers/comment-urls';
 import { commentRequest } from '../helpers/comment-rpc-request';

@@ -13,7 +13,7 @@ import {
     ChatSchema, QueueTaskSchema, chatIdOfQueueTask, scopeOf, taskIdOfChat,
     type ChatService, type Queue, type QueueTask,
 } from '@plusplusoneplusplus/coc-api';
-import { queueItemRow, queueStatsRest, queueTaskRow } from '../../src/server/rpc/queue-messages';
+import { queueItemRow, queueStatsRest, queueTaskRow } from './queue-messages';
 
 type Row = Record<string, unknown>;
 const jsonClean = (value: unknown): JsonObject => JSON.parse(JSON.stringify(value ?? {})) as JsonObject;

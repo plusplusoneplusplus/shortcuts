@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
-import { CanvasStore } from '../../src/server/canvas/canvas-store';
+import { CanvasStore } from '../helpers/stores/canvas-store';
 import { commentsUrl, commentUrl, commentActionUrl } from '../helpers/comment-urls';
 import { commentRequest } from '../helpers/comment-rpc-request';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
