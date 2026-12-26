@@ -104,6 +104,8 @@ struct Shared {
     now: fn() -> f64,
     /// Set once Node is healthy; no clock runs before.
     node: OnceLock<Upstream>,
+    /// Whether the watches are on: `None` until they started.
+    known: tokio::sync::watch::Sender<Option<bool>>,
     judge: OnceLock<Judge>,
     clocks: Clocks<String>,
     /// The watches being looked at.
@@ -210,6 +212,7 @@ impl PrWatches {
             delivery,
             now,
             node,
+            known: tokio::sync::watch::Sender::new(None),
             judge,
             clocks,
             ticking: Mutex::default(),
@@ -311,6 +314,7 @@ impl PrWatches {
         // Before the rows are read: a change from now on sets its own clock.
         let _ = self.0.judge.set(judge);
         let _ = self.0.node.set(node);
+        self.0.known.send_replace(Some(true));
         let now = (self.0.now)();
         let read = self.0.chats.transaction(move |database| {
             trigger::ensure_table(database)?;
@@ -471,6 +475,15 @@ impl PrWatches {
     /// Whether the clocks are started.
     pub fn on(&self) -> bool {
         self.0.node.get().is_some()
+    }
+
+    /// Whether the watches are on, once they started; waits up to `limit` for
+    /// that after a start. `None`: not within it.
+    pub async fn known_on(&self, limit: std::time::Duration) -> Option<bool> {
+        let mut known = self.0.known.subscribe();
+        let said = known.wait_for(Option::is_some);
+        let said = tokio::time::timeout(limit, async { said.await.map(|on| *on) }).await;
+        said.ok()?.ok().flatten()
     }
 
     /// Watch a pull request for the chat that owns it. The chat's watch on it is

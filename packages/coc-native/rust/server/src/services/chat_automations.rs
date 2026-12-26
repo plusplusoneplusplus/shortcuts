@@ -76,7 +76,7 @@ impl ChatAutomations {
         workspaces: Option<Vec<String>>,
         chat: String,
     ) -> Result<Vec<Automation>, Answer> {
-        let (timers, watching) = (self.timers.on(), self.watches.on());
+        let (timers, watching) = (self.timers_on().await?, self.watches_on().await?);
         self.read(move |database| {
             let scopes = match workspaces {
                 Some(ids) => ids.into_iter().map(Some).collect(),
@@ -133,7 +133,8 @@ impl ChatAutomations {
 
     async fn find(&self, workspace: &str, key: &str, id: &str) -> Result<Found, Answer> {
         let own = key.to_owned();
-        let on = if own.starts_with(WATCH) { self.watches.on() } else { self.timers.on() };
+        let on =
+            if own.starts_with(WATCH) { self.watches_on().await? } else { self.timers_on().await? };
         if !on {
             return Err(not_found(id));
         }
@@ -204,7 +205,7 @@ impl ChatAutomations {
 
     /// A pull request watch for a chat, or with `run_once` a one-time fix.
     pub async fn create(&self, req: CreateAutomationRequest) -> Result<Automation, Answer> {
-        if !self.watches.on() {
+        if !self.watches_on().await? {
             let why = "pull request watches are off on this server";
             return Err(ConnectError::new(Code::Unimplemented, why).into());
         }
@@ -250,6 +251,32 @@ impl ChatAutomations {
         };
         removed.map_err(|error| failed("deleting the chat's automation", error))
     }
+}
+
+/// How long a read waits after a start for Node to say whether chat timers
+/// are on, and for the pull request watches to start.
+const KNOWN_WITHIN: std::time::Duration = std::time::Duration::from_secs(20);
+
+impl ChatAutomations {
+    /// Whether crons and wake-ups are on. Right after a start Node may not have
+    /// said yet: that waits, and is an error past [`KNOWN_WITHIN`], never an
+    /// empty list.
+    async fn timers_on(&self) -> Result<bool, Answer> {
+        self.timers.known_on(KNOWN_WITHIN).await.ok_or_else(|| {
+            not_ready("Node has not said whether chat crons and wake-ups are on")
+        })
+    }
+
+    /// Whether the pull request watches are on (see [`Self::timers_on`]).
+    async fn watches_on(&self) -> Result<bool, Answer> {
+        (self.watches.known_on(KNOWN_WITHIN).await)
+            .ok_or_else(|| not_ready("the pull request watches have not started"))
+    }
+}
+
+fn not_ready(why: &str) -> Answer {
+    let why = format!("the chats' automations are not ready: {why} ({}s after the call)", KNOWN_WITHIN.as_secs());
+    ConnectError::new(Code::Unavailable, why).into()
 }
 
 fn not_found(id: &str) -> Answer {
