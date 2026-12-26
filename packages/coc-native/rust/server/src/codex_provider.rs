@@ -23,6 +23,11 @@
 //!   events go into the chat's live turn, the idle and wall-clock timers stop
 //!   it with Node's messages, a stop interrupts it (`Request aborted`), a
 //!   message steers it (`turn/steer`).
+//! - CoC gives a thread's result, a project's answer or another message of its
+//!   own only after the turn. So while the agent only waits in `wait_agent`,
+//!   with none of its own sub-agents running, a message of the server's own
+//!   that waits in the chat, or comes, steers [`END_TURN`] in once per wait
+//!   (`Waiting`): the wait ends, then the turn, then the message has its turn.
 //! - Every command Codex asks about is screened layer by layer
 //!   ([`Guard::check_wrapped`]); without the guard all are declined, as Node's
 //!   client does without a handler.
@@ -40,7 +45,7 @@
 
 pub mod clients;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -60,10 +65,12 @@ use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::skills::effective::find_effective_skills_folder;
 use serde_json::{json, Map, Value};
-use tokio::sync::mpsc;
+use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinSet;
 
 use crate::chat_database::ChatDatabase;
+use crate::chat_delivery::has_server_message;
 use crate::chat_turns::{
     CocTools, CompactError, Compaction, Event, Links, Prepared, Provider, Reply, Settings, Steer,
 };
@@ -81,6 +88,11 @@ use clients::{CodexClients, Lease};
 pub const USAGE_POLL: Duration = Duration::from_millis(3000);
 /// How long a call of a CoC tool may take (Node's `CODEX_LLM_TOOLS_TIMEOUT_SEC`).
 const TOOL_TIMEOUT_SEC: u64 = 31_536_000;
+/// What a turn that only waits is told when a message of the server's own
+/// waits for it. The message itself comes after the turn, as always.
+pub const END_TURN: &str =
+    "A message for this chat has arrived (a thread result, a project answer \
+     or another message from CoC). CoC delivers it when you end your turn. End your turn now.";
 /// The switch, for messages.
 const SWITCH: &str = "COC_TURN_OWNER_CODEX=server";
 /// Variables a provider's process never gets: the owner switches are this
@@ -370,11 +382,78 @@ struct Turn<'a> {
     thread: Option<String>,
     rollout: Option<Rollout>,
     tools_told: bool,
+    chats: ChatDatabase,
+    chat: String,
+    waiting: Waiting,
+}
+
+/// What the agent of a turn waits for, from the turn's items: its `wait_agent`
+/// call that runs, if any, and Codex's own sub-agents that run.
+#[derive(Default)]
+struct Waiting {
+    /// A running wait for no agents named (`collaboration/wait_agent`).
+    wait: bool,
+    /// By thread id. One whose end the turn does not see counts as running.
+    agents: HashSet<String>,
+    /// [`END_TURN`] went in during this wait.
+    told: bool,
+}
+
+impl Waiting {
+    /// Take in one app-server event (exec JSON text); whether it changed
+    /// what the agent waits for.
+    fn see(&mut self, event: &str) -> bool {
+        if !event.contains("collabAgentToolCall") && !event.contains("subAgentActivity") {
+            return false;
+        }
+        let Ok(event) = serde_json::from_str::<Value>(event) else { return false };
+        let item = &event["item"];
+        let started = match event["type"].as_str() {
+            Some("item.started") => true,
+            Some("item.completed") => false,
+            _ => return false,
+        };
+        let agent = item["agentThreadId"].as_str().map(str::to_owned);
+        let named = || {
+            let ids = item["receiverThreadIds"].as_array().into_iter().flatten();
+            ids.filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>()
+        };
+        match (item["type"].as_str(), item["tool"].as_str(), item["kind"].as_str()) {
+            // A wait for agents it names waits for its own: it is left alone.
+            (Some("collabAgentToolCall"), Some("wait"), _) => {
+                let wait = started && named().is_empty();
+                if wait != self.wait {
+                    (self.wait, self.told) = (wait, false);
+                }
+                true
+            }
+            (Some("collabAgentToolCall"), Some("spawnAgent"), _) if !started => {
+                self.agents.extend(named());
+                true
+            }
+            (Some("subAgentActivity"), _, Some("started" | "interacted")) if !started => {
+                self.agents.extend(agent);
+                true
+            }
+            (Some("subAgentActivity"), _, Some("completed" | "interrupted")) if !started => {
+                agent.is_some_and(|agent| self.agents.remove(&agent))
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether the agent only waits, for nothing of its own, and was not told
+    /// to end its turn in this wait yet.
+    fn only_waits(&self) -> bool {
+        self.wait && self.agents.is_empty() && !self.told
+    }
 }
 
 impl Turn<'_> {
     async fn follow(&mut self, outputs: &mut mpsc::Receiver<Out>, links: Links) -> End {
         let Links { mut steers, cancel, .. } = links;
+        let mut server_messages = self.chats.server_messages();
+        let mut listening = true;
         let (answers, mut answered) = mpsc::unbounded_channel::<(u64, bool)>();
         let mut usage =
             tokio::time::interval_at(tokio::time::Instant::now() + USAGE_POLL, USAGE_POLL);
@@ -403,6 +482,15 @@ impl Turn<'_> {
                 }
                 Some((approval, allow)) = answered.recv() => {
                     self.handle.answer(approval, allow);
+                    continue;
+                }
+                heard = server_messages.recv(), if listening => {
+                    match heard {
+                        Ok(chat) if chat != self.chat => {}
+                        Err(RecvError::Closed) => listening = false,
+                        // One that was missed may be this chat's.
+                        Ok(_) | Err(RecvError::Lagged(_)) => self.end_wait().await,
+                    }
                     continue;
                 }
                 _ = usage.tick() => {
@@ -455,9 +543,30 @@ impl Turn<'_> {
                     return End::Done { response, token_usage };
                 }
                 Out::Error { message, .. } => return End::Failed(message),
-                Out::Event { .. } | Out::Inventory | Out::Chunk(_) | Out::Tool(_) | Out::Ping => {}
+                Out::Event { event, .. } => {
+                    if self.waiting.see(&event) {
+                        self.end_wait().await;
+                    }
+                }
+                Out::Inventory | Out::Chunk(_) | Out::Tool(_) | Out::Ping => {}
             }
         }
+    }
+
+    /// The one check, when the agent's wait changes or a message of the
+    /// server's own comes: if the agent only waits and such a message waits in
+    /// the chat, tell it to end its turn, once per wait. A turn that does not
+    /// take it has ended anyway, and the message has its turn as usual.
+    async fn end_wait(&mut self) {
+        if !self.waiting.only_waits() || !has_server_message(&self.chats, &self.chat).await {
+            return;
+        }
+        self.waiting.told = true;
+        let (client, thread) = (self.lease.client(), self.thread.clone());
+        let (taken, _) = oneshot::channel();
+        let message = Steer { text: END_TURN.into(), attachments: Vec::new(), taken };
+        // As a user's message: Codex may end the turn at once.
+        tokio::spawn(steer(client, thread, message, self.wsl.clone()));
     }
 
     /// The rollout's usage and compactions so far.
@@ -636,6 +745,9 @@ impl CodexProvider {
             thread: session.clone(),
             rollout,
             tools_told: false,
+            chats: self.chats.clone(),
+            chat: turn.ask.turn.process_id.clone(),
+            waiting: Waiting::default(),
         };
         let end = run.follow(&mut outputs, links).await;
         // The written reply has settled once the outputs end.

@@ -20,6 +20,7 @@ use coc_base::store_owner::StoreId;
 use coc_native_core::sqlite::{Database, Error, Value as SqlValue};
 use coc_native_core::store::schema;
 use serde_json::Value;
+use tokio::sync::broadcast;
 
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::turn_writes::LiveTurns;
@@ -43,6 +44,18 @@ pub struct ChatDatabase {
     /// The turns this process writes to it as they stream (`turn_writes`).
     live: LiveTurns,
     warmth: Warmth,
+    server_messages: ServerMessages,
+}
+
+/// Says the id of each chat that a message of the server's own now waits in
+/// (`chat_delivery`), for the turn that runs in it (`codex_provider`).
+#[derive(Clone)]
+struct ServerMessages(broadcast::Sender<String>);
+
+impl Default for ServerMessages {
+    fn default() -> Self {
+        Self(broadcast::Sender::new(64))
+    }
 }
 
 #[derive(Default)]
@@ -77,6 +90,17 @@ impl ChatDatabase {
     /// Which chats' agents wait for the next message.
     pub fn warmth(&self) -> &Warmth {
         &self.warmth
+    }
+
+    /// A message of the server's own now waits in `chat`.
+    pub fn tell_server_message(&self, chat: &str) {
+        // An error means that nobody listens.
+        let _ = self.server_messages.0.send(chat.to_owned());
+    }
+
+    /// The chats that a message of the server's own waits in, from now on.
+    pub fn server_messages(&self) -> broadcast::Receiver<String> {
+        self.server_messages.0.subscribe()
     }
 
     /// The data directory the open database is in.

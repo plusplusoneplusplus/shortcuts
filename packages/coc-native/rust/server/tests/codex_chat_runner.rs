@@ -21,14 +21,14 @@ use axum::Router;
 use bytes::Bytes;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::store::process_ops::{
-    append_turn, get_process_head_json, get_turns_json, insert_process_json,
-    register_workspace_json,
+    append_turn, edit_pending_messages, get_process_head_json, get_turns_json, insert_process_json,
+    register_workspace_json, PendingMessageEdit,
 };
 use coc_server::agent_tools::AgentTools;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::chat_runner::ChatTurns;
 use coc_server::chat_turns::Provider;
-use coc_server::codex_provider::{CodexLaunch, CodexProvider};
+use coc_server::codex_provider::{CodexLaunch, CodexProvider, END_TURN};
 use coc_server::internal::Registry;
 use coc_server::rpc::Upstream;
 use coc_server::turn_prompt::TurnPrompt;
@@ -354,6 +354,54 @@ impl Setup {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     }
+
+    /// A thread's result waiting in the chat, as `chat_delivery` stores a
+    /// message of the server's own; with `tell`, it says so as it does.
+    fn server_message(&self, receipt: &str, tell: bool) {
+        let message = json!({
+            "id": receipt, "relayRequestId": receipt, "content": format!("Result {receipt}"),
+            "createdAt": "2026-01-01T00:02:00.000Z", "mode": "ask",
+        });
+        let append = PendingMessageEdit::Append(&message.to_string());
+        edit_pending_messages(&self.chats.get().unwrap(), "chat", append).unwrap();
+        if tell {
+            self.chats.tell_server_message("chat");
+        }
+    }
+
+    /// The ids of the messages that wait in the chat.
+    fn waiting(&self) -> Vec<String> {
+        let chat = get_process_head_json(&self.chats.get().unwrap(), "chat", true).unwrap();
+        let chat: Value = serde_json::from_str(&chat.unwrap()).unwrap();
+        let waiting = chat["pendingMessages"].as_array().cloned().unwrap_or_default();
+        waiting.iter().map(|message| message["id"].as_str().unwrap().to_owned()).collect()
+    }
+
+    /// How many times Codex was steered.
+    fn steers(&self) -> usize {
+        self.log().lines().filter(|line| line.starts_with("turn/steer")).count()
+    }
+
+    /// Until the agent waits in `wait_agent`, as the chat's live turn shows.
+    async fn in_wait(&self) {
+        loop {
+            let live = self.chats.live_turns().get("chat");
+            if live.is_some_and(|live| live.live().to_json().contains("read_agent")) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    /// The turn was told to end, once, and the person's messages do not show it.
+    fn told_once(&self) {
+        let end = self.end();
+        assert_eq!(end["outcome"], "done", "{end}");
+        assert_eq!(end["response"], format!("steered: {END_TURN}"), "{end}");
+        assert_eq!(self.steers(), 1, "{}", self.log());
+        let shown = serde_json::to_string(&self.turns()).unwrap();
+        assert!(!shown.contains("End your turn now"), "{shown}");
+    }
 }
 
 macro_rules! setup {
@@ -533,4 +581,71 @@ async fn nothing_is_added_when_the_stopped_reply_was_not_writing() {
         assert_eq!(sent.len(), 2, "{sent:?}");
         assert!(!sent[1].contains("stopped_reply"), "{first}: {}", sent[1]);
     }
+}
+
+#[tokio::test]
+async fn a_result_that_comes_while_codex_only_waits_tells_it_to_end_its_turn() {
+    let setup = setup!("please wait_agent");
+    let setup = &setup;
+    setup
+        .run(|_| async move {
+            setup.in_wait().await;
+            setup.server_message("result-1", true);
+        })
+        .await;
+    setup.told_once();
+    // The result itself still waits for its own turn, once.
+    assert_eq!(setup.waiting(), ["result-1"]);
+}
+
+#[tokio::test]
+async fn a_result_that_waits_when_codex_starts_to_wait_tells_it_to_end_its_turn() {
+    let setup = setup!("please wait_agent");
+    setup.server_message("result-1", false);
+    setup.run(|_| async {}).await;
+    setup.told_once();
+    assert_eq!(setup.waiting(), ["result-1"]);
+}
+
+#[tokio::test]
+async fn a_wait_for_its_own_running_sub_agent_is_left_alone() {
+    let setup = setup!("please subagent then wait_agent");
+    let setup = &setup;
+    setup
+        .run(|_| async move {
+            setup.in_wait().await;
+            setup.server_message("result-1", true);
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            setup.call("stop", json!({ "processId": "chat" })).await;
+        })
+        .await;
+    assert_eq!(setup.end()["outcome"], "cancelled");
+    assert_eq!(setup.steers(), 0, "{}", setup.log());
+    assert_eq!(setup.waiting(), ["result-1"]);
+}
+
+#[tokio::test]
+async fn two_results_in_one_wait_tell_it_once_and_both_still_wait() {
+    let setup = setup!("please wait_agent");
+    let setup = &setup;
+    setup
+        .run(|_| async move {
+            setup.in_wait().await;
+            setup.server_message("result-1", true);
+            setup.server_message("result-2", true);
+        })
+        .await;
+    setup.told_once();
+    assert_eq!(setup.waiting(), ["result-1", "result-2"]);
+}
+
+#[tokio::test]
+async fn a_turn_that_ended_before_it_was_told_ends_as_it_did() {
+    let setup = setup!("please wait_agent, then give up");
+    setup.server_message("result-1", false);
+    setup.run(|_| async {}).await;
+    let end = setup.end();
+    assert_eq!(end["outcome"], "done", "{end}");
+    assert_eq!(end["response"], "gave up", "{end}");
+    assert_eq!(setup.waiting(), ["result-1"]);
 }
