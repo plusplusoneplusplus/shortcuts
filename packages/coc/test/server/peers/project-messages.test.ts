@@ -201,9 +201,11 @@ describe('messages between projects on two servers', () => {
         const watch = setInterval(() => mark(`home status ${JSON.stringify(home.channel.status())}`), 250);
         try {
             mark('closing arm');
+            require('fs').appendFileSync(require('path').join(require('os').tmpdir(), 'pm-diag.log'), `CLOSING ARM ${new Date().toISOString()}\n`);
             const oldPort = new URL(arm.url).port;
             await arm.close();
             mark('arm closed');
+            require('fs').appendFileSync(require('path').join(require('os').tmpdir(), 'pm-diag.log'), `ARM CLOSED ${new Date().toISOString()}\n`);
             let newPort = '0';
             const ps = (script: string) => { try { return require('child_process').execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf-8' }); } catch (e) { return `(${String(e).slice(0, 200)})`; } };
             const ports = () => process.platform !== 'win32' ? '' : ps(`Get-NetTCPConnection -ErrorAction SilentlyContinue | Where-Object { @(${oldPort}, ${new URL(hop.url).port}, ${newPort}) -contains $_.LocalPort -or @(${oldPort}, ${new URL(hop.url).port}, ${newPort}) -contains $_.RemotePort } | ForEach-Object { '{0} {1} -> {2} owner {3}' -f $_.State, $_.LocalPort, $_.RemotePort, $_.OwningProcess } | Out-String`);
