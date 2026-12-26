@@ -42,7 +42,7 @@ export async function executeServe(options: ServeCommandOptions): Promise<number
     try {
         devTunnelProfile = selectDevTunnelProfile();
         // Preflight has no state or native effects; fail before logging or opening stores.
-        createDevTunnelRuntime({ profile: devTunnelProfile, dataDir, getPort: () => port });
+        createDevTunnelRuntime({ profile: devTunnelProfile, dataDir });
     } catch {
         printError('Failed to start server: invalid Dev Tunnel profile. Check SHORTCUTS_PROFILE.');
         return EXIT_CODES.EXECUTION_ERROR;

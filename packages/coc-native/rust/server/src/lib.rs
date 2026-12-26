@@ -94,7 +94,6 @@ mod own_mcp_servers;
 mod own_messages;
 mod own_pages;
 mod own_peers;
-mod own_phones;
 mod own_project_care;
 mod own_project_pauses;
 mod own_projects;
@@ -116,6 +115,7 @@ pub mod peer_links;
 pub mod peer_rpc;
 pub mod peer_rpc_client;
 pub mod phone_ports;
+pub mod phones;
 pub mod plan_pr_watches;
 pub mod pr_watches;
 mod project_clones;
@@ -821,9 +821,6 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         }
                         if let Some(browser) = &stores.server_browser {
                             browser.connect(&node);
-                        }
-                        if let Some(pairings) = &stores.pairings {
-                            pairings.connect(&node);
                         }
                         if let Some(tools) = &stores.agent_tools {
                             tools.connect(&node);

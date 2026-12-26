@@ -20,13 +20,17 @@ use coc_native_core::store::turn_performance::{
     ensure_turn_performance_table, record_turn, TurnPerformanceRecord,
 };
 use coc_server::live_config::LiveConfig;
-use coc_server::pairings::PhonePairings;
+use coc_server::pairings::{Files, PhonePairings};
+use coc_server::phone_ports::PhonePorts;
+use coc_server::phones::WaysIn;
+use coc_server::proxy::{Front as PublicPort, Readiness};
 use coc_server::rpc::Upstream;
 use coc_server::services::{self, Answer, Code, Codec, Registry};
 use coc_server::stores::Stores;
 use common::{Answers, Front};
 use hyper::header::HeaderValue;
 use serde_json::{json, Value};
+use tokio::sync::watch;
 
 const USAGE: &str = "coc.v1.ServerService/ListTokenUsage";
 const PERFORMANCE: &str = "coc.v1.ServerService/ListTurnPerformance";
@@ -458,37 +462,47 @@ fn qr(created: &Value) -> Value {
 struct Pairing {
     front: Front,
     dir: tempfile::TempDir,
+    _ready: watch::Sender<Readiness>,
+}
+
+/// The server's own port.
+const MAIN: u16 = 4000;
+
+fn on_the_tailnet() -> Option<Ipv4Addr> {
+    Some(Ipv4Addr::LOCALHOST)
 }
 
 impl Pairing {
-    /// A front that owns the pairings, with windows of `window_ms` and Node's `door`.
-    async fn start(window_ms: u64, door: Value) -> Pairing {
-        let front = Front::with_pairings(PhonePairings::default(), door).await;
-        let pairing = Pairing { front, dir: tempfile::tempdir().unwrap() };
-        std::fs::write(pairing.keys_file(), "ssh-ed25519 AAAA coc-pairing-pair-old\nmine\n")
-            .unwrap();
-        let options = json!({
-            "dataDir": pairing.dir.path().join("data"), "authorizedKeysPath": pairing.keys_file(),
-            "hostKeyDir": pairing.dir.path(), "windowMs": window_ms,
-        });
-        let opened = pairing.front.store("pairings/open", options.clone()).await;
-        assert_eq!(opened, json!({ "result": null }));
+    /// The pairings with windows of `window_ms`, on a machine with this `address` on the tailnet.
+    async fn start(window_ms: u64, address: fn() -> Option<Ipv4Addr>) -> Pairing {
+        let dir = tempfile::tempdir().unwrap();
+        let keys = dir.path().join("authorized_keys");
+        std::fs::write(&keys, "ssh-ed25519 AAAA coc-pairing-pair-old\nmine\n").unwrap();
+        let (ready, starting) = watch::channel(Readiness::Starting);
+        let ports = PhonePorts::with_address(address);
+        let secret = HeaderValue::from_static("s");
+        ports.connect(&PublicPort::new(secret, starting, Arc::default(), Some(ports.gate())));
+        let data = dir.path().join("data");
+        ports.open(data.clone(), "0.0.0.0", MAIN, true).await.unwrap();
+        let pairings = PhonePairings::default();
+        let open = |data_dir| {
+            let ways = WaysIn { settings: None, ports: ports.clone(), identity: "id-1".into() };
+            let (authorized_keys, host_key_dir) = (keys.clone(), dir.path().to_owned());
+            let window_ms = Some(window_ms);
+            pairings.open(ways, Files { data_dir, authorized_keys, host_key_dir, window_ms })
+        };
+        open(data.clone()).unwrap();
         // Node restarted within the same front, and another data directory.
-        let again = pairing.front.store("pairings/open", options.clone()).await;
-        assert_eq!(again, json!({ "result": null }));
-        let mut other = options;
-        other["dataDir"] = "/elsewhere".into();
-        let refused = pairing.front.store("pairings/open", other).await;
-        assert_eq!(refused["error"]["code"], "invalid_argument");
+        open(data).unwrap();
+        open("/elsewhere".into()).unwrap_err();
+        let front = Front::with_pairings(pairings).await;
+        let pairing = Pairing { front, dir, _ready: ready };
         assert_eq!(pairing.keys(), ["mine"], "a crashed run's one-time key goes at start");
         pairing
     }
 
-    /// A phone's call that Node's gate let in: the answer, or its code and message.
     async fn call(&self, method: &str, request: Value) -> Value {
-        let body = json!({ "method": method, "request": request.to_string() });
-        let answer = self.front.store("pairings/call", body).await["result"].take();
-        answer.as_str().map_or(answer.clone(), |text| serde_json::from_str(text).unwrap())
+        self.front.rpc(&format!("ServerService/{method}"), request).await
     }
 
     fn keys_file(&self) -> std::path::PathBuf {
@@ -499,12 +513,6 @@ impl Pairing {
         let text = std::fs::read_to_string(self.keys_file()).unwrap();
         text.lines().map(str::to_owned).collect()
     }
-
-    /// The names of the queries and events Node got.
-    fn node_got(&self) -> Vec<String> {
-        let got = self.front.node_got();
-        got.iter().map(|(path, _)| path.rsplit('/').next().unwrap().to_owned()).collect()
-    }
 }
 
 /// A time as text: Connect JSON leaves out milliseconds that are zero.
@@ -512,63 +520,60 @@ fn instant(time: &Value) -> chrono::DateTime<chrono::FixedOffset> {
     chrono::DateTime::parse_from_rfc3339(time.as_str().unwrap()).unwrap()
 }
 
-fn door() -> Value {
-    json!({ "serverName": "box", "serverIdentity": "id-1", "port": 4000, "user": "dev", "pairingPort": 4567 })
+/// Whether the way in at `port` of this machine is open.
+async fn is_open(port: u16) -> bool {
+    tokio::net::TcpStream::connect(("127.0.0.1", port)).await.is_ok()
 }
 
 #[tokio::test]
 async fn pairs_over_ssh_with_a_key_that_reaches_only_the_pairing_port() {
-    let pairing = Pairing::start(60_000, door()).await;
+    let pairing = Pairing::start(60_000, on_the_tailnet).await;
     let ssh = json!({ "mode": "PAIRING_MODE_SSH", "sshHost": " box.example.com " });
     let created = pairing.front.rpc("ServerService/CreatePairing", ssh).await;
     let payload = qr(&created);
-    assert_eq!(payload["serverName"], "box");
+    assert_eq!(payload["serverIdentity"], "id-1");
+    assert!(payload["serverName"].as_str().is_some_and(|name| !name.is_empty()));
     assert_eq!(instant(&payload["expiresAt"]), instant(&created["expiresAt"]));
     let connection = &payload["ssh"];
     assert_eq!(connection["host"], "box.example.com");
     assert_eq!(connection["port"], 22);
-    assert_eq!(connection["user"], "dev");
-    assert_eq!(connection["remotePort"], 4000);
-    assert_eq!(connection["pairingPort"], 4567);
-    assert!(pairing.keys()[1].contains(r#"permitopen="127.0.0.1:4567""#), "{:?}", pairing.keys());
-    assert_eq!(pairing.node_got(), ["pairing-door"]);
+    assert!(connection["user"].as_str().is_some_and(|user| !user.is_empty()));
+    assert_eq!(connection["remotePort"], MAIN);
+    let way_in = connection["pairingPort"].as_u64().unwrap() as u16;
+    let only = format!(r#"permitopen="127.0.0.1:{way_in}""#);
+    assert!(pairing.keys()[1].contains(&only), "{:?}", pairing.keys());
 
-    // Node hands on what the phone sends.
     let secret = &payload["pairingSecret"];
     let bad_key = json!({ "pairingSecret": secret, "name": "p", "publicKey": "ssh-rsa AAAA" });
     let refused = pairing.call("CreateDevice", bad_key).await;
     assert_eq!(refused["code"], "invalid_argument");
     // The window is still there, and so is the way in.
-    assert_eq!(pairing.node_got(), ["pairing-door"]);
+    assert!(is_open(way_in).await);
 
     let id = &created["pairingId"];
     let ended = pairing.front.rpc("ServerService/DeletePairing", json!({ "pairingId": id })).await;
     assert_eq!(ended, json!({}));
     assert_eq!(pairing.keys(), ["mine"]);
-    assert_eq!(pairing.node_got(), ["pairing-idle"]);
+    assert!(!is_open(way_in).await);
     let late = json!({ "pairingSecret": secret, "name": "p", "publicKey": "ssh-rsa AAAA" });
     assert_eq!(pairing.call("CreateDevice", late).await["code"], "permission_denied");
-    assert_eq!(pairing.node_got(), [""; 0], "no way in opens for a wrong secret");
+    assert!(pairing.front.node_got().is_empty(), "nothing here needs Node");
 }
 
 #[tokio::test]
 async fn registers_lists_and_deletes_a_phone() {
-    let mut door = door();
-    door["url"] = "http://100.64.0.1:4000".into();
-    let pairing = Pairing::start(60_000, door).await;
+    let pairing = Pairing::start(60_000, on_the_tailnet).await;
     let none = pairing.front.rpc("ServerService/ListDevices", json!({})).await;
     assert_eq!(none, json!({}));
     let tailscale = json!({ "mode": "PAIRING_MODE_TAILSCALE" });
     let created = pairing.front.rpc("ServerService/CreatePairing", tailscale).await;
     let payload = qr(&created);
-    assert_eq!(payload["tailscale"]["url"], "http://100.64.0.1:4000");
-    pairing.node_got();
+    assert_eq!(payload["tailscale"]["url"], "http://127.0.0.1:4000");
     let phone = json!({ "pairingSecret": payload["pairingSecret"], "name": " iPhone " });
     let claimed = pairing.call("CreateDevice", phone.clone()).await;
     assert!(claimed["deviceSecret"].is_string() && claimed.get("tunnelToken").is_none());
-    assert_eq!(pairing.node_got(), ["pairing-door", "pairing-idle"]);
-    // The secret works once, here as through Node.
-    let again = pairing.front.rpc("ServerService/CreateDevice", phone).await;
+    // The secret works once.
+    let again = pairing.call("CreateDevice", phone).await;
     assert_eq!(again["code"], "permission_denied");
 
     let listed = pairing.front.rpc("ServerService/ListDevices", json!({})).await;
@@ -579,13 +584,7 @@ async fn registers_lists_and_deletes_a_phone() {
     // Only a Dev Tunnel phone gets a token.
     let renew = json!({ "deviceId": device["id"], "deviceSecret": claimed["deviceSecret"] });
     let unknown = json!({ "code": "permission_denied", "message": "unknown device" });
-    assert_eq!(pairing.call("RenewTunnelAccess", renew.clone()).await, unknown);
-    assert_eq!(pairing.front.rpc("ServerService/RenewTunnelAccess", renew).await, unknown);
-    assert_eq!(pairing.node_got(), [""; 0]);
-    // Nothing but a phone's own calls is handed on.
-    let other = json!({ "method": "DeleteDevice", "request": "{}" });
-    let other = pairing.front.store("pairings/call", other).await;
-    assert_eq!(other["error"]["code"], "invalid_argument");
+    assert_eq!(pairing.call("RenewTunnelAccess", renew).await, unknown);
 
     let id = json!({ "id": device["id"] });
     assert_eq!(pairing.front.rpc("ServerService/DeleteDevice", id.clone()).await, json!({}));
@@ -595,7 +594,7 @@ async fn registers_lists_and_deletes_a_phone() {
 
 #[tokio::test]
 async fn an_expired_window_loses_its_key_although_nobody_calls() {
-    let pairing = Pairing::start(200, door()).await;
+    let pairing = Pairing::start(200, on_the_tailnet).await;
     let ssh = json!({ "mode": "PAIRING_MODE_SSH", "sshHost": "box" });
     pairing.front.rpc("ServerService/CreatePairing", ssh).await;
     assert_eq!(pairing.keys().len(), 2);
@@ -610,20 +609,15 @@ async fn an_expired_window_loses_its_key_although_nobody_calls() {
 
 #[tokio::test]
 async fn refuses_what_it_cannot_pair() {
-    let mut no_way_in = door();
-    no_way_in["error"] = "No Tailscale address".into();
-    let pairing = Pairing::start(60_000, no_way_in).await;
+    let pairing = Pairing::start(60_000, || None).await;
     let create = |body: Value| pairing.front.rpc("ServerService/CreatePairing", body);
     assert_eq!(create(json!({})).await["message"], "mode is required");
     let no_host = create(json!({ "mode": "PAIRING_MODE_SSH", "sshHost": " " })).await;
     assert_eq!(no_host["message"], "ssh_host is required");
     let refused = create(json!({ "mode": "PAIRING_MODE_TAILSCALE" })).await;
-    assert_eq!(
-        refused,
-        json!({ "code": "failed_precondition", "message": "No Tailscale address" })
-    );
-    let open = pairing.front.store("pairings/has-open-windows", json!({})).await;
-    assert_eq!(open, json!({ "result": { "value": false } }));
+    assert_eq!(refused["code"], "failed_precondition");
+    let why = refused["message"].as_str().unwrap();
+    assert!(why.starts_with("Tailscale is not running on this server. Install"), "{why}");
 }
 
 #[tokio::test]

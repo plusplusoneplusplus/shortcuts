@@ -713,15 +713,6 @@ fn a_config_file_it_cannot_read_stops_a_start_without_node() {
     assert_eq!(front.wait().code(), Some(78));
 }
 
-/// The tokens of another Dev Tunnel profile are still Node's to make.
-#[test]
-fn another_dev_tunnel_profile_leaves_phones_unpaired_without_node() {
-    let env = [("SHORTCUTS_PROFILE", "other.json")];
-    let front = Front::without_node(&[], &env);
-    front.line("[devices] phones cannot pair: SHORTCUTS_PROFILE names another Dev Tunnel profile");
-    front.line("[coc-server] ready, without Node");
-}
-
 #[test]
 fn a_control_channel_that_ends_stops_a_server_without_node() {
     let mut front = Front::without_node(&["--forward-stdin"], &[]);

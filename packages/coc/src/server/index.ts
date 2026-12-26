@@ -1,7 +1,4 @@
 import type { AddressInfo } from 'net';
-import { createPairingPort, createPhoneGateCheck, createTunnelPhonePort, hasTunnelPhones, installTailnetGate, type PairingPort, type TunnelPhonePort } from './phone-gate';
-import { createTailnetListener, type TailnetListener } from './tailnet-listener';
-import { frontPhonePorts, openFrontPhonePorts } from './front-phone-ports';
 import { takeFrontConfig } from './front';
 import { takeOwnerSwitches } from './owner-switches';
 import { createFrontEventHandler } from './front-events';
@@ -958,27 +955,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         ? new FrontAccountChats({ dataDir, slackApiUrl: options.slackApiUrl, telegramMockAddress: options.telegramMockAddress })
         : [slackNetwork(options.slackApiUrl), telegramNetwork(options.telegramMockAddress)].map(network => new AccountChatsRuntime({ dataDir, network }));
     const frontAccountChats = accountChats instanceof FrontAccountChats ? accountChats : undefined;
-    let tailnet: TailnetListener | undefined;
-    let pairingPort: PairingPort | undefined;
-    let tunnelPhonePort: TunnelPhonePort | undefined;
-    const useDedicatedPhonePort = resolvedConfig.serve.devTunnelPhonePortEnabled !== false;
-    const phonePorts = storeOwner('phone_ports') === 'server' ? frontPhonePorts() : undefined;
     runtimeConfigService.onChange(() => changeFeed.notify('config'));
     const getServerName = () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname);
-    const devices: RpcServerContext['devices'] = {
-        profile: devTunnelProfile,
-        getPort: () => front?.port ?? (Number(new URL(localBaseUrl).port) || port),
-        getServer: () => ({ name: runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname), identity: serverIdentity }),
-        scheduler: backgroundScheduler,
-        tailnet: phonePorts?.tailnet ?? { ensureListening: () => tailnet ? tailnet.ensureListening() : Promise.reject(new Error('the server is still starting')) },
-        pairingPort: phonePorts?.pairingPort ?? {
-            ensure: () => pairingPort ? pairingPort.ensure() : Promise.reject(new Error('the server is still starting')),
-            close: () => pairingPort?.close() ?? Promise.resolve(),
-        },
-        tunnelPhonePort: useDedicatedPhonePort ? phonePorts?.tunnelPhonePort ?? {
-            ensure: () => tunnelPhonePort ? tunnelPhonePort.ensure() : Promise.reject(new Error('the server is still starting')),
-        } : undefined,
-    };
     const canvasExtensions = createCanvasExtensionOps(canvasExtensionRuntime);
     let rpcMethods: () => string[] = () => [];
     const rpcContext: RpcServerContext = {
@@ -986,7 +964,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         changes: changeFeed,
         peers: peerChannel,
         store,
-        devices,
         canvasExtensions,
         teamsChats,
         teamsChannels,
@@ -1045,7 +1022,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             prepareWorkspace: workspaceId => bridge.prepareChatWorkspace(workspaceId),
             openTurnTools: request => bridge.openTurnTools(request),
         },
-        devices,
         config: () => runtimeConfigService.config,
         cronEnabled: resolvedConfig?.cron?.enabled ?? false,
         terminalsEnabled: resolvedConfig.terminal.enabled,
@@ -1067,22 +1043,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // coc-server closes the connections it no longer needs. After a busy moment
     // Node would close one before it reads the request already waiting on it.
     server.keepAliveTimeout = 0;
-    // Phones: tailnet peers pass auth-sdk's phone gate before any handler, also on a
-    // wildcard bind; SSH one-time keys reach only the CreateDevice-only pairing port.
-    // While coc-server owns the ports it has checked them, and this checks tailnet peers again.
-    const phoneGate = createPhoneGateCheck(dataDir);
     installRemoteProxy(server, () => remoteServers.list());
-    installTailnetGate(server, phoneGate);
     installRequestBoundary(server);
-    if (!phonePorts) {
-        pairingPort = createPairingPort(server, phoneGate);
-        server.on('close', () => { void pairingPort?.close(); });
-    }
-    // Dev Tunnel phones reach this loopback port through a tunnel port of its own.
-    if (useDedicatedPhonePort && !phonePorts) {
-        tunnelPhonePort = createTunnelPhonePort(server, phoneGate, dataDir, () => front?.port ?? (server.address() as AddressInfo).port);
-        server.on('close', () => { void tunnelPhonePort?.close(); });
-    }
     server.once('close', stopWatchdog);
 
     const terminalWs = !resolvedConfig.terminal.enabled ? undefined
@@ -1182,18 +1144,12 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const activeSockets = new Set<import('net').Socket>();
     server.on('connection', (socket) => { activeSockets.add(socket); socket.on('close', () => activeSockets.delete(socket)); });
     await new Promise<void>((resolve, reject) => { server.on('error', reject); server.listen(port, host, resolve); });
-    if (phonePorts) {await openFrontPhonePorts({ dataDir, host: publicHost, port: front?.port ?? port, tunnelPort: useDedicatedPhonePort });}
+    // Until then coc-server refuses every phone.
+    if (front) {await internalChannel().call('phone_ports', 'open', { dataDir, host: publicHost, port: front.port, identity: serverIdentity });}
     if (storeOwner('web_pages') === 'server') {
         await internalChannel().call('web_pages', 'open', { dataDir, dist: asarUnpackedPath(DASHBOARD_DIST_DIR), host: publicHost });
     }
     if (front) {await internalChannel().listening((server.address() as AddressInfo).port);}
-    if (tunnelPhonePort && hasTunnelPhones(dataDir)) {
-        tunnelPhonePort.ensure().catch(err => process.stderr.write(`[devices] Dev Tunnel phone port: ${err instanceof Error ? err.message : String(err)}\n`));
-    }
-    if (!phonePorts) {
-        tailnet = createTailnetListener({ main: server, dataDir, host: publicHost, gate: phoneGate, getPort: () => front?.port ?? (server.address() as AddressInfo).port, scheduler: backgroundScheduler });
-        server.on('close', () => { void tailnet?.close(); });
-    }
     void teamsMessagingManager.readStatus().then(({ enabled }) => enabled ? teamsMessagingManager.connect() : undefined).catch(err => {
         process.stderr.write(`[TeamsMessaging] startup connection failed: ${err instanceof Error ? err.message : String(err)}\n`);
     });

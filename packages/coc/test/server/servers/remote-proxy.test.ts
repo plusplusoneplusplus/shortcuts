@@ -3,7 +3,6 @@ import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket, WebSocketServer } from 'ws';
 import { installRemoteProxy } from '../../../src/server/servers/remote-proxy';
-import { installTailnetGate } from '../../../src/server/phone-gate';
 
 describe('registered remote relay', () => {
     let remote: http.Server;
@@ -13,7 +12,6 @@ describe('registered remote relay', () => {
     let headers: http.IncomingHttpHeaders;
     let paths: string[];
     let registered: boolean;
-    let paired: boolean;
     let sockets: WebSocketServer;
     const listen = async (server: http.Server) => {
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -23,7 +21,6 @@ describe('registered remote relay', () => {
     beforeEach(async () => {
         paths = [];
         registered = true;
-        paired = true;
         remote = http.createServer((req, res) => {
             headers = req.headers;
             paths.push(req.url!);
@@ -44,7 +41,6 @@ describe('registered remote relay', () => {
         endpoint = await listen(remote);
         local = http.createServer((_req, res) => { res.end('local'); });
         installRemoteProxy(local, () => registered ? [{ effectiveUrl: endpoint }] : []);
-        installTailnetGate(local, (_door, req) => !paired ? 'unauthenticated' : req.url?.includes('ListDevices') ? 'forbidden' : 'allow', () => true);
         base = await listen(local);
     });
 
@@ -110,20 +106,6 @@ describe('registered remote relay', () => {
         const response = await fetch(`${route()}/api/health`, { headers: { origin: 'https://untrusted.example' } });
         expect(response.status).toBe(403);
         expect(response.headers.has('access-control-allow-origin')).toBe(false);
-        expect(paths).toEqual([]);
-    });
-
-    it('retains the phone gate before remote HTTP and upgrade dispatch', async () => {
-        paired = false;
-        expect((await fetch(`${route()}/api/health`)).status).toBe(401);
-        const client = new WebSocket(`${route().replace('http:', 'ws:')}/ws`);
-        const status = await new Promise<number>(resolve => {
-            client.on('error', () => {});
-            client.once('unexpected-response', (_req, res) => { resolve(res.statusCode!); res.resume(); client.terminate(); });
-        });
-        expect(status).toBe(401);
-        paired = true;
-        expect((await fetch(`${route()}/rpc/coc.v1.ServerService/ListDevices`, { method: 'POST', body: '{}' })).status).toBe(403);
         expect(paths).toEqual([]);
     });
 

@@ -123,7 +123,6 @@ export function createDevTunnelGlue(opts: DevTunnelGlueOptions): DevTunnelGlue {
         profileFile: opts.profileFile,
         pairingAdapters: opts.pairingAdapters,
         dataDir: opts.dataDir,
-        getPort: opts.getServerPort,
         store: opts.store,
     });
     const lookupPublicUrl = opts.readPublicUrl ?? (({ tunnelId, port }) => runtime.readPublicUrl(tunnelId, port));
