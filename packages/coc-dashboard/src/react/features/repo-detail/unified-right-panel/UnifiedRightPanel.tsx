@@ -1,6 +1,5 @@
 import { useFileIdentityOpen } from '../../language-servers/useFileIdentityOpen';
 import type { Repo } from '@plusplusoneplusplus/coc-api';
-import { decodeSegment, tokenizeHash } from '../../../layout/routePath';
 /**
  * UnifiedRightPanel — the workspace's one and only right-side surface.
  *
@@ -41,127 +40,72 @@ import { decodeSegment, tokenizeHash } from '../../../layout/routePath';
 
 import { useBreakpoint } from '../../../hooks/ui/useBreakpoint';
 import { useViewportWidth } from '../../../hooks/ui/useViewportWidth';
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import type { AppAction } from '../../../contexts/AppContext';
-import { WorkspaceOwnerContext } from '../../../repos/workspaceOwnerContext';
-import {
-    chatCommitPanelTarget, gitTabOpenSource, gitTabOwnerClient, openPanelGitBranchChanges, openPanelGitCommit, type UnifiedPanelGitOpenSource,
-} from './panelGitCommit';
+import { chatCommitPanelTarget, openPanelGitBranchChanges, openPanelGitCommit } from './panelGitCommit';
 import { cn } from '../../../ui/cn';
 import { useTabBlameState, useTabDirtyAndErrorState, useTabReloadControls } from './usePanelTabStatus';
 import { useDismissableMenu } from './useDismissableMenu';
 import { useFileNavigationHistory } from './useFileNavigationHistory';
 import { usePanelBrowserPages } from './usePanelBrowserPages';
+import { usePanelCocPages } from './usePanelCocPages';
+import { usePanelFileOpening } from './usePanelFileOpening';
+import { usePanelHostTabs } from './usePanelHostTabs';
+import { usePanelKeyboard } from './usePanelKeyboard';
+import { usePanelNavigator } from './usePanelNavigator';
+import { usePanelOwners } from './usePanelOwners';
+import { usePanelQuickOpen } from './usePanelQuickOpen';
+import { usePanelTabMenuActions } from './usePanelTabMenuActions';
+import { usePanelTreeReveal } from './usePanelTreeReveal';
 import { usePanelSourceSplit } from './usePanelSourceSplit';
 import { usePanelSourceSplitActions } from './usePanelSourceSplitActions';
 import { usePanelTabClosing } from './usePanelTabClosing';
-import { fileNameOf } from './unifiedTabLabels';
 import { useBrowserTabShortcuts } from './useBrowserTabShortcuts';
 import {
     browserTabShortcutsMac
 } from './browserTabShortcuts';
 import { useContainerWidth } from '../../chat/hooks/useContainerWidth';
-import { useResizablePanel } from '../../../hooks/ui/useResizablePanel';
-import {
-    DOCK_MIN_WIDTH,
-    SearchIcon,
-    setWorkspaceDockExpanded,
-    setWorkspaceDockOpen,
-    subscribeWorkspaceDockReveal,
-    useWorkspaceDockExpanded,
-    type DockTarget,
-} from '../WorkspaceDockToggle';
+import { DOCK_MIN_WIDTH, SearchIcon, setWorkspaceDockExpanded, setWorkspaceDockOpen, useWorkspaceDockExpanded, type DockTarget } from '../WorkspaceDockToggle';
 import type { WorkspaceDockController } from '../useWorkspaceDock';
 import { ExplorerCloseTabsDialog } from '../explorer/ExplorerCloseTabsDialog';
 import { ContentSearchPanel } from '../explorer/ContentSearchPanel';
 import { ExplorerPanel } from '../explorer/ExplorerPanel';
 import { QuickOpen, type QuickOpenResult } from '../explorer/QuickOpen';
-import type { PaletteMode } from '../explorer/paletteQuery';
-import { ExactOpen, TRUSTED_PATH_PREFIX, fileName as trustedFileName } from '../explorer/ExactOpen';
+import { ExactOpen } from '../explorer/ExactOpen';
 import { WORKSPACE_PREVIEW_PREFIX } from '../../../shared/file-viewer/workspacePreview';
-import {
-    explorerQuickOpenHasFocus,
-    isExplorerQuickOpenMounted,
-    quickOpenOwner,
-    quickOpenShortcut,
-} from './quickOpenRouting';
-import { closeTabOutcome, closeTabShortcut } from './closeTabRouting';
-import { findFilterOwner, findFilterShortcut } from './findRouting';
-import { returnToDiffDefinitionOrigin } from '../../git/diff/diffDefinitionReturn';
-import {
-    keyboardNavigationDirection,
-    mouseNavigationDirection,
-    panelOwnsFileNavigation,
-    tabStripClaimsKey,
-} from './fileNavigationRouting';
-import { explorerFileTabInput } from './unifiedExplorerFiles';
-import {
-    UNIFIED_TREE_MIN_WIDTH,
-    isUnifiedTreeVisible,
-    unifiedTreeFits,
-    clampUnifiedTreeWidth,
-    maxUnifiedTreeWidth,
-    useUnifiedPanelTree,
-    setGitExplorerState,
-} from './unifiedPanelTree';
+import { UNIFIED_TREE_MIN_WIDTH, maxUnifiedTreeWidth } from './unifiedPanelTree';
 import { UnifiedPanelCloseConfirm } from './UnifiedPanelCloseConfirm';
 import { UnifiedPanelOpenMenu } from './UnifiedPanelOpenMenu';
 import { UnifiedPanelRepoPicker } from './UnifiedPanelRepoPicker';
 import { isRepoGroupWorkspaceId } from '../../../repos/virtualWorkspaceIds';
 import { UnifiedPanelTabStrip } from './UnifiedPanelTabStrip';
 import { UnifiedPanelToolbar } from './UnifiedPanelToolbar';
-import { cocPageKindOf, formatCocAddress, parseCocAddress, type CocAddress, type CocPage } from './unifiedPanelAddresses';
-import { GitNavigatorOpenDetailContext, onGitNavigatorDetailRequest } from './gitNavigatorContext';
+import { cocPageKindOf } from './unifiedPanelAddresses';
+import { GitNavigatorOpenDetailContext } from './gitNavigatorContext';
 import { UnifiedFileHistory } from './UnifiedFileHistory';
 import { UnifiedPanelTreeToggle } from './UnifiedPanelTreeToggle';
 import { unifiedToolbarBreadcrumbs } from './unifiedPanelBreadcrumbs';
 import { UnifiedTabView } from './UnifiedTabView';
 import { useWorkspaceSettingsOwner } from '../../repo-settings/WorkspaceSettingsHost';
-import { openPanelWorkspaceResource, panelGitInput, panelNotesInput, panelWorkspaceResourceInput } from './unifiedPanelWorkspaceResources';
+import { panelGitInput } from './unifiedPanelWorkspaceResources';
 import { UnifiedHtmlPageTab } from './UnifiedHtmlPageTab';
 import { BrowserTab } from './ServerBrowserTab';
-import { browserOpenInput, browserSessionKey, canvasPageInput, duplicateBrowserTabInput, isSameCocPageTab } from './unifiedBrowserTabs';
+import { browserOpenInput, browserSessionKey, isSameCocPageTab } from './unifiedBrowserTabs';
 import { type BrowserDemoOwner } from '../../../shared/file-path/browser-bridge';
 import { setBrowserDemoViewingChat } from '../../../shared/file-path/browser-demo';
-import { migrateUnifiedPanelState } from './unifiedPanelStore';
 import { useUnifiedPanelTabs } from './useUnifiedPanelTabs';
 import { SOURCE_SPLIT_DIVIDER_WIDTH, SOURCE_SPLIT_RATIO_STEP } from './unifiedPanelSourceSplit';
 import { UnifiedSourceMirror } from './UnifiedSourceMirror';
-import {
-    dropReplayedNavigationEntry, navigationHistoryDestination,
-    navigationReopenInput, stepNavigationHistory,
-    type NavigationDirection
-} from './unifiedPanelNavigationHistory';
 import { terminalCloseConfirmMessage } from './unifiedTerminalClose';
 import { dirtyCloseLabel } from './unifiedDirtyClose';
-import { OPEN_PANEL_DIRECTORY_EVENT, SHOW_PANEL_EXPLORER_EVENT, type OpenPanelDirectoryDetail, type ShowPanelExplorerDetail } from './resolveChatFileLink';
-import {
-    WORKSPACE_SCOPE_KEY,
-    unifiedTabId,
-    type OpenUnifiedPreviewTabInput,
-    type OpenUnifiedTabInput,
-    type UnifiedPanelTab,
-} from './unifiedPanelTabsModel';
-import { getRepoGroup } from '../../../repos/repoGroupService';
-import { gitTabSwitchSource, type UnifiedPanelGitSwitchSource } from './UnifiedPanelGitSwitchSubmenu';
-import {
-    activateWorkspaceRouteForBaseUrl,
-    hasWorkspaceRouteForBaseUrl,
-} from '../../../repos/cloneRegistry';
+import { type OpenUnifiedTabInput, type UnifiedPanelTab } from './unifiedPanelTabsModel';
 import { routingRefForPanelOwner } from './unifiedPanelOwnerRouting';
 import { useChatAutomationChat } from './chatAutomationChats';
 import { chatAutomationTabLabel, type ChatAutomationOwner } from './chatAutomationModel';
 import { ChatAutomationContext, useChatAutomation, type ChatAutomationView } from './useChatAutomation';
 import { createWorkingTreeFileContextPayload } from '../../chat/gitFileContext';
 import { ToastContainer, useToast } from '../../../ui/Toast';
-import { copyToClipboard, copyText } from '../../../utils/format';
-import {
-    unifiedPanelAbsoluteFilePath,
-    unifiedPanelBulkCloseTargets,
-    unifiedPanelFileActionAvailability,
-    unifiedPanelRelativeFilePath,
-    type UnifiedPanelTabMenuAction,
-} from './unifiedPanelTabMenuModel';
+import { unifiedPanelFileActionAvailability } from './unifiedPanelTabMenuModel';
 import { tr } from '../../../../i18n';
 
 export interface UnifiedRightPanelProps {
@@ -283,54 +227,12 @@ export function UnifiedRightPanel({
         if (hostOwnsVisibility || fullWidth) return;
         setWorkspaceDockOpen(workspaceId, hasVisibleTabsRef.current);
     }, [workspaceId, chatId, hostOwnsVisibility, fullWidth]);
-    // Which host tab is selected, or null for the resource tab `activeId`.
-    const [hostActiveId, setHostActiveId] = useState<string | null>(() => hostTabs?.[0]?.id ?? null);
-    const [navigatorRequested, setNavigatorRequested] = useState(false);
-    const hostActive = hostActiveId !== null && (hostTabs ?? []).some(tab => tab.id === hostActiveId) ? hostActiveId : null;
-    const gitActive = hostActive === null && cocPageKindOf(active?.browserUrl) === 'git';
-    const [gitExplorerOpen, setGitExplorerOpen] = useState(false);
-    const [gitDetailOpen, setGitDetailOpen] = useState(() => {
-        const address = parseCocAddress(active?.browserUrl ?? '');
-        return 'kind' in address && address.kind === 'git' && !!address.view && address.view.type !== 'branch-range';
+    const {
+        hostActive, setHostActiveId, visitedHostTabs, navigatorRequested, setNavigatorRequested,
+        gitActive, gitExplorerOpen, setGitExplorerOpen, gitDetailOpen, setGitDetailOpen, openGitDetail,
+    } = usePanelHostTabs({
+        workspaceId, chatId, hostTabs, hostActiveRequest, hostOwnsVisibility, state, active, activeId, automationId,
     });
-    useEffect(() => {
-        if (!gitActive) setGitExplorerOpen(false);
-    }, [gitActive]);
-    useEffect(() => {
-        setGitExplorerState(workspaceId, gitActive, gitActive && gitExplorerOpen);
-    }, [workspaceId, gitActive, gitExplorerOpen]);
-    useEffect(() => () => setGitExplorerState(workspaceId, false, false), [workspaceId]);
-    const openGitDetail = useCallback(() => setGitDetailOpen(true), []);
-    useEffect(() => onGitNavigatorDetailRequest(workspaceId, openGitDetail), [workspaceId, openGitDetail]);
-    const [visitedHostTabs, setVisitedHostTabs] = useState<ReadonlySet<string>>(() => new Set());
-    const requestedHostSeq = hostActiveRequest?.seq;
-    const requestedHostId = hostActiveRequest?.id;
-    useEffect(() => {
-        if (requestedHostId !== undefined) setHostActiveId(requestedHostId);
-    }, [requestedHostSeq, requestedHostId]);
-    useEffect(() => {
-        if (hostActive !== null && !visitedHostTabs.has(hostActive)) setVisitedHostTabs(prev => new Set(prev).add(hostActive));
-    }, [hostActive, visitedHostTabs]);
-    // A resource shown from elsewhere (a chat link, the "+" menu, a reveal)
-    // takes over from the host tab — but a chat switch alone does not.
-    const rememberedId = state.activeByScope[chatId ?? WORKSPACE_SCOPE_KEY] ?? null;
-    const hostSeen = useRef({ chatId, rememberedId });
-    useEffect(() => {
-        const prev = hostSeen.current;
-        hostSeen.current = { chatId, rememberedId };
-        // The always-there Automation tab loading in is not something the user opened.
-        if (prev.chatId !== chatId || rememberedId === null || rememberedId !== activeId || rememberedId === automationId) return;
-        if (prev.rememberedId !== rememberedId) {
-            setNavigatorRequested(false);
-            if (hostOwnsVisibility) setHostActiveId(null);
-        }
-    }, [hostOwnsVisibility, chatId, rememberedId, activeId, automationId]);
-    useEffect(() => {
-        return subscribeWorkspaceDockReveal(workspaceId, () => {
-            setNavigatorRequested(false);
-            if (hostOwnsVisibility) setHostActiveId(null);
-        });
-    }, [hostOwnsVisibility, workspaceId]);
     const demoWorkspaceId = viewingChatOwner === undefined ? workspaceId : viewingChatOwner?.workspaceId;
     const demoRoutingRef = viewingChatOwner === undefined ? routingRef ?? workspaceId : viewingChatOwner?.routingRef;
     const demoProcessId = viewingChatOwner === undefined ? chatId : viewingChatOwner?.processId;
@@ -379,167 +281,20 @@ export function UnifiedRightPanel({
         }
         return [...live, ...Array.from(retainedWorkTabs.current.values()).filter(tab => !live.some(item => item.id === tab.id))];
     }, [tabs, mountedIds, retainedScope]);
-    // A collapsed canvas burst: the active canvas carries the switcher chip in
-    // its own header, next to the title (the strip shows it otherwise).
 
-    const targetOptions = targets ?? dock.targets;
-    const workspaceOwner = useContext(WorkspaceOwnerContext);
-    // A Git tab's Open submenu reads and opens on the tab's own owner; a group
-    // tab without a member offers this panel's live members to choose from.
-    const gitOpenSourceFor = useCallback((tab: UnifiedPanelTab): UnifiedPanelGitOpenSource | null => {
-        if (!appDispatch || cocPageKindOf(tab.browserUrl) !== 'git') return null;
-        const members = tab.ownerWorkspaceId === workspaceId && repoGroup
-            ? targetOptions
-                .filter(option => !option.disabled && !option.deprioritized && option.workspaceId !== workspaceId)
-                .map(option => ({ workspaceId: option.workspaceId, label: option.label }))
-            : [];
-        const groupBaseUrl = repoGroup?.id === tab.ownerWorkspaceId ? repoGroup.baseUrl : undefined;
-        const source = gitTabOpenSource(tab, members, appDispatch, gitTabOwnerClient(tab, workspaceOwner, groupBaseUrl));
-        // An unchanged view does not refocus the Git tab, so show it explicitly.
-        return { ...source, open: (owner, commit) => { activate(tab.id); source.open(owner, commit); } };
-    }, [activate, appDispatch, repoGroup, targetOptions, workspaceId, workspaceOwner]);
-    // A group's Git tab switches member in place from its context menu, with the
-    // same rules and remembered preference as the Git toolbar's member picker.
-    const gitSwitchSourceFor = useCallback((tab: UnifiedPanelTab): UnifiedPanelGitSwitchSource | null => (
-        tab.ownerWorkspaceId === workspaceId && repoGroup?.onPreferGitMember
-            ? gitTabSwitchSource(tab, repoGroup.members, repoGroup.preferredGitMemberId ?? null, repoGroup.onPreferGitMember)
-            : null
-    ), [repoGroup?.members, repoGroup?.preferredGitMemberId, repoGroup?.onPreferGitMember, workspaceId]);
-    const targetLabel = useMemo(
-        () => targetOptions.find(option => option.workspaceId === target)?.label,
-        [targetOptions, target],
-    );
-    const targetRoutingRef = useMemo(
-        () => routingRefForPanelOwner(routingRef, target),
-        [routingRef, target],
-    );
-    // A web tab opened by hand belongs to the shown chat's owner: the session that chat's AI browser control is bound
-    // to, so the agent can list it.
-    const browserOwner = useMemo(() => {
-        const ownerWorkspaceId = viewingChatOwner?.workspaceId
-            ?? (viewingChatOwner === undefined && chatId ? workspaceId : target);
-        const ownerRoutingRef = routingRefForPanelOwner(routingRef, ownerWorkspaceId);
-        const label = targetOptions.find(option => option.workspaceId === ownerWorkspaceId)?.label;
-        return {
-            ownerWorkspaceId,
-            ...(ownerRoutingRef === undefined ? {} : { ownerRoutingRef }),
-            ...(ownerWorkspaceId !== workspaceId && label ? { repoLabel: label } : {}),
-        };
-    }, [viewingChatOwner, chatId, target, routingRef, targetOptions, workspaceId]);
-    // The "+" menu's Git entry opens the target repo's branch changes. A group's own root names no repository, so it
-    // opens the group's Git page, which shows its remembered member.
-    const gitMenuTarget = useMemo(
-        () => appDispatch ? chatCommitPanelTarget({ workspaceId, chatId, routingRef }, target) : null,
-        [appDispatch, workspaceId, chatId, routingRef, target],
-    );
-    const groupRootGitAvailable = isRepoGroupWorkspaceId(workspaceId) && target === workspaceId;
-    const rootPathForTab = useCallback(
-        (tab: (typeof tabs)[number]) => (
-            (tab.ownerRoutingRef ?? null) !== (routingRefForPanelOwner(routingRef, tab.ownerWorkspaceId) ?? null)
-                ? undefined
-                : tab.ownerWorkspaceId === workspaceId
-                    ? workspaceRootPath
-                    : targetOptions.find(option => option.workspaceId === tab.ownerWorkspaceId)?.rootPath
-        ),
-        [routingRef, targetOptions, workspaceId, workspaceRootPath],
-    );
-    const definitionPreviewOwners = useMemo(() => (
-        repoGroup
-            ? targetOptions
-                .filter(option => !option.disabled && !option.deprioritized)
-                .map(option => ({
-                    workspaceId: option.workspaceId,
-                    routingRef: routingRefForPanelOwner(routingRef, option.workspaceId),
-                }))
-            : undefined
-    ), [repoGroup, targetOptions, routingRef]);
-
-    // Pull Requests open against the dock's current target, and carry a repo label when that is not the panel's own
-    // workspace (a group member or a remote clone) so two same-named tabs stay tellable apart.
-    const openWorkspaceResource = useCallback((kind: 'notes' | 'pull-requests') => {
-        if (kind === 'notes') {
-            open(panelNotesInput({ workspaceId, routingRef: routingRef ?? null, chatId }));
-            return;
-        }
-        open({ ...panelWorkspaceResourceInput(kind, { workspaceId: target, routingRef: targetRoutingRef ?? null, chatId }), ...(target !== workspaceId ? { repoLabel: targetLabel } : {}) });
-    }, [open, workspaceId, target, targetLabel, chatId, targetRoutingRef, routingRef]);
-
-    // ── The Search/Explorer navigator (AC-01) ──
-
-    // Panel-level, not per-tab: the navigator width stays put across tab
-    // switches, mode switches, a collapse, and a reload.
-    const tree = useUnifiedPanelTree(workspaceId);
-    const navigatorOpen = gitActive && mode === 'explorer' ? gitExplorerOpen : tree.state.open;
-
-    // Bring an older persisted layout up to the current codec, once per panel scope. It runs in an effect rather than
-    // in the store's read because it writes: an `explorer` tab from the previous version restores as "open the tree
-    // column" instead of as a tab. Reads already tolerate the old payload, so the first render is correct either way.
-    useEffect(() => {
-        migrateUnifiedPanelState(workspaceId);
-    }, [workspaceId]);
-    // Too narrow for Explorer/Search beside the tab: they take the whole panel when asked for.
-    const navigatorFillsPanel = !unifiedTreeFits(width, fillsScreen);
-    const navigatorCoversPanel = navigatorRequested && navigatorOpen && navigatorFillsPanel;
-    const modeColumnVisible = isUnifiedTreeVisible({ ...tree.state, open: navigatorOpen }, width, fillsScreen) || navigatorCoversPanel;
-    useEffect(() => {
-        if (!navigatorFillsPanel) setNavigatorRequested(false);
-    }, [navigatorFillsPanel]);
-    // Nothing left to show (no resource tab, no Explorer/Search column): fall back to the first host tab.
-    useEffect(() => {
-        if (hostOwnsVisibility && hostActive === null && activeId === null && !modeColumnVisible) setHostActiveId(hostTabs?.[0]?.id ?? null);
-    }, [hostOwnsVisibility, hostActive, activeId, modeColumnVisible, hostTabs]);
-    // The Explorer/Search column lives behind the host tabs, so showing it, from
-    // here or from outside (a chat's folder button), leaves the host tab.
-    const navigatorKey = navigatorOpen ? mode : null;
-    const previousNavigatorKey = useRef(navigatorKey);
-    useEffect(() => {
-        const previous = previousNavigatorKey.current;
-        previousNavigatorKey.current = navigatorKey;
-        if (hostOwnsVisibility && navigatorKey !== null && navigatorKey !== previous) setHostActiveId(null);
-    }, [hostOwnsVisibility, navigatorKey]);
-    // Opens (never toggles) the Explorer navigator. `selectMode` closes the whole panel when its mode is already
-    // selected, which is what the To-do tab leaves behind after hiding the tree.
-    const showExplorer = useCallback((openForFile = false) => {
-        if (!isOpen || mode !== 'explorer') dock.selectMode('explorer');
-        setWorkspaceDockOpen(workspaceId, true);
-        const returningToGit = cocPageKindOf(active?.browserUrl) === 'git';
-        if (returningToGit) setGitExplorerOpen(true);
-        if (!returningToGit || openForFile) tree.setOpen(true);
-        setNavigatorRequested(navigatorFillsPanel);
-        setHostActiveId(null);
-    }, [dock, isOpen, mode, tree, active?.browserUrl, navigatorFillsPanel, workspaceId]);
-
-    // The column's drag.
-    const treeResize = useResizablePanel({
-        initialWidth: tree.state.width,
-        minWidth: UNIFIED_TREE_MIN_WIDTH,
-        maxWidth: maxUnifiedTreeWidth(width),
-        direction: 'right',
+    const {
+        targetOptions, targetLabel, targetRoutingRef, browserOwner, definitionPreviewOwners, rootPathForTab,
+        gitOpenSourceFor, gitSwitchSourceFor, gitMenuTarget, groupRootGitAvailable, openWorkspaceResource,
+    } = usePanelOwners({
+        workspaceId, routingRef, chatId, viewingChatOwner, workspaceRootPath, targets, repoGroup, appDispatch, dock, tabs, open, activate,
     });
-    const treeDragged = useRef(false);
-    useEffect(() => {
-        if (treeResize.isDragging) {
-            treeDragged.current = true;
-            return;
-        }
-        if (!treeDragged.current) return;
-        treeDragged.current = false;
-        tree.setWidth(treeResize.width);
-    }, [treeResize.isDragging, treeResize.width, tree]);
 
-    // What the column actually renders at: the live drag width, clamped against the panel's current width so the
-    // active view keeps its minimum.
-    const treeWidth = clampUnifiedTreeWidth(treeResize.width, width);
-    // A collapsed panel mounts no navigator yet: its tree reads and file watch
-    // start when the panel first opens, then stay for the page's lifetime.
-    const [mountedModes, setMountedModes] = useState<ReadonlySet<typeof mode>>(() => new Set(isOpen ? [mode] : []));
-    useEffect(() => {
-        if (!isOpen) return;
-        setMountedModes(prev => (prev.has(mode) ? prev : new Set(prev).add(mode)));
-    }, [isOpen, mode]);
-
-    // A file picked in the tree opens a panel tab; that flow needs the close
-    // guard's dirty state, so `openTreeFile` is defined with it further down.
+    const {
+        tree, navigatorOpen, navigatorCoversPanel, modeColumnVisible, mountedModes, treeResize, treeWidth, showExplorer, toggleNavigator,
+    } = usePanelNavigator({
+        workspaceId, hostTabs, dock, active, activeId, hostActive, setHostActiveId, navigatorRequested, setNavigatorRequested,
+        gitActive, gitExplorerOpen, setGitExplorerOpen, hostOwnsVisibility, width, fillsScreen,
+    });
 
     // ── The toolbar row (AC-02) ──
 
@@ -566,20 +321,6 @@ export function UnifiedRightPanel({
         if (commitTarget) openPanelGitCommit(appDispatch, commitTarget, hash);
     }, [appDispatch, workspaceId, chatId, routingRef]);
 
-    const toggleNavigator = useCallback((next: typeof mode) => {
-        if (modeColumnVisible && mode === next) {
-            if (gitActive && next === 'explorer') setGitExplorerOpen(false);
-            else tree.setOpen(false);
-            return;
-        }
-        if (next === 'explorer') {
-            showExplorer();
-            return;
-        }
-        if (mode !== next) dock.selectMode(next);
-        tree.setOpen(true);
-        setNavigatorRequested(navigatorFillsPanel);
-    }, [dock, mode, modeColumnVisible, navigatorFillsPanel, tree, gitActive, showExplorer]);
     const explorerToggle = useCallback(
         (placement: 'toolbar' | 'strip') => (
             <UnifiedPanelTreeToggle
@@ -675,632 +416,35 @@ export function UnifiedRightPanel({
         hostTabs, fullWidth, onHide,
     });
 
-    // "Reveal in Explorer" asks the tree to reveal a specific tab's file even when
-    // the passive tracking above already points at it (and so would not re-fire).
-    const [treeRevealRequest, setTreeRevealRequest] = useState<
-        { ownerWorkspaceId: string; path: string; nonce: number; directory?: boolean } | null
-    >(null);
-    useEffect(() => {
-        const onOpenDirectory = (event: Event) => {
-            const detail = (event as CustomEvent<OpenPanelDirectoryDetail>).detail;
-            if (!detail || detail.scopeWorkspaceId !== workspaceId || detail.chatId !== chatId) return;
-            if ((detail.ownerRoutingRef ?? null) !== (routingRefForPanelOwner(routingRef, detail.ownerWorkspaceId) ?? null)) return;
-            if (detail.ownerWorkspaceId !== target && !targetOptions.some(option =>
-                option.workspaceId === detail.ownerWorkspaceId && !option.disabled)) return;
-            if (!dock.setTarget(detail.ownerWorkspaceId)) {
-                detail.handled = true; // A declined dirty-buffer prompt is not a routing error.
-                return;
-            }
-            detail.handled = true;
-            showExplorer();
-            setTreeRevealRequest(prev => ({
-                ownerWorkspaceId: detail.ownerWorkspaceId,
-                path: detail.path,
-                directory: true,
-                nonce: (prev?.nonce ?? 0) + 1,
-            }));
-        };
-        window.addEventListener(OPEN_PANEL_DIRECTORY_EVENT, onOpenDirectory);
-        return () => window.removeEventListener(OPEN_PANEL_DIRECTORY_EVENT, onOpenDirectory);
-    }, [workspaceId, chatId, routingRef, dock, showExplorer, target, targetOptions]);
-    useEffect(() => {
-        const onShowExplorer = (event: Event) => {
-            const detail = (event as CustomEvent<ShowPanelExplorerDetail>).detail;
-            if (detail.workspaceId !== workspaceId) return;
-            detail.handled = true;
-            if (detail.toggle && isOpen && mode === 'explorer' && modeColumnVisible) {
-                if (gitActive) setGitExplorerOpen(false);
-                else tree.setOpen(false);
-            } else {
-                showExplorer();
-            }
-        };
-        window.addEventListener(SHOW_PANEL_EXPLORER_EVENT, onShowExplorer);
-        return () => window.removeEventListener(SHOW_PANEL_EXPLORER_EVENT, onShowExplorer);
-    }, [workspaceId, showExplorer, isOpen, mode, modeColumnVisible, gitActive, tree]);
+    const { treeRevealRequest, setTreeRevealRequest } = usePanelTreeReveal({
+        workspaceId, routingRef, chatId, dock, targetOptions, tree, modeColumnVisible, showExplorer, gitActive, setGitExplorerOpen,
+    });
+    const { handleTabMenuAction, setFocusTabId } = usePanelTabMenuActions({
+        chatId, dock, panelRootRef, tabs, dirtyIds, promote, openBeside, requestClose, requestBulkClose,
+        rootPathForTab, openToSide, showExplorer, setTreeRevealRequest, addToast,
+    });
 
-    // A tab opened from a keyboard or menu gesture (a reopened or duplicated web
-    // tab) takes focus in the strip once it renders.
-    const [focusTabId, setFocusTabId] = useState<string | null>(null);
-    useEffect(() => {
-        if (focusTabId === null) return;
-        setFocusTabId(null);
-        Array.from(panelRootRef.current?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])
-            .find(tab => tab.getAttribute('data-testid') === `unified-panel-tab-${focusTabId}`)?.focus();
-    }, [focusTabId, tabs]);
+    const {
+        navigateFileHistory, openFileForOwner, openTreeFile, openBreadcrumbFile, openSearchMatch,
+        openNavigationFile, openNavigationExternal, recordExplorerRoute,
+    } = usePanelFileOpening({
+        workspaceId, routingRef, chatId, dock, active, activeId, activate, open, openPreview, previewToReplace,
+        navigationHistoryRef, setNavigationHistory, pendingNavigationReason, navigationControllers, pendingReplay,
+        activeIdRef, tabsRef, restoreNavigationLocation, prepareFileNavigation, pendingPreviewOpen, requestClose, closeTab,
+        targetRoutingRef, targetLabel, setNavigatorRequested, showExplorer, setTreeRevealRequest, dirtyIds, errorIds, fileIdentity,
+    });
 
-    const handleTabMenuAction = useCallback((action: UnifiedPanelTabMenuAction, tabId: string) => {
-        const tab = tabs.find(candidate => candidate.id === tabId);
-        if (!tab) return;
-        if (action === 'keep-open') {
-            promote(tabId);
-            return;
-        }
-        if (action === 'close') {
-            requestClose(tabId);
-            return;
-        }
-        if (
-            action === 'close-others'
-            || action === 'close-right'
-            || action === 'close-saved'
-            || action === 'close-all'
-        ) {
-            requestBulkClose(unifiedPanelBulkCloseTargets(tabs, tabId, action, dirtyIds));
-            return;
-        }
-        if (action === 'duplicate') {
-            const input = duplicateBrowserTabInput(tab, chatId);
-            if (!input) {
-                addToast(tr('repoDetail.thisTabCannotBeDuplicated'), 'error');
-                return;
-            }
-            openBeside(input, tabId);
-            setFocusTabId(unifiedTabId(input));
-            return;
-        }
-        if (action === 'copy-path') {
-            const path = unifiedPanelAbsoluteFilePath(tab, rootPathForTab(tab));
-            if (!path) {
-                addToast(tr('repoDetail.filePathIsUnavailable'), 'error');
-                return;
-            }
-            void copyToClipboard(path).then(
-                () => addToast(tr('repoDetail.pathCopied'), 'success'),
-                () => addToast(tr('repoDetail.failedToCopyFilePath'), 'error'),
-            );
-            return;
-        }
-        if (tab.kind !== 'file') return;
-        if (action === 'open-to-side') {
-            openToSide(tabId);
-            return;
-        }
-        if (action === 'copy-relative-path') {
-            const path = unifiedPanelRelativeFilePath(tab);
-            if (path) void copyText(path);
-            return;
-        }
-        if (action === 'reveal-in-explorer') {
-            const path = unifiedPanelRelativeFilePath(tab);
-            if (!path || !dock.setTarget(tab.ownerWorkspaceId)) return;
-            showExplorer();
-            setTreeRevealRequest(prev => ({
-                ownerWorkspaceId: tab.ownerWorkspaceId,
-                path,
-                nonce: (prev?.nonce ?? 0) + 1,
-            }));
-        }
-    }, [addToast, chatId, dirtyIds, dock, openBeside, openToSide, promote, requestBulkClose, requestClose, rootPathForTab, showExplorer, tabs]);
+    const quickOpen = usePanelQuickOpen({
+        routingRef, repoGroup, dock, targetRoutingRef, targetLabel, showExplorer, openTreeFile, openNavigationFile, openFileForOwner,
+    });
+    const {
+        quickOpenVisible, setQuickOpenVisible, paletteMode, exactOpenVisible, setExactOpenVisible,
+        handleQuickOpenSelect, handlePanelFileSelect,
+    } = quickOpen;
 
-    // Reusing the preview slot destroys the outgoing buffer, so it goes through the same unsaved-edits guard a close
-    // does. Cancel or a failed save leaves the old buffer, and the queued open is dropped with the prompt.
-    const openPreviewGuarded = useCallback((input: OpenUnifiedPreviewTabInput, openIt: () => void) => {
-        const outgoing = previewToReplace(input);
-        if (outgoing !== null && dirtyIds.has(outgoing.id)) {
-            pendingPreviewOpen.current = { tabId: outgoing.id, open: openIt };
-            requestClose(outgoing.id);
-            return;
-        }
-        openIt();
-    }, [dirtyIds, previewToReplace, requestClose]);
-
-    // Back/Forward. A destination whose tab is still visible is activated; a
-    // closed one reopens as a preview in the current chat's view (VS Code).
-    const navigateFileHistory = useCallback((direction: NavigationDirection): boolean => {
-        const destination = navigationHistoryDestination(navigationHistoryRef.current, direction, workspaceId);
-        if (destination === null) return false;
-
-        const replay = (tabId: string, reopen: OpenUnifiedPreviewTabInput | null) => {
-            const step = stepNavigationHistory(navigationHistoryRef.current, direction, workspaceId);
-            if (step === null) return;
-            setNavigationHistory(step.history);
-            pendingNavigationReason.current = null;
-            const location = { ...step.location, tabId };
-            const controller = navigationControllers.current.get(tabId);
-            if (reopen === null && controller && activeIdRef.current === tabId) {
-                restoreNavigationLocation(location, controller);
-                return;
-            }
-            pendingReplay.current = { ...location, direction, reopened: reopen !== null };
-            if (reopen === null) activate(tabId);
-            else openPreview(reopen);
-        };
-
-        if (tabsRef.current.some(tab => tab.kind === 'file' && tab.id === destination.tabId)) {
-            replay(destination.tabId, null);
-            return true;
-        }
-        const reopen = navigationReopenInput(destination, chatId);
-        const commit = (path: string, signal?: AbortSignal) => {
-            const input = { ...reopen, resourceId: path,
-                label: path === reopen.resourceId ? reopen.label : path.split('/').pop()! };
-            openPreviewGuarded(input, () => {
-                if (!signal?.aborted) replay(unifiedTabId({ kind: 'file', ...input }), input);
-            });
-        };
-        if (reopen.resourceId.startsWith(TRUSTED_PATH_PREFIX) || reopen.resourceId.startsWith(WORKSPACE_PREVIEW_PREFIX)) {
-            commit(reopen.resourceId);
-        } else {
-            fileIdentity.open({ workspaceId: reopen.ownerWorkspaceId, routingRef: reopen.ownerRoutingRef }, reopen.resourceId,
-                () => tabsRef.current.filter(tab => tab.kind === 'file'
-                    && tab.ownerWorkspaceId === reopen.ownerWorkspaceId
-                    && (tab.ownerRoutingRef ?? null) === (reopen.ownerRoutingRef ?? null)
-                    && tab.chatId === reopen.chatId).map(tab => tab.resourceId), commit);
-        }
-        return true;
-    }, [
-        activate, chatId, openPreview, openPreviewGuarded, restoreNavigationLocation,
-        setNavigationHistory, workspaceId, fileIdentity.open,
-    ]);
-
-    // A replayed file that fails to read is gone: drop its entries and keep stepping the same way. With nothing left
-    // the key has already been taken — the read only fails after the keypress.
-    useEffect(() => {
-        const replay = pendingReplay.current;
-        if (replay === null || replay.tabId !== activeId || !errorIds.has(replay.tabId)) return;
-        pendingReplay.current = null;
-        setNavigationHistory(dropReplayedNavigationEntry(navigationHistoryRef.current, replay.direction));
-        if (replay.reopened) closeTab(replay.tabId);
-        navigateFileHistory(replay.direction);
-    }, [activeId, closeTab, errorIds, navigateFileHistory, setNavigationHistory]);
-
-    // A file picked in the tree opens against the dock's target, exactly as an Explorer navigator tab's selection
-    // does — same descriptor builder, so the tree column and the `+` menu file the same kind of tab.
-    const openFileForOwner = useCallback(
-        (
-            file: { path: string; name: string; line?: number; column?: number },
-            options: { preview: boolean },
-            ownerWorkspaceId: string,
-            ownerRoutingRef?: string | null,
-            ownerLabel?: string,
-            reason: 'navigation' | 'jump' = 'navigation',
-        ) => {
-            const commit = (resolvedPath: string, signal?: AbortSignal) => {
-                const input = explorerFileTabInput({ ...file, path: resolvedPath, name: resolvedPath === file.path ? file.name : resolvedPath.split('/').pop()! }, {
-                    ownerWorkspaceId,
-                    ownerRoutingRef,
-                    scopeWorkspaceId: workspaceId,
-                    ownerLabel,
-                    chatId,
-                });
-                if (input === null) return;
-                // A double click (or any other permanent entry point) opens a normal tab; only the tree's single
-                // click takes the preview slot.
-                if (!options.preview) {
-                    prepareFileNavigation(unifiedTabId(input), reason);
-                    open(input);
-                    return;
-                }
-                const { kind: _kind, ...previewInput } = input;
-                // Reusing the slot destroys the outgoing buffer, so it goes through the same unsaved-edits guard a
-                // close does.
-                openPreviewGuarded(previewInput, () => {
-                    if (signal?.aborted) return;
-                    prepareFileNavigation(unifiedTabId({ kind: 'file', ...previewInput }), reason);
-                    openPreview(previewInput);
-                });
-            };
-            if (file.path.startsWith(TRUSTED_PATH_PREFIX)) { commit(file.path); return; }
-            fileIdentity.open({ workspaceId: ownerWorkspaceId, routingRef: ownerRoutingRef }, file.path,
-                () => tabsRef.current.filter(tab => tab.kind === 'file'
-                    && tab.ownerWorkspaceId === ownerWorkspaceId
-                    && (tab.ownerRoutingRef ?? null) === (ownerRoutingRef ?? null)
-                    && tab.chatId === chatId).map(tab => tab.resourceId), commit);
-        },
-        [workspaceId, chatId, open, openPreview, openPreviewGuarded, prepareFileNavigation, fileIdentity.open],
-    );
-    const openTreeFile = useCallback(
-        (
-            file: { path: string; name: string; line?: number },
-            options: { preview: boolean },
-        ) => {
-            setNavigatorRequested(false);
-            openFileForOwner(file, options, target, targetRoutingRef, targetLabel);
-        },
-        [openFileForOwner, target, targetRoutingRef, targetLabel],
-    );
-    // Retained Explorer links address this panel, never a standalone page that replaces the chat list. Read on mount
-    // too, so repo switches and reloads restore the owning panel even if the hash event precedes its subscription.
-    const explorerRouteRef = useRef<string | null>(null);
-    // The panel's own Explorer writes these routes on selection; recording them
-    // stops a preview click from being replayed as a pinned deep-link open.
-    const recordExplorerRoute = useCallback((hash: string) => { explorerRouteRef.current = hash; }, []);
-    useEffect(() => {
-        const restoreExplorer = () => {
-            const { segments } = tokenizeHash(location.hash);
-            if (segments[0] !== 'repos' || !segments[1] || segments[2] !== 'explorer'
-                || decodeSegment(segments[1]) !== (routingRef ?? workspaceId)
-                || isRepoGroupWorkspaceId(workspaceId)) {
-                explorerRouteRef.current = null;
-                return;
-            }
-            if (explorerRouteRef.current === location.hash) return;
-            explorerRouteRef.current = location.hash;
-            showExplorer();
-            const path = decodeSegment(segments.slice(3).join('/'));
-            if (!path) return;
-            const name = path.split('/').pop() ?? '';
-            setTreeRevealRequest(prev => ({
-                ownerWorkspaceId: workspaceId, path,
-                directory: !name.includes('.'), nonce: (prev?.nonce ?? 0) + 1,
-            }));
-            // Match the Explorer's existing deep-link file/directory convention.
-            if (name.includes('.')) {
-                openFileForOwner({ path, name }, { preview: false }, workspaceId, routingRef ?? null);
-            }
-        };
-        restoreExplorer();
-        window.addEventListener('hashchange', restoreExplorer);
-        return () => window.removeEventListener('hashchange', restoreExplorer);
-    }, [workspaceId, routingRef, showExplorer, openFileForOwner]);
-    const openBreadcrumbFile = useCallback((file: { path: string; name: string }) => {
-        if (!active || active.kind !== 'file') {
-            return;
-        }
-        openFileForOwner(
-            file,
-            { preview: true },
-            active.ownerWorkspaceId,
-            active.ownerRoutingRef,
-            active.repoLabel,
-        );
-    }, [active, openFileForOwner]);
-    const openSearchMatch = useCallback((path: string, line: number) => {
-        const name = path.includes('/') ? path.slice(path.lastIndexOf('/') + 1) : path;
-        openTreeFile({ path, name, line }, { preview: true });
-    }, [openTreeFile]);
-
-    // ------------------------------------------------------------------
-    // Quick Open (Ctrl/Cmd+P) and Exact Open (Ctrl/Cmd+O)
-    // ------------------------------------------------------------------
-    //
-    // The panel owns these itself rather than borrowing them from the Explorer
-    // in its tree column: the column is collapsible, and a collapsed column used
-    // to mean no listener at all. So the shortcut works with the tree open, with
-    // it closed, and with the panel showing nothing but its empty state.
-
-    const [quickOpenVisible, setQuickOpenVisible] = useState(false);
-    /** Which question the palette opens on: Ctrl+P files, Ctrl+, symbols. */
-    const [paletteMode, setPaletteMode] = useState<PaletteMode>('files');
-    const [exactOpenVisible, setExactOpenVisible] = useState(false);
-
-    /**
-     * A language-server jump out of an open file tab. It opens a permanent tab against the SOURCE tab's owner rather
-     * than the dock's current target, so a definition found in a group member's file keeps hitting that member's
-     * host, and it reuses the origin tab's repo label so the new tab reads the same way in the strip.
-     */
-    const openNavigationFile = useCallback(
-        (
-            file: { path: string; name: string; line: number; column: number; symbolCandidate?: true },
-            origin: { ownerWorkspaceId: string; ownerRoutingRef?: string | null; repoLabel?: string },
-        ) => {
-            openFileForOwner(file, { preview: false }, origin.ownerWorkspaceId,
-                origin.ownerRoutingRef, origin.repoLabel ?? (origin.ownerWorkspaceId === target ? targetLabel : undefined), 'jump');
-        },
-        [openFileForOwner, target, targetLabel],
-    );
-
-    /**
-     * A definition that landed outside every workspace — a standard-library header, a dependency source. It opens as
-     * a pinned external tab owned by the member and concrete clone whose language server produced it, because that
-     * host is the only one holding the capability behind it.
-     */
-    const openNavigationExternal = useCallback(
-        (
-            source: { resourceId: string; name: string; line: number; column: number },
-            origin: { ownerWorkspaceId: string; ownerRoutingRef?: string | null; repoLabel?: string },
-        ) => {
-            open({
-                kind: 'external',
-                ownerWorkspaceId: origin.ownerWorkspaceId,
-                ...(origin.ownerRoutingRef === undefined ? {} : { ownerRoutingRef: origin.ownerRoutingRef }),
-                chatId,
-                resourceId: source.resourceId,
-                label: source.name,
-                ...(origin.repoLabel === undefined ? {} : { repoLabel: origin.repoLabel }),
-                line: source.line,
-                column: source.column,
-            });
-        },
-        [open, chatId],
-    );
-
-    /**
-     * A file picked in either dialog. Same shape as the Explorer's own `handleQuickOpenSelect`: a trusted absolute
-     * path is deliberate and unwritable, so it lands as a pinned tab, and everything else takes the preview slot
-     * exactly as a single click in the tree would.
-     */
-    const handlePanelFileSelect = useCallback((filePath: string) => {
-        setQuickOpenVisible(false);
-        setExactOpenVisible(false);
-        // The open bit is set even when the panel is currently too narrow for `isUnifiedTreeVisible` to show the
-        // column: the bit is what the user asked for, and widening the panel later brings the tree back.
-        showExplorer(true);
-        if (filePath.startsWith(TRUSTED_PATH_PREFIX)) {
-            const name = trustedFileName(filePath.slice(TRUSTED_PATH_PREFIX.length));
-            openTreeFile({ path: filePath, name }, { preview: false });
-            return;
-        }
-        const name = filePath.includes('/') ? filePath.slice(filePath.lastIndexOf('/') + 1) : filePath;
-        openTreeFile({ path: filePath, name }, { preview: true });
-    }, [showExplorer, openTreeFile]);
-
-    /** A row picked in the palette, file or symbol. */
-    const handleQuickOpenSelect = useCallback(async (
-        result: QuickOpenResult,
-        position?: { line: number; column: number },
-    ) => {
-        if (!('workspaceId' in result) || !repoGroup) {
-            if (position) {
-                openNavigationFile(
-                    { path: result.path, name: fileNameOf(result.path), ...position },
-                    { ownerWorkspaceId: target, ownerRoutingRef: targetRoutingRef, repoLabel: targetLabel },
-                );
-                setQuickOpenVisible(false);
-                return;
-            }
-            handlePanelFileSelect(result.path);
-            return;
-        }
-
-        let latest;
-        try {
-            latest = await getRepoGroup(repoGroup.id, repoGroup.baseUrl);
-        } catch {
-            return { error: tr('repoDetail.thisRepositoryIsNoLongerAvailable2'), retry: true };
-        }
-        const member = latest.repos.find(candidate => candidate.id === result.workspaceId);
-        if (!member || member.missing) {
-            return { error: tr('repoDetail.thisRepositoryIsNoLongerAvailable2'), retry: true };
-        }
-        if (
-            repoGroup.baseUrl &&
-            !hasWorkspaceRouteForBaseUrl(result.workspaceId, repoGroup.baseUrl)
-        ) {
-            return { error: tr('repoDetail.thisRepositoryIsNoLongerAvailable2'), retry: true };
-        }
-        if (result.workspaceId !== target && dock.setTarget(result.workspaceId) === false) {
-            return false;
-        }
-        if (repoGroup.baseUrl) {
-            activateWorkspaceRouteForBaseUrl(result.workspaceId, repoGroup.baseUrl);
-        }
-
-        // Past the liveness and routing guards this pick is going to open something, so the palette is done —
-        // otherwise it stays stacked over the file it just opened. The single-repo branch closes the same way.
-        setQuickOpenVisible(false);
-        showExplorer(true);
-        const name = fileNameOf(result.path);
-        if (position) {
-            openNavigationFile({ path: result.path, name, ...position }, {
-                ownerWorkspaceId: result.workspaceId,
-                ownerRoutingRef: routingRefForPanelOwner(routingRef, result.workspaceId),
-                repoLabel: result.repoName,
-            });
-            return;
-        }
-        openFileForOwner(
-            { path: result.path, name },
-            { preview: true },
-            result.workspaceId,
-            routingRefForPanelOwner(routingRef, result.workspaceId),
-            result.repoName,
-        );
-    }, [
-        openNavigationFile,
-        targetRoutingRef,
-        targetLabel,
-        repoGroup,
-        target,
-        dock,
-        showExplorer,
-        openFileForOwner,
-        handlePanelFileSelect,
-        routingRef,
-    ]);
-
-    // Claimed in the CAPTURE phase, and stopped when this panel wins. That is what keeps a single keypress to a
-    // single dialog: the Explorer sub-tab's own listener sits on `document` in the bubble phase, so stopping here
-    // suppresses it — and it also beats Monaco, whose handlers live on the editor's own DOM, so Ctrl+P inside a code
-    // buffer in this panel opens this dialog rather than Monaco's command palette.
-    useEffect(() => {
-        const onKeyDown = (event: KeyboardEvent) => {
-            const shortcut = quickOpenShortcut(event);
-            if (shortcut === null) return;
-            const root = panelRootRef.current;
-            const focused = document.activeElement;
-            // The dialogs portal to `document.body`, so containment alone would
-            // hand the panel's own open dialog back to the Explorer tab.
-            const dialogOpen = quickOpenVisible || exactOpenVisible;
-            const panelHasFocus = dialogOpen || (
-                root !== null && focused !== null && focused !== document.body && root.contains(focused)
-            );
-            const owner = quickOpenOwner({
-                panelOpen: isOpen,
-                panelHasFocus,
-                explorerMounted: isExplorerQuickOpenMounted(),
-                explorerHasFocus: explorerQuickOpenHasFocus(),
-                panelEligibleWhenClosed: shortcut !== 'exact' && repoGroup !== undefined,
-            });
-            if (owner !== 'panel') return;
-            event.preventDefault();
-            event.stopPropagation();
-            if (shortcut === 'exact') {
-                setQuickOpenVisible(false);
-                setExactOpenVisible(true);
-            } else {
-                setExactOpenVisible(false);
-                setPaletteMode(shortcut === 'goto' ? 'symbols' : 'files');
-                setQuickOpenVisible(true);
-            }
-        };
-        document.addEventListener('keydown', onKeyDown, true);
-        return () => document.removeEventListener('keydown', onKeyDown, true);
-    }, [isOpen, quickOpenVisible, exactOpenVisible, repoGroup]);
-
-    // The visible Explorer navigator owns Ctrl/Cmd+F only while focus is inside that column. Capture beats
-    // ExplorerPanel's bubble listener without taking the shortcut from Monaco, diffs, terminals, or panel chrome.
-    useEffect(() => {
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (findFilterShortcut(event) === null) return;
-            const root = panelRootRef.current;
-            const column = root?.querySelector<HTMLElement>(
-                '[data-testid="unified-panel-explorer-mode"]',
-            ) ?? null;
-            const filter = column?.querySelector<HTMLInputElement>(
-                '[data-testid="explorer-search-input"]',
-            ) ?? null;
-            const focused = document.activeElement;
-            const outcome = findFilterOwner({
-                panelOpen: isOpen,
-                explorerNavigatorVisible: mode === 'explorer' && modeColumnVisible,
-                focusInNavigatorColumn: column !== null
-                    && focused !== null
-                    && focused !== document.body
-                    && column.contains(focused),
-                filterPresent: filter !== null,
-            });
-            if (outcome === 'ignore') return;
-            event.preventDefault();
-            event.stopPropagation();
-            filter?.focus();
-        };
-        document.addEventListener('keydown', onKeyDown, true);
-        return () => document.removeEventListener('keydown', onKeyDown, true);
-    }, [isOpen, mode, modeColumnVisible]);
-
-    // ------------------------------------------------------------------
-    // Close the active tab (Ctrl/Cmd+W)
-    // ------------------------------------------------------------------
-    //
-    // Same capture-phase listener idiom as Quick Open above, and for the same
-    // reason: it has to beat Monaco's own handlers inside a code buffer. The
-    // routing rule — including the terminal carve-out and the "focused with an
-    // empty strip still swallows it" case — lives in `closeTabRouting`, and the
-    // close itself goes through `requestClose`, never `closeTab`, so a live PTY
-    // or an unsaved buffer still gets its prompt.
-    useEffect(() => {
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (closeTabShortcut(event) === null) return;
-            const root = panelRootRef.current;
-            const focused = document.activeElement;
-            const panelHasFocus = (
-                root !== null
-                && root.offsetParent !== null
-                && focused !== null
-                && focused !== document.body
-                && root.contains(focused)
-            );
-            // "Inside the active terminal" is the tab's own mounted view, not the panel: focus parked on the strip's
-            // tab button is not somebody typing at a prompt, so it must not fall through to the browser.
-            const activeView = focused?.closest('[data-testid^="unified-panel-view-"]') ?? null;
-            const focusedViewId = activeView?.getAttribute('data-testid')?.slice('unified-panel-view-'.length) ?? null;
-            const outcome = closeTabOutcome({
-                panelOpen: isOpen,
-                panelHasFocus,
-                focusInActiveTerminal: cocPageKindOf(active?.browserUrl) === 'terminal' && focusedViewId === activeId
-                    && !!focused?.closest('[data-testid="browser-coc-page"]'),
-                metaKey: event.metaKey,
-                hasActiveTab: activeId !== null,
-            });
-            if (outcome === 'ignore') return;
-            event.preventDefault();
-            event.stopPropagation();
-            if (outcome === 'close' && activeId !== null) requestClose(activeId);
-        };
-        document.addEventListener('keydown', onKeyDown, true);
-        return () => document.removeEventListener('keydown', onKeyDown, true);
-    }, [isOpen, active, activeId, requestClose]);
-
-    // Alt+Left/Right belongs to the panel only when focus is inside a visible file view (a focused strip tab keeps
-    // Alt+Arrow for reordering) and the requested history destination can actually be restored.
-    useEffect(() => {
-        const onKeyDown = (event: KeyboardEvent) => {
-            const direction = keyboardNavigationDirection(event);
-            if (direction === null) return;
-            const root = panelRootRef.current;
-            const focused = document.activeElement;
-            if (tabStripClaimsKey(event, focused)) return;
-            if (!panelOwnsFileNavigation({
-                panelVisible: isOpen && root?.offsetParent !== null,
-                interactionOwned: root !== null
-                    && focused !== null
-                    && focused !== document.body
-                    && root.contains(focused),
-                activeFile: active?.kind === 'file',
-            })) return;
-            // A file a diff's go to definition opened goes back to that diff first.
-            const handled = (direction === 'back' && active !== null && returnToDiffDefinitionOrigin(workspaceId, active.id))
-                || navigateFileHistory(direction);
-            if (!handled) return;
-            event.preventDefault();
-            event.stopPropagation();
-        };
-        document.addEventListener('keydown', onKeyDown, true);
-        return () => document.removeEventListener('keydown', onKeyDown, true);
-    }, [active, isOpen, navigateFileHistory, workspaceId]);
-
-    // Browser/Electron auxiliary buttons are 3 (Back) and 4 (Forward). A successful mousedown performs the step and
-    // claims its matching mouseup; an invalid destination never suppresses either native event.
-    useEffect(() => {
-        const claimedButtons = new Set<number>();
-        const onMouseDown = (event: MouseEvent) => {
-            const direction = mouseNavigationDirection(event);
-            if (direction === null) return;
-            const root = panelRootRef.current;
-            if (!panelOwnsFileNavigation({
-                panelVisible: isOpen && root?.offsetParent !== null,
-                interactionOwned: root !== null
-                    && event.target instanceof Node
-                    && root.contains(event.target),
-                activeFile: active?.kind === 'file',
-            })) return;
-            if (!navigateFileHistory(direction)) return;
-            claimedButtons.add(event.button);
-            event.preventDefault();
-            event.stopPropagation();
-        };
-        const onMouseUp = (event: MouseEvent) => {
-            if (!claimedButtons.delete(event.button)) return;
-            event.preventDefault();
-            event.stopPropagation();
-        };
-        document.addEventListener('mousedown', onMouseDown, true);
-        document.addEventListener('mouseup', onMouseUp, true);
-        return () => {
-            document.removeEventListener('mousedown', onMouseDown, true);
-            document.removeEventListener('mouseup', onMouseUp, true);
-        };
-    }, [active?.kind, isOpen, navigateFileHistory]);
-
-    // A collapsed panel has no dialog to show: dismiss rather than leave one
-    // floating over the chat with nothing behind it.
-    useEffect(() => {
-        if (isOpen) return;
-        setQuickOpenVisible(false);
-        setExactOpenVisible(false);
-    }, [isOpen]);
+    usePanelKeyboard({
+        workspaceId, repoGroup, dock, panelRootRef, active, activeId, modeColumnVisible, requestClose, navigateFileHistory, ...quickOpen,
+    });
 
     // The "+" menu. Dismissal always hands focus back to whatever opened it —
     // the "+" button or the empty state's "Open…".
@@ -1326,109 +470,9 @@ export function UnifiedRightPanel({
         } else open(input);
     }, [open, openFileForOwner]);
 
-    // Terminal, Settings and Canvas are `coc://` pages in web tabs. The text never names an owner: Settings uses the
-    // panel scope, Terminal and Canvas the web tab's own owner. A canvas page stays with the chat stored on the tab.
-    const settingsAvailable = settingsOwner === (routingRef ?? workspaceId);
-    const resolveCocPage = useCallback((address: CocAddress, tab: { id?: string; ownerWorkspaceId: string; ownerRoutingRef?: string | null; browserChatId?: string; repoLabel?: string }): CocPage | string => {
-        if (address.kind === 'settings') {
-            return settingsAvailable ? { kind: 'settings', ownerKey: routingRef ?? workspaceId } : tr('repoDetail.settingsIsNotAvailableForThis');
-        }
-        if (address.kind === 'terminal') {
-            return { kind: 'terminal', ownerWorkspaceId: tab.ownerWorkspaceId, ownerRoutingRef: tab.ownerRoutingRef };
-        }
-        if (address.kind === 'canvas' || address.kind === 'artifact') {
-            const pageChat = tab.browserChatId ?? chatId;
-            if (!pageChat) return address.kind === 'canvas' ? tr('repoDetail.openAChatToViewA') : tr('repoDetail.openAChatToViewAn');
-            return {
-                kind: 'canvas', canvasId: address.kind === 'canvas' ? address.canvasId : address.artifactId, ownerWorkspaceId: tab.ownerWorkspaceId,
-                ownerRoutingRef: tab.ownerRoutingRef, scopeWorkspaceId: workspaceId, chatId: pageChat,
-                ...(tab.repoLabel ? { repoLabel: tab.repoLabel } : {}),
-            };
-        }
-        if (address.kind === 'notes') {
-            return {
-                kind: 'notes', ownerWorkspaceId: tab.ownerWorkspaceId, ownerRoutingRef: tab.ownerRoutingRef ?? null,
-                notePath: address.notePath ?? null,
-            };
-        }
-        if (address.kind === 'ralph') {
-            return { kind: 'ralph', ownerWorkspaceId: tab.ownerWorkspaceId, ownerRoutingRef: tab.ownerRoutingRef, sessionId: address.sessionId };
-        }
-        if (address.kind === 'automation') {
-            const pageChat = tab.browserChatId ?? chatId;
-            return pageChat ? { kind: 'automation', chatId: pageChat } : tr('repoDetail.openAChatToSeeIts');
-        }
-        return {
-            kind: 'git', ownerWorkspaceId: tab.ownerWorkspaceId, ownerRoutingRef: tab.ownerRoutingRef,
-            ...(address.gitMemberId === undefined ? {} : { gitMemberId: address.gitMemberId }),
-            ...(address.view === undefined ? {} : { view: address.view }),
-        };
-    }, [settingsAvailable, routingRef, workspaceId, chatId]);
-    // The "+" menu and outside links open a page in a web tab, or focus the visible tab already showing it. A To-do
-    // item address always opens anew. Explicit Terminal opens are ephemeral requests; restored tabs never create
-    // PTYs.
-    const [cocOpenRequests, setCocOpenRequests] = useState<Record<string, number>>({});
-    useEffect(() => {
-        setCocOpenRequests(prev => {
-            const retained = Object.fromEntries(Object.entries(prev).filter(([id]) => state.workspaceTabs.some(tab => tab.id === id)));
-            return Object.keys(retained).length === Object.keys(prev).length ? prev : retained;
-        });
-    }, [state.workspaceTabs]);
-    const openCocPage = useCallback((address: CocAddress): string | void => {
-        if (address.kind === 'automation') {
-            // Every chat already shows its one Automation tab; focus it.
-            if (automationId === null) return tr('repoDetail.openAChatToSeeIts');
-            setMenuOpen(false);
-            activate(automationId);
-            return;
-        }
-        if (address.kind === 'notes') {
-            setMenuOpen(false);
-            open(panelNotesInput({ workspaceId, routingRef: routingRef ?? null, chatId }, address.notePath));
-            return;
-        }
-        if (address.kind === 'git') {
-            // The workspace's one Git page, so its detail follows the address:
-            // a plain web tab at this address would show no commit.
-            setMenuOpen(false);
-            openPanelWorkspaceResource('git', { workspaceId, routingRef: routingRef ?? null, chatId },
-                { gitMemberId: address.gitMemberId, view: address.view });
-            return;
-        }
-        if (address.kind === 'canvas' || address.kind === 'artifact') {
-            if (chatId === null) return address.kind === 'canvas' ? tr('repoDetail.openAChatToViewA') : tr('repoDetail.openAChatToViewAn');
-            setMenuOpen(false);
-            const input = canvasPageInput(address.kind === 'canvas'
-                ? { id: address.canvasId }
-                : { id: address.artifactId, artifact: true }, {
-                ownerWorkspaceId: workspaceId,
-                ...(routingRef === undefined ? {} : { ownerRoutingRef: routingRef }),
-                chatId,
-                browserChatId: chatId,
-            });
-            const existing = tabs.find(tab => isSameCocPageTab(tab, input));
-            if (existing) activate(existing.id);
-            else open(input);
-            return;
-        }
-        const owner = address.kind === 'settings' ? { ownerWorkspaceId: workspaceId, ownerRoutingRef: routingRef ?? null }
-            : { ownerWorkspaceId: target, ownerRoutingRef: targetRoutingRef };
-        const page = resolveCocPage(address, owner);
-        if (typeof page === 'string') return page;
-        setMenuOpen(false);
-        const input = browserOpenInput({
-            ...owner,
-            chatId,
-            browserChatId: null,
-            ...(page.kind === 'terminal' && target !== workspaceId && targetLabel ? { repoLabel: targetLabel } : {}),
-        }, formatCocAddress(address));
-        const existing = tabs.find(tab => isSameCocPageTab(tab, input));
-        if (existing) activate(existing.id);
-        else open(input);
-        if (page.kind !== 'terminal') return;
-        const id = existing?.id ?? unifiedTabId(input);
-        setCocOpenRequests(prev => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }));
-    }, [workspaceId, routingRef, target, targetRoutingRef, targetLabel, chatId, resolveCocPage, tabs, open, activate, automationId]);
+    const { settingsAvailable, resolveCocPage, cocOpenRequests, openCocPage } = usePanelCocPages({
+        workspaceId, routingRef, chatId, dock, state, tabs, automationId, activate, open, targetRoutingRef, targetLabel, settingsOwner, setMenuOpen,
+    });
     const automationView = useMemo<ChatAutomationView>(() => ({
         chatId,
         automation: chatAutomation,
