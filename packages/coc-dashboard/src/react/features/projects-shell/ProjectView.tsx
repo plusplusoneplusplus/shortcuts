@@ -9,6 +9,7 @@
 
 import { useProjectListStatus } from './ProjectListStatus';
 import { plainNetworkMessage } from '../remote-shell/networkError';
+import { useRepoChatSearch } from './useRepoChatSearch';
 import { ProjectServerOfflineBanner, useServerOffline } from './RemoteSectionStatus';
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import type { Repo } from '@plusplusoneplusplus/coc-api';
@@ -684,6 +685,13 @@ export interface ChatsLoad {
     loaded: boolean;
     error: string | null;
     retry: () => void;
+    /** The server's count of the scope's listed chats and threads; set while it differs from what is loaded. */
+    total?: number | null;
+    /** More chats exist than are loaded. */
+    hasMore?: boolean;
+    loadOlder?: () => void;
+    loadingOlder?: boolean;
+    olderError?: string | null;
 }
 
 /** The Threads tab: the thread list and artifact strip, or one opened thread or artifact. */
@@ -1183,9 +1191,6 @@ export function ProjectThreadBar({ project, title, onBack, onOpenPanel, actionsR
     );
 }
 
-/** Most rows the repo home renders; search narrows the rest. */
-const REPO_HOME_ROWS = 200;
-
 /** A repo's chats for its home page: title or prompt matches, newest first (the list arrives newest first). */
 export function filterRepoChats(chats: readonly ShellChat[], query: string): ShellChat[] {
     const q = query.trim().toLowerCase();
@@ -1193,7 +1198,34 @@ export function filterRepoChats(chats: readonly ShellChat[], query: string): She
     return chats.filter(c => c.title.toLowerCase().includes(q) || (c.summary.promptPreview ?? '').toLowerCase().includes(q));
 }
 
-function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: ShellChat[]; choices: ProjectChoice[] }) {
+/** Loads the next page of older chats when the reader scrolls near the end of the list. */
+function useLoadOlderOnScroll(sentinel: MutableRefObject<HTMLElement | null>, enabled: boolean, loadOlder: (() => void) | undefined, loadedCount: number) {
+    useEffect(() => {
+        const node = sentinel.current;
+        if (!enabled || !loadOlder || !node || typeof IntersectionObserver === 'undefined') return;
+        // Only a scroll arms a load, so a short list never pulls in the whole history on its own.
+        let armed = false;
+        const arm = () => { armed = true; };
+        window.addEventListener('scroll', arm, true);
+        window.addEventListener('wheel', arm, { passive: true });
+        window.addEventListener('touchmove', arm, { passive: true });
+        const observer = new IntersectionObserver(entries => {
+            if (armed && entries.some(entry => entry.isIntersecting)) {
+                armed = false;
+                loadOlder();
+            }
+        }, { rootMargin: '0px 0px 400px 0px' });
+        observer.observe(node);
+        return () => {
+            observer.disconnect();
+            window.removeEventListener('scroll', arm, true);
+            window.removeEventListener('wheel', arm);
+            window.removeEventListener('touchmove', arm);
+        };
+    }, [sentinel, enabled, loadOlder, loadedCount]);
+}
+
+export function NewChatPane({ scope, chats, chatsLoad, choices }: { scope: ChatScope; chats: ShellChat[]; chatsLoad?: ChatsLoad; choices: ProjectChoice[] }) {
     const project = scope.kind === 'project' ? scope.project : null;
     // A repo's home lists all of its chats (searchable); a project's landing shows a few.
     const isRepo = project?.kind === 'repo';
@@ -1201,11 +1233,22 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
     const [resolutions, markChat] = useChatResolutions();
     const [showResolved, setShowResolved] = useState(false);
     const stageOf = (chat: ShellChat) => threadStage({ ...summaryStageInput(chat.summary), ...(resolutions[chat.summary.id] ? { resolution: resolutions[chat.summary.id] } : {}) });
-    const matched = isRepo ? filterRepoChats(chats, query) : chats;
+    const hasMore = isRepo && !!chatsLoad?.hasMore;
+    // Chats not loaded yet are found by the server; loaded matches show at once.
+    const found = useRepoChatSearch(hasMore ? project!.selectionId : null, hasMore ? project!.workspaceId : null, query);
+    const matched = useMemo(() => {
+        if (!isRepo) return chats;
+        const loaded = filterRepoChats(chats, query);
+        const have = new Set(chats.flatMap(chat => [chat.summary.id, ...chat.threads.map(t => t.summary.id)]));
+        return [...loaded, ...found.chats.filter(chat => !have.has(chat.summary.id))];
+    }, [isRepo, chats, query, found.chats]);
+    const searchingServer = hasMore && query.trim() !== '';
+    const loadOlderRef = useRef<HTMLDivElement | null>(null);
+    useLoadOlderOnScroll(loadOlderRef, hasMore && !searchingServer && !chatsLoad?.loadingOlder && !chatsLoad?.olderError, chatsLoad?.loadOlder, chats.length);
     // A repo's resolved chats sit in their own collapsed list below the rest.
     const resolved = isRepo ? matched.filter(c => stageOf(c) === 'resolved') : [];
     const open = isRepo ? matched.filter(c => stageOf(c) !== 'resolved') : matched;
-    const recent = [...open, ...(showResolved ? resolved : [])].slice(0, isRepo ? REPO_HOME_ROWS : 6);
+    const recent = [...open, ...(showResolved ? resolved : [])].slice(0, isRepo ? undefined : 6);
     // A local project that runs its chats in sandboxes (here or on a remote) gets the sandbox composer.
     const localGroup = project && project.kind === 'group' && !project.baseUrl ? project : null;
     const { runServerId, models } = useGroupMembers(localGroup);
@@ -1214,14 +1257,16 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
     const chatList = project && (recent.length > 0 || (isRepo && (query || resolved.length > 0))) ? (
             <div className="mt-2 flex w-full max-w-[640px] flex-col gap-1 text-left" data-testid="projects-landing-chats">
                 <div className="flex items-center gap-2 px-1 text-[11.5px] font-medium text-[#616161] dark:text-[#a0a0a0]">
-                    <span className="flex-1">{isRepo ? tr('projects.chatsCount', { count: chats.length }) : tr('projects.recentChatsInThisProject')}</span>
+                    <span className="flex-1">{isRepo ? tr('projects.chatsCount', { count: hasMore && chatsLoad?.total ? chatsLoad.total : chats.length }) : tr('projects.recentChatsInThisProject')}</span>
                     {isRepo && (
                         <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={tr('projects.searchChats')} aria-label={tr('projects.searchChats')}
                             data-testid="projects-repo-chat-search"
                             className="tap-target w-48 rounded-md border border-[#e0e0e0] bg-white px-2 py-0.5 text-[12px] font-normal outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />
                     )}
                 </div>
-                {isRepo && matched.length === 0 && <div className="px-1 py-2 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">{tr('projects.noChatsMatch')}</div>}
+                {isRepo && matched.length === 0 && !found.searching && <div className="px-1 py-2 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">{tr('projects.noChatsMatch')}</div>}
+                {isRepo && found.searching && <div className="px-1 py-1 text-[11.5px] text-[#8a8a8a]" data-testid="projects-repo-chat-searching">{tr('projects.searchingChats')}</div>}
+                {isRepo && found.error && <div role="alert" className="px-1 py-1 text-[12px] text-[#dc2626]" data-testid="projects-repo-chat-search-error">{plainNetworkMessage(found.error, project?.serverLabel)}</div>}
                 {recent.map((chat, index) => {
                     const stage = stageOf(chat);
                     const finished = chat.state === 'done' || chat.state === 'failed';
@@ -1253,8 +1298,14 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
                         {showResolved ? tr('projects.hideResolved') : tr('projects.showResolvedCount', { count: resolved.length })}
                     </button>
                 )}
-                {isRepo && open.length + (showResolved ? resolved.length : 0) > recent.length && (
-                    <div className="px-1 py-1 text-[11.5px] text-[#8a8a8a]">{tr('projects.showingTheNewestCountOfCount2', { count: recent.length, count2: open.length + (showResolved ? resolved.length : 0) })}</div>
+                {hasMore && !searchingServer && (
+                    <div ref={loadOlderRef} className="flex flex-col items-start gap-1 px-1 py-1">
+                        {chatsLoad?.olderError && <div role="alert" className="text-[12px] text-[#dc2626]" data-testid="projects-repo-older-error">{plainNetworkMessage(chatsLoad.olderError, project?.serverLabel)}</div>}
+                        <button type="button" onClick={chatsLoad?.loadOlder} disabled={chatsLoad?.loadingOlder} data-testid="projects-repo-show-older"
+                            className="tap-target rounded-md border border-[#d4d4d4] bg-white px-2.5 py-1 text-[12px] text-[#1e1e1e] hover:border-[#a0a0a0] disabled:opacity-60 dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#cccccc]">
+                            {chatsLoad?.loadingOlder ? tr('projects.loadingOlderChats') : tr('projects.showOlderChats')}
+                        </button>
+                    </div>
                 )}
             </div>
     ) : null;
@@ -1744,7 +1795,7 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
                           </>
                         : scope.kind === 'project' && scope.project.kind === 'group'
                         ? <OrchestratorPane project={scope.project} menu={projectMenu} threads={narrowThreads} />
-                        : <NewChatPane scope={scope} chats={chats} choices={choices} />}
+                        : <NewChatPane scope={scope} chats={chats} chatsLoad={chatsLoad} choices={choices} />}
                 </div>
                 {showPanel && <ResourcePanel scope={scope} chats={chats} chatsTruncated={chatsTruncated} chatsLoad={chatsLoad} taskId={taskId} panelChatId={panelChatId} choices={choices} open={wide ? panelOpen : narrowPanelOpen} onClose={wide ? () => setPanelOpen(false) : closeNarrowPanel} covers={!wide} layoutWidth={rowWidth || undefined}
                     threadLookupRef={threadLookupRef} threadsRequest={threadsRequest} />}
