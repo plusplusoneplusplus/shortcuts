@@ -9,30 +9,30 @@ import * as os from 'os';
 import * as path from 'path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { createExecutionServer } from '../../../src/server/index';
+import { COC_ENTRY, rustFrontUnavailable, startRustFront, type RustFront } from '../../conformance/targets';
 
-type Server = Awaited<ReturnType<typeof createExecutionServer>>;
+const why = rustFrontUnavailable();
 
-describe('CoC MCP server (end to end)', () => {
-    let server: Server | undefined;
-    let dataDir: string;
-    let configPath: string;
+// The settings are only in coc-server, so both processes run.
+describe.skipIf(why !== undefined)(`CoC MCP server (end to end)${why ? ` [skipped: ${why}]` : ''}`, () => {
+    let front: RustFront | undefined;
+    let dir: string;
 
     beforeEach(() => {
-        dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-mcp-e2e-'));
-        configPath = path.join(dataDir, 'config.yaml');
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-mcp-e2e-'));
     });
 
     afterEach(async () => {
-        await server?.close();
-        server = undefined;
-        fs.rmSync(dataDir, { recursive: true, force: true });
-    });
+        await front?.close();
+        front = undefined;
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    }, 60_000);
 
-    async function start(mcp?: boolean): Promise<string> {
-        server = await createExecutionServer({ port: 0, host: '127.0.0.1', store: new SqliteProcessStore({ dbPath: ':memory:' }), dataDir, configPath, mcp });
-        return `http://127.0.0.1:${server.port}`;
+    async function start(...options: string[]): Promise<string> {
+        const entry = path.join(dir, 'entry.cjs');
+        fs.writeFileSync(entry, `process.argv.push(...${JSON.stringify(options)});\nrequire(${JSON.stringify(COC_ENTRY)});\n`);
+        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SETTINGS: 'server', COC_SERVICE_OWNER_SETTING_SERVICE: 'server' }, false, undefined, [], entry);
+        return front.url;
     }
 
     async function toolNames(base: string): Promise<string[]> {
@@ -64,12 +64,12 @@ describe('CoC MCP server (end to end)', () => {
 
         const off = await fetch(`${base}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
         expect(off.status).toBe(404);
-    });
+    }, 60_000);
 
     it('serves when started with --mcp even with the saved setting off', async () => {
-        const base = await start(true);
+        const base = await start('--mcp');
         const put = await turnMcpServerOff(base);
         expect(put.status).toBe(200);
         expect(await toolNames(base)).toContain('list_workspaces');
-    });
+    }, 60_000);
 });
