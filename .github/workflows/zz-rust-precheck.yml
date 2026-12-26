@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 08a1c6d6eca081c828f97a200fc4b504b2bf4d45
+          ref: 36628af55f1e60e7660edf0c1054ea7a8e9c1eba
           submodules: recursive
       - uses: dtolnay/rust-toolchain@master
         with:
@@ -41,12 +41,13 @@ jobs:
             packages/coc-native/sdks/connector
           shared-key: native-rust-checks
           save-if: false
-      - name: Chosen tests
+      - name: All server tests, not stopping at the first failure
         shell: bash
         env:
           CARGO_TERM_COLOR: never
+          COC_TEST_POSTGRES: postgres://postgres@postgres/postgres?sslmode=disable
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          cd packages/coc-native/rust; bad=0
-          cargo test --locked -p coc-native-core --test branch_service --test sandboxes --test forge_git_services --test notes_git --test git_rules --test server_git --test git_reads --no-fail-fast 2>&1 | grep -E "^test |panicked|^error|left:|right:|differ" || bad=1
-          exit $bad
+          cd packages/coc-native/rust
+          timeout 2400 cargo test --locked -p coc-server --no-fail-fast 2>&1 | grep -vE "^ +Compiling|^ +Download" > /tmp/all.log || true
+          grep -cE "^test .* ok$" /tmp/all.log; grep -E "^test .*FAILED|^test result: FAILED|^error" /tmp/all.log | sort -u; grep -E -A7 "panicked at" /tmp/all.log | head -200; grep -E "^test .*(model|chosen)" /tmp/all.log
