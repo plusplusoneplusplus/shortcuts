@@ -1,0 +1,31 @@
+# Scratch: never merge. Shows where a Notes save's path check lands on Windows.
+name: Exp notes Windows
+on:
+  push:
+    branches: ['claude/exp-notes-win-*']
+permissions:
+  contents: read
+jobs:
+  notes:
+    runs-on: windows-latest
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+      - name: Build the test
+        working-directory: packages/coc-native/rust
+        run: cargo test -p coc-native-core --test suite --no-run
+      - name: Run the two-saves test 15 times
+        shell: bash
+        working-directory: packages/coc-native/rust
+        run: |
+          fails=0
+          for i in $(seq 1 15); do
+            cargo test -q -p coc-native-core --test suite of_two_saves_from_one_revision -- --nocapture 2>&1 | tail -15 > out.txt || { fails=$((fails+1)); cat out.txt; }
+          done
+          echo "failed $fails of 15"
