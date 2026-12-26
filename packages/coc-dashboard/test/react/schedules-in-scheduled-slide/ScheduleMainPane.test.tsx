@@ -578,6 +578,78 @@ describe('ScheduleMainPane — cross-route / browser-back dirty guard', () => {
     });
 });
 
+describe('ScheduleMainPane — schedule list load failures', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        location.hash = '';
+    });
+
+    it('keeps the shown schedule when a refresh fails', async () => {
+        await renderPane({ kind: 'detail', scheduleId: 'sched-my-prompt' });
+        await waitFor(() => expect(screen.getByTestId('schedule-detail')).toBeTruthy());
+
+        mockSchedulesClient.list.mockRejectedValue(new Error('server offline'));
+        await act(async () => {
+            emitServerChange('schedules');
+        });
+
+        await waitFor(() => expect(mockSchedulesClient.list).toHaveBeenCalledTimes(2));
+        expect(screen.getByTestId('schedule-detail')).toBeTruthy();
+        expect(screen.getByTestId('schedule-name').textContent).toContain('Daily standup');
+        expect(screen.queryByTestId('schedule-main-pane-not-found')).toBeNull();
+    });
+
+    it('keeps the open edit form and its unsaved changes when a refresh fails', async () => {
+        await renderPane({ kind: 'detail', scheduleId: 'sched-my-prompt' });
+        await waitFor(() => expect(screen.getByTestId('schedule-detail')).toBeTruthy());
+
+        fireEvent.click(screen.getByTestId('edit-btn'));
+        await waitFor(() => expect(screen.getByTestId('prompt-schedule-form')).toBeTruthy());
+        fireEvent.change(screen.getByTestId('prompt-name-input'), { target: { value: 'wip edit' } });
+
+        mockSchedulesClient.list.mockRejectedValue(new Error('server offline'));
+        await act(async () => {
+            emitServerChange('schedules');
+        });
+
+        await waitFor(() => expect(mockSchedulesClient.list).toHaveBeenCalledTimes(2));
+        expect(screen.getByTestId('prompt-schedule-form')).toBeTruthy();
+        expect((screen.getByTestId('prompt-name-input') as HTMLInputElement).value).toBe('wip edit');
+    });
+
+    it('shows the failure reason, not "Schedule not found", when the first load fails', async () => {
+        mockSchedulesClient.list.mockRejectedValue(new Error('server offline'));
+        mockSchedulesClient.history.mockResolvedValue([]);
+        render(
+            <Wrap>
+                <ScheduleMainPane workspaceId="ws-1" route={{ kind: 'detail', scheduleId: 'sched-my-prompt' }} />
+            </Wrap>,
+        );
+
+        const error = await screen.findByTestId('schedule-main-pane-load-error');
+        expect(error.textContent).toContain("Couldn't load schedule: server offline");
+        expect(screen.queryByTestId('schedule-main-pane-not-found')).toBeNull();
+        expect(screen.queryByText(/Schedule not found/)).toBeNull();
+    });
+
+    it('retrying after a first-load failure shows the schedule', async () => {
+        mockSchedulesClient.list.mockRejectedValueOnce(new Error('server offline'));
+        mockSchedulesClient.list.mockResolvedValue([MY_PROMPT]);
+        mockSchedulesClient.history.mockResolvedValue([]);
+        render(
+            <Wrap>
+                <ScheduleMainPane workspaceId="ws-1" route={{ kind: 'detail', scheduleId: 'sched-my-prompt' }} />
+            </Wrap>,
+        );
+
+        await screen.findByTestId('schedule-main-pane-load-error');
+        fireEvent.click(screen.getByTestId('schedule-main-pane-retry'));
+
+        await waitFor(() => expect(screen.getByTestId('schedule-detail')).toBeTruthy());
+        expect(screen.queryByTestId('schedule-main-pane-load-error')).toBeNull();
+    });
+});
+
 describe('ScheduleMainPane — cron hint panel', () => {
     beforeEach(() => {
         vi.clearAllMocks();

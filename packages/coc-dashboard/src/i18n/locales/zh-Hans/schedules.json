@@ -112,6 +112,7 @@
     "scheduleSavedTo": "定时任务已保存到",
     "loadingSchedule": "正在加载定时任务…",
     "scheduleNotFound": "未找到定时任务。",
+    "couldntLoadScheduleReason": "无法加载定时任务：{{reason}}",
     "backToSchedules": "返回定时任务",
     "schedules": "← 定时任务",
     "active": "启用中",

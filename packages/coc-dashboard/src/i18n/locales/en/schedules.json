@@ -112,6 +112,7 @@
     "scheduleSavedTo": "Schedule saved to",
     "loadingSchedule": "Loading schedule…",
     "scheduleNotFound": "Schedule not found.",
+    "couldntLoadScheduleReason": "Couldn't load schedule: {{reason}}",
     "backToSchedules": "Back to schedules",
     "schedules": "← Schedules",
     "active": "Active",
