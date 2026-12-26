@@ -14,12 +14,14 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
+use crate::transcripts::json::truthy;
+
 use crate::forge_git::safe_directory;
 use crate::forge_git::submodules;
 use crate::forge_git::transport::{git_invocation, merge_env, shell_invocation, Route, Spawner};
 use crate::forge_git::{
-    check_git_argument, is_am_conflict, is_cherry_pick_conflict, is_valid_commit_hash,
-    parse_behind_ahead, parse_config_values,
+    check_commit, check_git_argument, check_location, check_ref, is_am_conflict,
+    is_cherry_pick_conflict, is_valid_commit_hash, parse_behind_ahead, parse_config_values,
 };
 use crate::forge_utils::js_trim;
 use crate::git::branch::{
@@ -76,27 +78,8 @@ fn explain(error: GitError) -> String {
     }
 }
 
-/// Refuse a name that git would read as an option.
-fn refuse_dash(kind: &str, value: &str) -> Result<(), String> {
-    if value.starts_with('-') {
-        return Err(format!("A {kind} can't start with -"));
-    }
-    Ok(())
-}
-
 fn fail(error: impl Into<String>) -> Json {
     obj(vec![("success", Json::Bool(false)), ("error", s(error))])
-}
-
-/// JavaScript truthiness of an input field.
-fn truthy(value: Option<&Json>) -> bool {
-    match value {
-        None | Some(Json::Null) => false,
-        Some(Json::Bool(b)) => *b,
-        Some(Json::Num(n)) => *n != 0.0 && !n.is_nan(),
-        Some(Json::Str(s)) => !s.is_empty(),
-        Some(_) => true,
-    }
 }
 
 fn field<'a>(input: &'a Json, key: &str) -> Option<&'a Json> {
@@ -831,7 +814,7 @@ impl<'a> BranchService<'a> {
     }
 
     fn switch_branch(&self, branch_name: &str, options: Option<&Json>) -> Json {
-        if let Err(error) = refuse_dash("branch name", branch_name) {
+        if let Err(error) = check_ref("branch name", branch_name) {
             return fail(error);
         }
         let mut args = vec!["checkout"];
@@ -1047,7 +1030,10 @@ impl<'a> BranchService<'a> {
             ));
         }
         let target_name = target.clone().unwrap_or_default();
-        if let Err(error) = refuse_dash("branch name", &target_name) {
+        if let Err(error) = Some(target_name.as_str())
+            .filter(|t| !t.is_empty())
+            .map_or(Ok(()), |t| check_ref("branch name", t))
+        {
             return obj(with_branches(
                 vec![
                     ("success", Json::Bool(false)),
@@ -1501,12 +1487,59 @@ impl<'a> BranchService<'a> {
 
     // ── dispatch ────────────────────────────────────────────────────────────
 
+    /// Refuse a commit, a remote or a new branch name that git could read as
+    /// an option, before git runs.
+    fn check_values(&self, op: &str, input: &Json) -> Result<(), String> {
+        let mut commits: Vec<String> = Vec::new();
+        for key in ["hash", "commitHash"] {
+            commits.extend(str_field(input, key));
+        }
+        let hashes = [Some(input), field(input, "options")]
+            .into_iter()
+            .flatten()
+            .filter_map(|source| field(source, "hashes"));
+        for list in hashes {
+            if let Json::Arr(items) = list {
+                commits.extend(items.iter().filter_map(Json::as_str).map(str::to_owned));
+            }
+        }
+        for commit in commits.iter().map(|commit| commit.trim()).filter(|c| !c.is_empty()) {
+            check_commit(commit)?;
+        }
+        if let Some(remote) = str_field(input, "remote").filter(|r| !js_trim(r).is_empty()) {
+            check_location("remote", &remote)?;
+        }
+        let new_name = match op {
+            "createBranch" => str_field(input, "branchName"),
+            "renameBranch" => str_field(input, "newName"),
+            _ => None,
+        };
+        if let Some(name) = new_name {
+            check_ref("branch name", &name)?;
+        }
+        if op == "renameBranch" {
+            check_ref("branch name", &str_field(input, "oldName").unwrap_or_default())?;
+        }
+        Ok(())
+    }
+
     /// Run one `BranchService` method by name. `Err` is a rejection (an
     /// unknown operation, or the one method that throws).
     pub fn call(&self, op: &str, input: &Json) -> Result<Json, String> {
         let text = |key: &str| str_field(input, key);
         let flag = |key: &str| truthy(input.get(key));
         let name = |key: &str| text(key).unwrap_or_default();
+        if let Err(error) = self.check_values(op, input) {
+            return Ok(if op == "cherryPick" {
+                obj(vec![
+                    ("success", Json::Bool(false)),
+                    ("conflicts", Json::Bool(false)),
+                    ("message", s(error)),
+                ])
+            } else {
+                fail(error)
+            });
+        }
         Ok(match op {
             "parsePorcelainV2BranchStatus" => parse_branch_status_json(&name("output")),
             "getRepositoryStatus" => self.get_repository_status(),
@@ -1541,7 +1574,7 @@ impl<'a> BranchService<'a> {
             "createBranch" => {
                 let branch = name("branchName");
                 let checkout = field(input, "checkout").is_none() || flag("checkout");
-                if let Err(error) = refuse_dash("branch name", &branch) {
+                if let Err(error) = check_ref("branch name", &branch) {
                     return Ok(fail(error));
                 }
                 let result = if checkout {
@@ -1554,7 +1587,7 @@ impl<'a> BranchService<'a> {
             "deleteBranch" => {
                 let branch = name("branchName");
                 let flag_arg = if flag("force") { "-D" } else { "-d" };
-                if let Err(error) = refuse_dash("branch name", &branch) {
+                if let Err(error) = check_ref("branch name", &branch) {
                     return Ok(fail(error));
                 }
                 self.simple(self.git(&["branch", flag_arg, &branch]), || {
@@ -1564,7 +1597,7 @@ impl<'a> BranchService<'a> {
             "renameBranch" => {
                 let (old, new) = (name("oldName"), name("newName"));
                 if let Err(error) =
-                    refuse_dash("branch name", &old).and_then(|()| refuse_dash("branch name", &new))
+                    check_ref("branch name", &old).and_then(|()| check_ref("branch name", &new))
                 {
                     return Ok(fail(error));
                 }
@@ -1574,7 +1607,7 @@ impl<'a> BranchService<'a> {
             }
             "mergeBranch" => {
                 let branch = name("branchName");
-                if let Err(error) = refuse_dash("merge source", &branch) {
+                if let Err(error) = check_ref("merge source", &branch) {
                     return Ok(fail(error));
                 }
                 self.stopped_on_conflict(self.git_explained(&["merge", &branch]), "")

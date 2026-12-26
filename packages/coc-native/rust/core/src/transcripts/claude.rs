@@ -1,7 +1,7 @@
 //! Claude Code `~/.claude/projects/**/*.jsonl` (port of
 //! `claude-transcript-parser.ts` and the Claude list metadata).
 
-use super::json::{as_record, field_str, truthy, Json};
+use super::json::{as_record, field_str, non_empty, Json};
 use super::turns::{
     extract_block, extract_text_from_blocks, Conversation, Extracted, ResultValue, Role,
 };
@@ -51,7 +51,7 @@ impl ClaudeParser {
                 if !block.is_object() || field_str(Some(block), "type") != Some("tool_result") {
                     continue;
                 }
-                let tool_use_id = truthy(field_str(Some(block), "tool_use_id"));
+                let tool_use_id = non_empty(field_str(Some(block), "tool_use_id"));
                 let tool = tool_use_id.and_then(|id| c.tool_ids.get(id).copied());
                 let owner = tool_use_id
                     .and_then(|id| c.tool_owners.get(id).copied())
@@ -74,14 +74,14 @@ impl ClaudeParser {
 
         let turn = c.new_turn(Role::Assistant, timestamp);
         self.current_assistant = Some(turn);
-        if let Some(model) = truthy(field_str(message, "model")) {
+        if let Some(model) = non_empty(field_str(message, "model")) {
             c.turns[turn].model = Some(model.to_owned());
         }
         match content.and_then(Json::as_array) {
             Some(blocks) => {
                 for block in blocks.iter().filter(|b| b.is_object()) {
                     if field_str(Some(block), "type") == Some("tool_use") {
-                        let Some(id) = truthy(field_str(Some(block), "id")) else { continue };
+                        let Some(id) = non_empty(field_str(Some(block), "id")) else { continue };
                         let name = field_str(Some(block), "name").unwrap_or("unknown");
                         let tool = c.add_tool_start(
                             turn,
@@ -108,7 +108,7 @@ impl ClaudeParser {
                 }
             }
             None => {
-                if let Some(text) = truthy(content.and_then(Json::as_str)) {
+                if let Some(text) = non_empty(content.and_then(Json::as_str)) {
                     c.append_text(turn, text, timestamp);
                 }
             }
@@ -134,21 +134,21 @@ impl ClaudeMetadataCollector {
     pub fn push(&mut self, record: &Json) {
         let rec = Some(record);
         if self.session_id.is_none() {
-            self.session_id = truthy(field_str(rec, "sessionId")).map(str::to_owned);
+            self.session_id = non_empty(field_str(rec, "sessionId")).map(str::to_owned);
         }
-        if let Some(cwd) = truthy(field_str(rec, "cwd")) {
+        if let Some(cwd) = non_empty(field_str(rec, "cwd")) {
             if !self.recorded_cwds.iter().any(|c| c == cwd) {
                 self.recorded_cwds.push(cwd.to_owned());
             }
         }
-        if let Some(timestamp) = truthy(field_str(rec, "timestamp")) {
+        if let Some(timestamp) = non_empty(field_str(rec, "timestamp")) {
             if self.first_timestamp.is_none() {
                 self.first_timestamp = Some(timestamp.to_owned());
             }
             self.last_timestamp = Some(timestamp.to_owned());
         }
         if self.branch.is_none() {
-            self.branch = truthy(field_str(rec, "gitBranch")).map(str::to_owned);
+            self.branch = non_empty(field_str(rec, "gitBranch")).map(str::to_owned);
         }
     }
 }

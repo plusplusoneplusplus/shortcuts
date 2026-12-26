@@ -73,7 +73,7 @@ export function BinaryRevealAction({ repoId, routingRef, path, available }: Bina
                 disabled={!available || busy}
                 title={available ? tr('repoDetail.showThisFileInTheSystem') : undefined}
                 aria-describedby={available ? undefined : unavailableId}
-                className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded bg-white dark:bg-[#2d2d2d] border border-[#c8c8c8] dark:border-[#555] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f0f0f0] dark:hover:bg-[#3c3c3c] disabled:opacity-50 disabled:cursor-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb]"
+                className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded bg-white dark:bg-raised-dark border border-[#c8c8c8] dark:border-line-dark-strong text-ink dark:text-ink-dark hover:bg-hover-soft dark:hover:bg-line-dark disabled:opacity-50 disabled:cursor-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
                 data-testid="preview-binary-reveal-btn"
             >
                 <FolderRevealIcon />
@@ -87,7 +87,7 @@ export function BinaryRevealAction({ repoId, routingRef, path, available }: Bina
             {result && (
                 <span
                     role={result.error ? 'alert' : 'status'}
-                    className={`text-xs ${result.error ? 'text-[#d32f2f] dark:text-[#f48771]' : ''}`}
+                    className={`text-xs ${result.error ? 'text-danger dark:text-danger-dark' : ''}`}
                     data-testid="preview-binary-reveal-result"
                 >
                     {result.message}

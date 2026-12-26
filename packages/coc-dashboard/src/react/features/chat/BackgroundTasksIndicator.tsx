@@ -59,7 +59,7 @@ export function BackgroundTasksIndicator({ backgroundTasks, onStop }: Background
                 'my-2 rounded border text-xs',
                 idle
                     ? 'border-[#d4d0f5] bg-[#f7f6fe] dark:border-[#3b3566] dark:bg-[#1d1b2e]'
-                    : 'border-[#e0e0e0] bg-[#f8f8f8] dark:border-[#3c3c3c] dark:bg-[#1e1e1e]',
+                    : 'border-line bg-[#f8f8f8] dark:border-line-dark dark:bg-page-dark',
             )}
         >
             {/* Header */}
@@ -77,16 +77,16 @@ export function BackgroundTasksIndicator({ backgroundTasks, onStop }: Background
                 } : undefined}
             >
                 <span className={cn('shrink-0', !idle && 'animate-pulse')}>{idle ? '✓' : '⏳'}</span>
-                <span className={cn('font-medium', idle ? 'text-[#4a3bcc] dark:text-[#b4abff]' : 'text-[#848484] dark:text-[#a0a0a0]')}>
+                <span className={cn('font-medium', idle ? 'text-accent-strong dark:text-[#b4abff]' : 'text-ink-faint dark:text-ink-dark-soft')}>
                     {idle ? tr('chat.replyFinishedStillRunning') : tr('chat.backgroundTasksRunning')}
                 </span>
-                <span className="text-[#848484] shrink-0">
+                <span className="text-ink-faint shrink-0">
                     {backgroundAgents.length > 0 && tr('chat.countAgents2', { count: backgroundAgents.length })}
                     {backgroundAgents.length > 0 && backgroundShells.length > 0 && '  ·  '}
                     {backgroundShells.length > 0 && tr('chat.countShells', { count: backgroundShells.length })}
                 </span>
                 {canExpand && (
-                    <span className="text-[#848484] ml-auto shrink-0">
+                    <span className="text-ink-faint ml-auto shrink-0">
                         {expanded ? '▼' : '▶'}
                     </span>
                 )}
@@ -98,7 +98,7 @@ export function BackgroundTasksIndicator({ backgroundTasks, onStop }: Background
                         onClick={stop}
                         className={cn(
                             'ml-auto shrink-0 rounded border px-2 py-0.5 font-medium',
-                            'border-[#e0b4b4] text-[#b42318] hover:bg-[#fdf0f0] dark:border-[#6b2b2b] dark:text-[#f48771] dark:hover:bg-[#3a1a1a]',
+                            'border-[#e0b4b4] text-[#b42318] hover:bg-[#fdf0f0] dark:border-[#6b2b2b] dark:text-danger-dark dark:hover:bg-[#3a1a1a]',
                             'disabled:cursor-default disabled:opacity-60',
                         )}
                     >
@@ -110,9 +110,9 @@ export function BackgroundTasksIndicator({ backgroundTasks, onStop }: Background
             {/* Task list */}
             {showList && allItems.length > 0 && (
                 <div className={cn('border-t px-3 py-1.5 space-y-0.5',
-                    idle ? 'border-[#d4d0f5] dark:border-[#3b3566]' : 'border-[#e0e0e0] dark:border-[#3c3c3c]')}>
+                    idle ? 'border-[#d4d0f5] dark:border-[#3b3566]' : 'border-line dark:border-line-dark')}>
                     {(shouldCollapse ? allItems.slice(0, 3) : allItems).map(item => (
-                        <div key={item.id} className="text-[#616161] dark:text-[#a0a0a0] truncate" title={item.description ?? item.id}>
+                        <div key={item.id} className="text-ink-soft dark:text-ink-dark-soft truncate" title={item.description ?? item.id}>
                             <span className="shrink-0">{item.kind === 'agent' ? '🤖' : '💻'}</span>
                             {' '}
                             <span className="font-medium">{item.kind}:</span>
@@ -125,12 +125,12 @@ export function BackgroundTasksIndicator({ backgroundTasks, onStop }: Background
                         </div>
                     ))}
                     {shouldCollapse && allItems.length > 3 && (
-                        <div className="text-[#848484] italic">
+                        <div className="text-ink-faint italic">
                             {tr('chat.countMore', { count: allItems.length - 3 })}
                         </div>
                     )}
                     {idle && (
-                        <div className="pt-0.5 text-[#848484]">
+                        <div className="pt-0.5 text-ink-faint">
                             {tr('chat.messagesYouSendNowGoTo')}
                         </div>
                     )}

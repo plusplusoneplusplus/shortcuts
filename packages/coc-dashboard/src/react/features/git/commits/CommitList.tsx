@@ -221,28 +221,28 @@ export function CommitList({ title, commits, selectedHash, selectedHashes, onMul
     return (
         <div className="commit-list" data-testid={titleTestId}>
             <button
-                className="w-full text-left flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.07em] px-3 py-1 bg-[#f5f5f5] dark:bg-[#252526] border-b border-[#e0e0e0] dark:border-[#3c3c3c] sticky top-0 z-10 cursor-pointer hover:bg-[#ececec] dark:hover:bg-[#2a2d2e] transition-colors"
+                className="w-full text-left flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.07em] px-3 py-1 bg-[#f5f5f5] dark:bg-panel-dark border-b border-line dark:border-line-dark sticky top-0 z-10 cursor-pointer hover:bg-[#ececec] dark:hover:bg-hover-dark transition-colors"
                 onClick={() => setCollapsed(prev => !prev)}
                 data-testid={`${titleTestId}-toggle`}
             >
-                <span className="text-[9px] text-[#848484] flex-shrink-0">
+                <span className="text-[9px] text-ink-faint flex-shrink-0">
                     {collapsed ? '▶' : '▼'}
                 </span>
-                <span className={isDimmed ? 'text-[#848484]' : 'text-[#616161] dark:text-[#999]'}>
+                <span className={isDimmed ? 'text-ink-faint' : 'text-ink-soft dark:text-ink-dark-faint'}>
                     {title} {!loading && `(${commits.length})`}
                 </span>
             </button>
             {!collapsed && (
                 <>
                     {loading ? (
-                        <div className="px-4 py-3 text-xs text-[#848484]" data-testid="commit-list-loading">{tr('git.loadingCommits')}</div>
+                        <div className="px-4 py-3 text-xs text-ink-faint" data-testid="commit-list-loading">{tr('git.loadingCommits')}</div>
                     ) : isEmpty ? (
                         showEmpty ? (
-                            <div className="px-4 py-3 text-xs text-[#848484] italic" data-testid="commit-list-empty">
+                            <div className="px-4 py-3 text-xs text-ink-faint italic" data-testid="commit-list-empty">
                                 {emptyMessage || tr('git.noCommits')}
                             </div>
                         ) : (
-                            <div className="px-4 py-3 text-xs text-[#848484]" data-testid="commit-list-empty">{tr('git.noCommits')}</div>
+                            <div className="px-4 py-3 text-xs text-ink-faint" data-testid="commit-list-empty">{tr('git.noCommits')}</div>
                         )
                     ) : (
                 <div
@@ -310,7 +310,7 @@ export function CommitList({ title, commits, selectedHash, selectedHashes, onMul
                         return (
                             <div
                                 key={commit.hash}
-                                className={`relative ${drag.dragIndex === index ? 'opacity-40' : isDragOver ? 'border-t-2 border-t-[#5b4bdb]' : ''}`}
+                                className={`relative ${drag.dragIndex === index ? 'opacity-40' : isDragOver ? 'border-t-2 border-t-accent' : ''}`}
                                 {...drag.getReorderDropProps(index, canDrag)}
                             >
                                 {group && <CommitGroupSeparator group={group} />}

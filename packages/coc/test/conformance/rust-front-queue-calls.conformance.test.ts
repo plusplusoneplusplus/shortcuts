@@ -334,7 +334,7 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
         for (const task of [
             { type: 'chat', prompt: '  From outside  ', images: ['data:image/png;base64,AAAA', 1], config: { model: 'gpt-5', reasoningEffort: 'high', timeoutMs: 1000, retryAttempts: 2 } },
             { type: 'chat', payload: { ...chat, provider: 'claude', chatStyle: 'terse', context: { zebra: 1, apple: { b: 1, a: 2 }, orchestrator: true, browserMode: true } } },
-            { type: 'chat', payload: { ...chat, provider: 'codex', context: { autoProviderRouting: { requested: 'no', provider: 'claude', other: 1 } } }, config: { model: 'claude-opus-4', prGate: { autoMerge: true } } },
+            { type: 'chat', payload: { ...chat, provider: 'codex', context: { autoProviderRouting: { requested: 'no', provider: 'claude', other: 1 } } }, config: { model: 'gpt-5', prGate: { autoMerge: true } } },
             { type: 'chat', payload: { ...chat, provider: 'freehand' }, config: { effortTier: 'high' } },
             { type: 'chat', payload: { ...chat, provider: 'claude' }, config: { effortTier: 'low', model: 'claude-opus-4', reasoningEffort: 'high' } },
             { type: 'chat', payload: { ...chat, mode: 'sentinel', prompt: '/browser look', attachments: [
@@ -348,6 +348,18 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
             { type: 'run-script', payload: { script: 'echo hi' }, folderPath: 'here' },
             { type: 'custom', payload: { data: { prompt: 'Do it' } } },
         ]) {await create(repo => ({ task: { ...at(repo), ...task } }));}
+        // A chosen model that cannot be the agent's is refused the same way, and nothing is stored.
+        const stored = () => (store.getDatabase().prepare('SELECT COUNT(*) AS n FROM queue_tasks').get() as Loose).n;
+        for (const [provider, model, agent] of [['codex', 'claude-opus-4', 'Codex'], ['claude', 'gpt-5', 'Claude']]) {
+            const before = stored();
+            const answers = await Promise.all([OURS, NODES].map((repo, node) => oneAnswer(front.url, 'createChat', { task: { type: 'chat', ...at(repo), payload: { ...chat, workspaceId: repo, provider }, config: { model } } }, node === 1)));
+            for (const answer of answers) {
+                expect(answer.status, JSON.stringify(answer.body)).toBe(400);
+                expect(JSON.stringify(answer.body)).toContain(`The model ${model} can't be used with ${agent}. Pick one of ${agent}'s models, or leave the model out.`);
+            }
+            expect(answers[1].body).toEqual(answers[0].body);
+            expect(stored(), 'nothing is stored').toBe(before);
+        }
         const note = { ...chat, context: { noteChat: { notePath: 'plans/a.md', scope: 'per-section' } } };
         await create(repo => ({ task: { type: 'chat', ...at(repo), payload: { ...note, workspaceId: repo } } }));
         const bound = [OURS, NODES].map(repo => new NoteChatBindingStore(store.getDatabase()).get(repo, 'plans')?.taskId);
@@ -499,9 +511,15 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
         await send(await chat('images-send'), { text: 'x'.repeat(20_000), options: { images: [`data:image/png;base64,${PNG}`, 'nothing'], optimisticId: 'mine' } });
         await send(await chat('demo-send'), { text: 'Demo', attachments: [{ name: 'demo.md', mimeType: 'text/markdown', data: 'aGk=' }], options: { browserDemo: { inputAllowed: false } } });
 
-        const changed = await send(await chat('style-send', { metadata: { mode: 'plan' } }), { text: '/browser Do it', mode: 'CHAT_MODE_AUTOPILOT', model: { model: 'gpt-5' }, options: { chatStyle: 'terse', zebra: 1 } });
+        const changed = await send(await chat('style-send', { metadata: { mode: 'plan' } }), { text: '/browser Do it', mode: 'CHAT_MODE_AUTOPILOT', model: { model: 'claude-opus-4' }, options: { chatStyle: 'terse', zebra: 1 } });
         expect(changed).toMatchObject({ chat: { metadata: { chatStyle: 'terse' } }, task: { payload: { mode: 'autopilot', chatStyle: 'terse' } } });
         expect(changed.chat.conversationTurns.at(-1).content).toContain('switched to autopilot');
+        // A chosen model that cannot be the chat's agent's is refused; the chat and queue stay as they were.
+        const wrong = await send(await chat('wrong-model-send'), { text: 'Hi', model: { model: 'gpt-5' } });
+        expect(wrong.status).toBe(400);
+        expect(JSON.stringify(wrong.body)).toContain("The model gpt-5 can't be used with Claude. Pick one of Claude's models, or leave the model out.");
+        expect(wrong.task).toBeUndefined();
+        expect(wrong.chat.conversationTurns).toHaveLength(2);
         await send(await chat('ralph-send', { metadata: { mode: 'ralph' } }), { text: 'Next', options: { chatStyle: 'human' } });
         const moved = await send(await chat('move-send', { status: 'cancelled', sdkSessionId: undefined }), { text: 'Hi', model: { provider: 'codex', model: 'gpt-5' } });
         expect(moved.task).toMatchObject({ payload: { provider: 'codex', model: 'gpt-5' } });

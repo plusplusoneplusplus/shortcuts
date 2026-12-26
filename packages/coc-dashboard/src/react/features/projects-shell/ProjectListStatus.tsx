@@ -29,7 +29,7 @@ export function ProjectListProblem({ state, retry, className }: { state: 'loadin
     return (
         <div className={className} role="alert" data-testid="projects-list-status-error">
             {tr('projects.couldNotLoadProjects')}{' '}
-            {retry && <button type="button" onClick={() => retry()} data-testid="projects-list-status-retry" className="text-[#5b4bdb] underline dark:text-[#8577f5]">{tr('projects.tryAgain')}</button>}
+            {retry && <button type="button" onClick={() => retry()} data-testid="projects-list-status-retry" className="text-accent underline dark:text-accent-dark">{tr('projects.tryAgain')}</button>}
         </div>
     );
 }

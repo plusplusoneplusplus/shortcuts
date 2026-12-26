@@ -30,7 +30,7 @@ export function CompactionBubble({ instructions, queued, onCancel }: CompactionB
                 )}
             >
                 <div
-                    className="font-mono text-[12px] text-[#1f2328] dark:text-[#cccccc] break-words"
+                    className="font-mono text-[12px] text-gh-ink dark:text-ink-dark break-words"
                     data-testid="compaction-bubble-command"
                 >
                     {`/compact${trimmed ? ` ${trimmed}` : ''}`}
@@ -53,11 +53,11 @@ export function CompactionBubble({ instructions, queued, onCancel }: CompactionB
 /** Quiet note for a compaction that failed: not a chat error, since the conversation itself is fine. */
 export function CompactionErrorNote({ error, onDismiss }: { error: string; onDismiss?: () => void }) {
     return (
-        <div role="status" data-testid="compaction-error" className="flex items-start gap-2 text-xs text-[#848484]">
+        <div role="status" data-testid="compaction-error" className="flex items-start gap-2 text-xs text-ink-faint">
             <span className="min-w-0 break-words">{tr('chat.compactionDidntRunError', { error })}</span>
             {onDismiss && (
                 <button type="button" aria-label={tr('common.dismiss')} title={tr('common.dismiss')} onClick={onDismiss}
-                    className="shrink-0 px-1 leading-none hover:text-[#1e1e1e] dark:hover:text-[#cccccc]">×</button>
+                    className="shrink-0 px-1 leading-none hover:text-ink dark:hover:text-ink-dark">×</button>
             )}
         </div>
     );

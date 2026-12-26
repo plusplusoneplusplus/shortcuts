@@ -246,7 +246,7 @@ export function ReviewChatPlacementFrame({
 
     const rootClassName = isLens
         ? 'absolute bottom-4 right-4 z-30 flex flex-col overflow-visible'
-        : `${onDropExistingChat ? 'relative ' : ''}flex h-full w-full flex-col overflow-hidden bg-[#f8f8f8] dark:bg-[#1e1e1e]`;
+        : `${onDropExistingChat ? 'relative ' : ''}flex h-full w-full flex-col overflow-hidden bg-[#f8f8f8] dark:bg-page-dark`;
 
     const cardTransition = `opacity ${DORMANT_TRANSITION_MS}ms cubic-bezier(0.22, 1, 0.36, 1), transform ${DORMANT_TRANSITION_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`;
 
@@ -374,15 +374,15 @@ export function ReviewChatPlacementFrame({
                     onClick={onRestore}
                     onKeyDown={handleRestoreKeyDown}
                     aria-label={tr('git.restoreTitleValue', { title, value: identifier ? ` ${identifier}` : '' })}
-                    className="absolute bottom-4 right-4 z-30 flex max-w-[min(360px,calc(100%-2rem))] cursor-pointer items-center gap-2 rounded-full border border-[#d0d7de] bg-[#f8f8f8] px-3 py-2 shadow-2xl hover:bg-white focus:outline-none focus:ring-2 focus:ring-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:hover:bg-[#252526]"
+                    className="absolute bottom-4 right-4 z-30 flex max-w-[min(360px,calc(100%-2rem))] cursor-pointer items-center gap-2 rounded-full border border-gh-line bg-[#f8f8f8] px-3 py-2 shadow-2xl hover:bg-white focus:outline-none focus:ring-2 focus:ring-accent dark:border-line-dark dark:bg-page-dark dark:hover:bg-panel-dark"
                     data-testid={`${testIdPrefix}-lens-minimized`}
                 >
                     <div className="flex min-w-0 items-center gap-2">
-                        <span className="truncate text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
+                        <span className="truncate text-xs font-semibold text-ink dark:text-ink-dark">
                             💬 {title}
                         </span>
                         {identifier && (
-                            <span className="shrink-0 rounded bg-[#e8e8e8] px-1.5 py-0.5 font-mono text-[10px] text-blue-600 dark:bg-[#333] dark:text-blue-400">
+                            <span className="shrink-0 rounded bg-hover px-1.5 py-0.5 font-mono text-[10px] text-blue-600 dark:bg-[#333] dark:text-blue-400">
                                 {identifier}
                             </span>
                         )}
@@ -393,7 +393,7 @@ export function ReviewChatPlacementFrame({
                             event.stopPropagation();
                             onRestore();
                         }}
-                        className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium text-[#5b4bdb] hover:bg-black/[0.06] dark:text-[#8577f5] dark:hover:bg-white/[0.08]"
+                        className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium text-accent hover:bg-black/[0.06] dark:text-accent-dark dark:hover:bg-white/[0.08]"
                         data-testid={`${testIdPrefix}-restore-btn`}
                         title={tr('git.restoreChatLens')}
                     >
@@ -416,13 +416,13 @@ export function ReviewChatPlacementFrame({
         >
             {dragActive && (
                 <div
-                    className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-[#5b4bdb] bg-[#5b4bdb]/10"
+                    className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-accent bg-accent/10"
                     data-testid={`${testIdPrefix}-drop-overlay`}
                 >
-                    <span className="text-xs font-semibold text-[#5b4bdb] dark:text-[#4d9fd6]">
+                    <span className="text-xs font-semibold text-accent dark:text-[#4d9fd6]">
                         {tr('git.loadThisChatIntoTitle', { title })}
                     </span>
-                    <span className="text-[10px] text-[#5b4bdb]/80">{tr('git.replacesTheCurrentChat')}</span>
+                    <span className="text-[10px] text-accent/80">{tr('git.replacesTheCurrentChat')}</span>
                 </div>
             )}
 
@@ -430,7 +430,7 @@ export function ReviewChatPlacementFrame({
             <div
                 ref={cardRef}
                 className={isLens
-                    ? 'flex h-full w-full flex-col overflow-hidden rounded-lg border border-[#d0d7de] bg-[#f8f8f8] shadow-2xl dark:border-[#3c3c3c] dark:bg-[#1e1e1e]'
+                    ? 'flex h-full w-full flex-col overflow-hidden rounded-lg border border-gh-line bg-[#f8f8f8] shadow-2xl dark:border-line-dark dark:bg-page-dark'
                     : 'flex h-full w-full flex-col overflow-hidden'}
                 style={isLens ? cardStyle : undefined}
                 data-testid={isLens ? `${testIdPrefix}-lens-card` : undefined}
@@ -439,7 +439,7 @@ export function ReviewChatPlacementFrame({
                     <button
                         type="button"
                         aria-label={tr('git.resizeTitleValue', { title, value: identifier ? ` ${identifier}` : '' })}
-                        className="absolute left-1 top-1 z-10 h-3.5 w-3.5 cursor-nwse-resize text-[#6e7781] hover:text-[#24292f] focus:outline-none focus:ring-2 focus:ring-[#5b4bdb] dark:text-[#cccccc] dark:hover:text-white"
+                        className="absolute left-1 top-1 z-10 h-3.5 w-3.5 cursor-nwse-resize text-[#6e7781] hover:text-[#24292f] focus:outline-none focus:ring-2 focus:ring-accent dark:text-ink-dark dark:hover:text-white"
                         data-testid={`${testIdPrefix}-lens-resize-grip`}
                         onMouseDown={handleResizeMouseDown}
                         title={tr('git.resizeChatLens')}
@@ -449,15 +449,15 @@ export function ReviewChatPlacementFrame({
                 )}
                 {!hideHeader && (
                     <div
-                        className="flex items-center justify-between gap-2 border-b border-[#e0e0e0] px-3 py-2 dark:border-[#3c3c3c]"
+                        className="flex items-center justify-between gap-2 border-b border-line px-3 py-2 dark:border-line-dark"
                         data-testid={`${testIdPrefix}-${placementTestId}-header`}
                     >
                         <div className="flex min-w-0 items-center gap-2">
-                            <span className="truncate text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
+                            <span className="truncate text-xs font-semibold text-ink dark:text-ink-dark">
                                 💬 {title}
                             </span>
                             {identifier && (
-                                <span className="rounded bg-[#e8e8e8] px-1.5 py-0.5 font-mono text-[10px] text-blue-600 dark:bg-[#333] dark:text-blue-400">
+                                <span className="rounded bg-hover px-1.5 py-0.5 font-mono text-[10px] text-blue-600 dark:bg-[#333] dark:text-blue-400">
                                     {identifier}
                                 </span>
                             )}
@@ -468,7 +468,7 @@ export function ReviewChatPlacementFrame({
                                     type="button"
                                     onClick={onMinimize}
                                     aria-label={tr('git.minimizeChatLens')}
-                                    className="inline-flex h-7 w-7 items-center justify-center rounded text-[#5b4bdb] hover:bg-black/[0.06] dark:text-[#8577f5] dark:hover:bg-white/[0.08]"
+                                    className="inline-flex h-7 w-7 items-center justify-center rounded text-accent hover:bg-black/[0.06] dark:text-accent-dark dark:hover:bg-white/[0.08]"
                                     data-testid={`${testIdPrefix}-minimize-btn`}
                                     title={tr('git.minimizeChatLens')}
                                 >
@@ -480,7 +480,7 @@ export function ReviewChatPlacementFrame({
                                     type="button"
                                     onClick={onPin}
                                     aria-label={tr('git.pinToSidePanel')}
-                                    className="inline-flex h-7 w-7 items-center justify-center rounded text-[#5b4bdb] hover:bg-black/[0.06] dark:text-[#8577f5] dark:hover:bg-white/[0.08]"
+                                    className="inline-flex h-7 w-7 items-center justify-center rounded text-accent hover:bg-black/[0.06] dark:text-accent-dark dark:hover:bg-white/[0.08]"
                                     data-testid={`${testIdPrefix}-pin-btn`}
                                     title={tr('git.pinToSidePanel')}
                                 >
@@ -491,7 +491,7 @@ export function ReviewChatPlacementFrame({
                                 <button
                                     type="button"
                                     onClick={onUnpin}
-                                    className="rounded px-1.5 py-0.5 text-[11px] font-medium text-[#5b4bdb] hover:bg-black/[0.06] dark:text-[#8577f5] dark:hover:bg-white/[0.08]"
+                                    className="rounded px-1.5 py-0.5 text-[11px] font-medium text-accent hover:bg-black/[0.06] dark:text-accent-dark dark:hover:bg-white/[0.08]"
                                     data-testid={`${testIdPrefix}-unpin-btn`}
                                     title={tr('git.unpinFromSidePanel')}
                                 >
@@ -501,7 +501,7 @@ export function ReviewChatPlacementFrame({
                             <button
                                 type="button"
                                 onClick={onClose}
-                                className="rounded px-1 py-0.5 text-xs text-[#848484] hover:bg-black/[0.06] hover:text-[#1e1e1e] dark:hover:bg-white/[0.08] dark:hover:text-white"
+                                className="rounded px-1 py-0.5 text-xs text-ink-faint hover:bg-black/[0.06] hover:text-ink dark:hover:bg-white/[0.08] dark:hover:text-white"
                                 data-testid={`${testIdPrefix}-frame-close-btn`}
                                 title={tr('common.close')}
                             >

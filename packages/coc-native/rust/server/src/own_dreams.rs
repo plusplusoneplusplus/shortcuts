@@ -242,6 +242,10 @@ fn dream_task(repo: &str, manual: bool, config: &Js, auto: bool) -> Result<Js, S
         asked.push(("model", model));
     }
     asked.push(("timeoutMs", timeout));
+    // A model of the dream settings with no agent of its own is a default.
+    if named("model").is_some() && named("provider").is_none() {
+        asked.push(("modelIsDefault", Js::Bool(true)));
+    }
     let mut task = Js::obj(vec![
         ("type", Js::str(DREAM_RUN)),
         ("priority", Js::str(priority)),
@@ -281,13 +285,11 @@ pub(crate) fn prepare_dream(task: &mut Js, default: &str, auto: bool) -> Result<
         |value: Js| matches!(&value, Js::Str(text) if !text.trim().is_empty()).then_some(value);
     let raw = given(asked.prop("model")).or_else(|| given(payload.prop("model")));
     if let Some(raw) = raw {
-        let resolved = models::resolve_for_provider(&Js::str(&*provider), &raw)?;
-        if resolved.prop("coerced").truthy() {
-            eprintln!(
-                "[Queue] Dropping model '{}' because provider '{provider}' does not support it; using provider default.",
-                text(&resolved, "requestedModel")
-            );
-        }
+        let resolve = match asked.prop("modelIsDefault") == Js::Bool(true) {
+            true => models::resolve_for_provider,
+            false => models::resolve_chosen,
+        };
+        let resolved = resolve(&Js::str(&*provider), &raw)?;
         match resolved.prop("model") {
             model @ Js::Str(_) => {
                 asked.set("model", model.clone());
@@ -302,4 +304,47 @@ pub(crate) fn prepare_dream(task: &mut Js, default: &str, auto: bool) -> Result<
     task.set("config", asked);
     task.set("payload", payload);
     Ok(())
+}
+
+#[cfg(test)]
+mod model_tests {
+    use super::*;
+
+    fn dream(provider: &str, config: &str) -> Js {
+        let task = format!(
+            r#"{{"payload":{{"kind":"dream-run","provider":"{provider}"}},"config":{config}}}"#
+        );
+        Js::parse(&task).unwrap()
+    }
+
+    #[test]
+    fn a_chosen_dream_model_the_agent_cannot_run_is_refused_for_each_agent() {
+        for (provider, agent, model) in [
+            ("claude", "Claude", "no-such-model-xyz"),
+            ("codex", "Codex", "claude-sonnet-4.6"),
+            ("copilot", "Copilot", "claude-provider-default"),
+        ] {
+            let mut task = dream(provider, &format!(r#"{{"model":"{model}"}}"#));
+            let refused = prepare_dream(&mut task, "copilot", false).unwrap_err();
+            assert_eq!(
+                refused,
+                format!("The model {model} can't be used with {agent}. Pick one of {agent}'s models, or leave the model out.")
+            );
+        }
+    }
+
+    #[test]
+    fn a_default_dream_model_the_agent_cannot_run_is_dropped() {
+        let mut task = dream("codex", r#"{"model":"claude-sonnet-4.6","modelIsDefault":true}"#);
+        prepare_dream(&mut task, "copilot", false).unwrap();
+        assert!(task.prop("config").prop("model").is_nullish());
+        assert!(task.prop("payload").prop("model").is_nullish());
+    }
+
+    #[test]
+    fn a_dream_model_of_the_right_family_stays() {
+        let mut task = dream("claude", r#"{"model":"claude-something-new"}"#);
+        prepare_dream(&mut task, "copilot", false).unwrap();
+        assert_eq!(task.prop("payload").prop("model"), Js::str("claude-something-new"));
+    }
 }

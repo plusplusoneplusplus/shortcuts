@@ -18,14 +18,13 @@ import { createRouter } from '../../../src/server/shared/router';
 import { registerRemoteProjectChatRoutes } from '../helpers/sandbox-rest-routes';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import { artifactsFolderSettings, moveArtifactsFolder, sandboxMatchesCopyPattern as matchesCopyPattern } from '@plusplusoneplusplus/coc-native';
-import { queueFirstChatOnce } from '../../../src/server/sandboxes/first-chat';
-import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
+import type { SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
+import { SandboxService } from '../../helpers/sandbox-service';
 import { LOCAL_SANDBOX_LABEL, RemoteProjectChats, projectCopySource } from '../../../src/server/sandboxes/remote-project-chats';
 import { createRepoGroup, readRepoGroup, updateRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
-import type { ThreadRunReport } from '../../../src/server/sandboxes/remote-project-chats';
-import { buildThreadResult } from '../../helpers/thread-results';
+import { ThreadStarts } from '../../helpers/thread-starts';
 import { serverMachineName } from '../../../src/server/sandboxes/machine-name';
 
 function git(cwd: string, ...args: string[]): string {
@@ -80,8 +79,9 @@ describe('local project sandboxes', () => {
     let service: SandboxService;
     let hosting: boolean;
     let now: number;
-    let enqueueLocalChat: ReturnType<typeof vi.fn>;
+    let startLocalChat: ReturnType<typeof vi.fn>;
     let chats: RemoteProjectChats;
+    let starts: ThreadStarts;
     let server: http.Server;
     let baseUrl: string;
     let groupId: string;
@@ -115,15 +115,15 @@ describe('local project sandboxes', () => {
         })).id;
 
         let n = 0;
-        enqueueLocalChat = vi.fn(async () => `queue_local-${++n}`);
+        startLocalChat = vi.fn(async () => `queue_local-${++n}`);
+        starts = new ThreadStarts(store, () => ({ label: LOCAL_SANDBOX_LABEL, create: (body, copy) => service.create(body, { local: true, copy }), get: id => service.get(id), startChat: startLocalChat }));
         chats = new RemoteProjectChats({
             dataDir,
             store,
             remoteServers: { list: () => [] },
-            directory: { startRemoteChat: vi.fn() },
             serverIdentity: 'local-identity',
             sandboxes: service,
-            enqueueLocalChat,
+            starts,
         });
         const routes: Route[] = [];
         registerRemoteProjectChatRoutes(routes, chats);
@@ -142,35 +142,15 @@ describe('local project sandboxes', () => {
         expect(res.status).toBe(202);
         const chat = res.json().chat;
         await service.waitForPrepared(chat.sandboxId);
-        await chats.advance();
+        await starts.advance();
         return chat;
     }
 
     it.each([{ enabled: true, thresholdTokens: 500_000 }, { enabled: false, thresholdTokens: 123_456 }])('keeps local sandbox compaction settings %j', async autoCompact => {
         const link = await chats.start(groupId, { content: 'Fix it', autoCompact });
         await service.waitForPrepared(link.sandboxId);
-        await chats.advance();
-        await chats.advance();
-        expect(enqueueLocalChat).toHaveBeenCalledWith(expect.objectContaining({ payload: expect.objectContaining({ context: expect.objectContaining({ autoCompact }) }) }), `first-${link.id}`);
-    });
-
-    it('queues the first message once when the server stops right after queuing it', async () => {
-        const queued: string[] = [];
-        const queue = (stops: boolean) => async (_spec: Record<string, unknown>, taskId: string) => {
-            await queueFirstChatOnce({ found: async () => queued.includes(taskId), queue: async () => { queued.push(taskId); } });
-            if (stops) await new Promise(() => {}); // Stopped: never recorded as queued.
-            return `queue_${taskId}`;
-        };
-        const options = { dataDir, store, remoteServers: { list: () => [] }, directory: { startRemoteChat: vi.fn() }, serverIdentity: 'local-identity', sandboxes: service };
-        const stopped = new RemoteProjectChats({ ...options, enqueueLocalChat: queue(true) });
-        const link = await stopped.start(groupId, { content: 'Fix it' });
-        await service.waitForPrepared(link.sandboxId);
-        await vi.waitFor(() => { void stopped.advance(); expect(queued).toHaveLength(1); });
-
-        const restarted = new RemoteProjectChats({ ...options, enqueueLocalChat: queue(false) });
-        await restarted.advance();
-        expect(queued).toEqual([`first-${link.id}`]);
-        expect((await restarted.list(groupId))[0]).toMatchObject({ state: 'started', processId: `queue_first-${link.id}` });
+        await starts.advance();
+        expect(startLocalChat).toHaveBeenCalledWith(expect.objectContaining({ id: link.id, pending: expect.objectContaining({ autoCompact }) }));
     });
 
     it('stores runOn local when the project is created', () => {
@@ -181,11 +161,8 @@ describe('local project sandboxes', () => {
         const attachments = [{ name: 'screen.png', mimeType: 'image/png', size: 3, dataUrl: 'data:image/png;base64,AQID' }];
         const link = await chats.start(groupId, { content: 'Fix this screen', attachments });
         await service.waitForPrepared(link.sandboxId);
-        await chats.advance();
-        await chats.advance();
-        expect(enqueueLocalChat).toHaveBeenCalledWith(expect.objectContaining({
-            payload: expect.objectContaining({ prompt: 'Fix this screen', attachments }),
-        }), `first-${link.id}`);
+        await starts.advance();
+        expect(startLocalChat).toHaveBeenCalledWith(expect.objectContaining({ pending: expect.objectContaining({ content: 'Fix this screen', attachments }) }));
     });
 
     it('saves a chat\'s artifacts in the project\'s artifacts folder, and deletes them with its data', async () => {
@@ -219,11 +196,8 @@ describe('local project sandboxes', () => {
         const app = a.repos.find(r => r.name === 'app')!;
         expect(git(app.path, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe(a.branch);
 
-        expect(enqueueLocalChat).toHaveBeenCalledTimes(2);
-        expect(enqueueLocalChat.mock.calls[0][0]).toMatchObject({
-            type: 'chat', workspaceId: a.workspaceId,
-            payload: { kind: 'chat', mode: 'autopilot', prompt: 'Fix the login bug', workspaceId: a.workspaceId },
-        });
+        expect(startLocalChat).toHaveBeenCalledTimes(2);
+        expect(startLocalChat.mock.calls[0][0]).toMatchObject({ workspaceId: a.workspaceId, pending: { mode: 'autopilot', content: 'Fix the login bug' } });
 
         const listed = (await call(baseUrl, `/api/repo-groups/${groupId}/remote-chats`)).json().chats;
         expect(listed.map((c: { processId: string }) => c.processId).sort()).toEqual(['queue_local-1', 'queue_local-2']);
@@ -254,53 +228,6 @@ describe('local project sandboxes', () => {
         expect(thread.parentProcessId).toBe('queue_orch');
         const listed = (await call(baseUrl, `/api/repo-groups/${groupId}/remote-chats`)).json().chats;
         expect(listed.find((c: { id: string }) => c.id === thread.id)).toMatchObject({ parentProcessId: 'queue_orch' });
-    });
-
-    it('hands a finished local sandbox thread back to the orchestrator that started it, once per run', async () => {
-        const reportRun = vi.fn(async (_report: ThreadRunReport) => ({ state: 'reported' as const }));
-        await store.addProcess({ id: 'queue_orch', type: 'chat', status: 'completed', startTime: new Date(), promptPreview: 'Orchestrate',
-            workingDirectory: tmp, metadata: { workspaceId: groupId, type: 'chat', mode: 'ask', orchestrator: true } } as never);
-        const reporting = new RemoteProjectChats({
-            dataDir, store, remoteServers: { list: () => [] }, directory: { startRemoteChat: vi.fn() },
-            serverIdentity: 'local-identity', sandboxes: service, enqueueLocalChat,
-            reportRun,
-        });
-        const thread = await reporting.start(groupId, { content: 'Fix the login bug', parentProcessId: 'queue_orch' });
-        await service.waitForPrepared(thread.sandboxId);
-        await reporting.advance();
-        await reporting.advance();
-        const sandbox = (await service.get(thread.sandboxId))!;
-        const processId = (await reporting.list(groupId)).find(link => link.id === thread.id)!.processId!;
-        await store.addProcess({ id: processId, type: 'chat', status: 'completed', startTime: new Date(), endTime: new Date('2026-12-12T01:00:00Z'),
-            promptPreview: 'Fix the login bug', workingDirectory: sandbox.rootPath, metadata: { workspaceId: sandbox.workspaceId, type: 'chat' },
-            conversationTurns: [
-                { role: 'user', content: 'Fix the login bug', timestamp: new Date(), turnIndex: 0, timeline: [] },
-                { role: 'assistant', content: 'Fixed it; tests pass.', timestamp: new Date(), turnIndex: 1, timeline: [] },
-            ] } as never);
-
-        await reporting.report();
-        await reporting.report();
-        expect(reportRun).toHaveBeenCalledOnce();
-        const [report] = reportRun.mock.calls[0];
-        expect(report).toMatchObject({ projectId: groupId, parentProcessId: 'queue_orch' });
-        expect(buildThreadResult(report)).toMatchObject({
-            title: 'Fix the login bug', outcome: 'completed', summary: 'Fixed it; tests pass.', branch: sandbox.branch,
-            thread: { serverIdentity: 'local-identity', workspaceId: sandbox.workspaceId, processId, threadId: thread.id, server: LOCAL_SANDBOX_LABEL },
-            links: [`#chat-references/local-identity/${sandbox.workspaceId}/${processId}`],
-        });
-        expect((await reporting.list(groupId)).find(link => link.id === thread.id)?.report).toMatchObject({ state: 'reported' });
-    });
-
-    it("names the orchestrator as the sender of a thread's first message", async () => {
-        await store.addProcess({ id: 'queue_orch', status: 'running', title: 'Shop', metadata: { type: 'chat', workspaceId: groupId, orchestrator: true } } as any);
-        const thread = await chats.start(groupId, { content: 'Fix it', parentProcessId: 'queue_orch' });
-        await service.waitForPrepared(thread.sandboxId);
-        await chats.advance();
-        expect(enqueueLocalChat).toHaveBeenCalledTimes(1);
-        const spec = enqueueLocalChat.mock.calls[0][0];
-        expect(spec.payload.context.relayFrom).toEqual({ source: 'chat', chatId: 'queue_orch', workspaceId: groupId, title: 'Shop', role: 'orchestrator' });
-        // Display-only: the thread is not made a child of the orchestrator.
-        expect(spec.payload.context.spawnedFromProcessId).toBeUndefined();
     });
 
     it('keeps refusing other servers while hosting is off', async () => {
@@ -342,8 +269,8 @@ describe('local project sandboxes', () => {
     it('passes the local limit error through with its status', async () => {
         service = new SandboxService({ dataDir, store, isEnabled: () => false, maxSandboxes: () => 0 });
         chats = new RemoteProjectChats({
-            dataDir, store, remoteServers: { list: () => [] }, directory: { startRemoteChat: vi.fn() },
-            serverIdentity: 'local-identity', sandboxes: service, enqueueLocalChat,
+            dataDir, store, remoteServers: { list: () => [] },
+            serverIdentity: 'local-identity', sandboxes: service, starts,
         });
         await expect(chats.start(groupId, { content: 'Go' })).rejects.toMatchObject({ status: 429 });
     });
@@ -473,7 +400,7 @@ describe('local project sandboxes', () => {
             expect(fs.existsSync(path.join(app.path, 'untracked.txt'))).toBe(false);
             expect(sandbox.repos.find(r => r.name === 'docs')).toBeUndefined();
             expect(sandbox.available?.map(r => r.name)).toEqual(['docs']);
-            expect(enqueueLocalChat).toHaveBeenCalledTimes(1);
+            expect(startLocalChat).toHaveBeenCalledTimes(1);
         });
 
         it('copies whole ignored folders and never overwrites checked-out files', async () => {
@@ -496,7 +423,7 @@ describe('local project sandboxes', () => {
             expect(sandbox.status).toBe('ready');
             expect(app.setup?.ok).toBe(false);
             expect(app.setup?.output).toContain('boom');
-            expect(enqueueLocalChat).toHaveBeenCalledTimes(1);
+            expect(startLocalChat).toHaveBeenCalledTimes(1);
             const [listed] = (await call(baseUrl, `/api/repo-groups/${groupId}/remote-chats`)).json().chats;
             expect(listed.setupFailures).toEqual([{ name: 'app', output: expect.stringContaining('boom') }]);
         });

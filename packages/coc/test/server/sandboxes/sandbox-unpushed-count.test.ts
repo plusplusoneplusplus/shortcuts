@@ -10,7 +10,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
-import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
+import type { SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
+import { SandboxService } from '../../helpers/sandbox-service';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
 
 function git(cwd: string, ...args: string[]): string {

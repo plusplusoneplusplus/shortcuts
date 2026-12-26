@@ -91,16 +91,16 @@ export function PopOutFilePanel({
 
     if (collapsed) {
         return (
-            <div ref={panelRef} className="flex flex-col items-center py-2 border-r border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f8f8f8] dark:bg-[#252526]" style={{ width: 36 }} data-testid="popout-file-panel-collapsed">
+            <div ref={panelRef} className="flex flex-col items-center py-2 border-r border-line dark:border-line-dark bg-[#f8f8f8] dark:bg-panel-dark" style={{ width: 36 }} data-testid="popout-file-panel-collapsed">
                 <button
                     onClick={toggleCollapse}
-                    className="text-xs text-[#616161] dark:text-[#999] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] rounded px-1 py-0.5"
+                    className="text-xs text-ink-soft dark:text-ink-dark-faint hover:bg-black/[0.06] dark:hover:bg-white/[0.08] rounded px-1 py-0.5"
                     title={tr('git.showFilePanel')}
                     data-testid="popout-file-panel-expand-btn"
                 >
                     ▶
                 </button>
-                <span className="text-[10px] text-[#848484] mt-1 [writing-mode:vertical-lr]" data-testid="popout-file-panel-file-count-collapsed">{tr('git.countFiles', { count: files.length })}</span>
+                <span className="text-[10px] text-ink-faint mt-1 [writing-mode:vertical-lr]" data-testid="popout-file-panel-file-count-collapsed">{tr('git.countFiles', { count: files.length })}</span>
                 {canSearch && <button type="button" aria-label={tr('git.searchReviewContents')} onClick={openSearch}>{tr('common.search')}</button>}
             </div>
         );
@@ -110,22 +110,22 @@ export function PopOutFilePanel({
         <>
             <div
                 ref={panelRef}
-                className="flex flex-col flex-shrink-0 border-r border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f8f8f8] dark:bg-[#252526] overflow-hidden"
+                className="flex flex-col flex-shrink-0 border-r border-line dark:border-line-dark bg-[#f8f8f8] dark:bg-panel-dark overflow-hidden"
                 style={{ width }}
                 data-testid="popout-file-panel"
             >
                 {/* Header */}
-                <div className="flex items-center justify-between px-2 py-1.5 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
+                <div className="flex items-center justify-between px-2 py-1.5 border-b border-line dark:border-line-dark">
                     <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="text-xs font-semibold text-[#1e1e1e] dark:text-[#ccc]">{tr('git.files')}</span>
-                        <span className="text-[10px] text-[#848484]" data-testid="popout-file-panel-file-count">({files.length})</span>
+                        <span className="text-xs font-semibold text-ink dark:text-ink-dark">{tr('git.files')}</span>
+                        <span className="text-[10px] text-ink-faint" data-testid="popout-file-panel-file-count">({files.length})</span>
                     </div>
                     <div className="flex items-center gap-1">
                         {canSearch && <button type="button" aria-label={tr('git.searchReviewContents')} aria-pressed={searching} onClick={openSearch}>{tr('common.search')}</button>}
                         <FilesViewToggle mode={mode} onChange={setMode} testIdPrefix="popout-files-view-toggle" />
                         <button
                             onClick={toggleCollapse}
-                            className="text-xs text-[#616161] dark:text-[#999] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] rounded px-1 py-0.5"
+                            className="text-xs text-ink-soft dark:text-ink-dark-faint hover:bg-black/[0.06] dark:hover:bg-white/[0.08] rounded px-1 py-0.5"
                             title={tr('git.hideFilePanel')}
                             data-testid="popout-file-panel-collapse-btn"
                         >
@@ -169,7 +169,7 @@ export function PopOutFilePanel({
                 </div>
             </div>
             <div
-                className={`hidden lg:flex items-center justify-center w-1 cursor-col-resize hover:bg-[#5b4bdb]/30 active:bg-[#5b4bdb]/50 shrink-0 ${isDragging ? 'bg-[#5b4bdb]/50' : 'bg-[#e0e0e0] dark:bg-[#3c3c3c]'}`}
+                className={`hidden lg:flex items-center justify-center w-1 cursor-col-resize hover:bg-accent/30 active:bg-accent/50 shrink-0 ${isDragging ? 'bg-accent/50' : 'bg-line dark:bg-line-dark'}`}
                 onMouseDown={handleMouseDown}
                 onTouchStart={handleTouchStart}
                 role="separator"

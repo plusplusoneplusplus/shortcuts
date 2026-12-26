@@ -41,7 +41,7 @@ export function CommitStrip({ commits, workspaceId, sourceSelectionId, sourceBas
 
     return (
         <div
-            className="commit-strip border-t border-[#e0e0e0] dark:border-[#3c3c3c]"
+            className="commit-strip border-t border-line dark:border-line-dark"
             data-testid="commit-strip"
         >
             {commits.map(commit => (
@@ -65,18 +65,18 @@ export function CommitStrip({ commits, workspaceId, sourceSelectionId, sourceBas
                         {commit.shortHash}
                     </span>
 
-                    <span className="text-[#1e1e1e] dark:text-[#ccc] truncate min-w-0 flex-1">
+                    <span className="text-ink dark:text-ink-dark truncate min-w-0 flex-1">
                         {commit.subject}
                     </span>
 
                     {(commit.insertions != null || commit.deletions != null || commit.filesChanged != null) && (
-                        <span className="shrink-0 text-[#848484]">
+                        <span className="shrink-0 text-ink-faint">
                             {commit.insertions != null && (
-                                <span className="text-[#16825d]">+{commit.insertions}</span>
+                                <span className="text-success">+{commit.insertions}</span>
                             )}
                             {commit.insertions != null && commit.deletions != null && ' '}
                             {commit.deletions != null && (
-                                <span className="text-[#d32f2f]">−{commit.deletions}</span>
+                                <span className="text-danger">−{commit.deletions}</span>
                             )}
                             {commit.filesChanged != null && (
                                 <>{tr('chat.countFiles', { count: commit.filesChanged })}</>

@@ -97,15 +97,15 @@ export function ProviderTokensSection({ onError, onSuccess }: ProviderTokensSect
         },
     });
 
-    const inputClass = 'flex-1 px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc]';
-    const labelClass = 'text-xs w-28 shrink-0 text-[#616161] dark:text-[#999]';
-    const subHeadClass = 'text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2';
+    const inputClass = 'flex-1 px-2 py-1 text-sm rounded border border-line dark:border-line-dark bg-white dark:bg-line-dark text-ink dark:text-ink-dark';
+    const labelClass = 'text-xs w-28 shrink-0 text-ink-soft dark:text-ink-dark-faint';
+    const subHeadClass = 'text-xs font-semibold text-ink dark:text-ink-dark mb-2';
 
     return (
         <div data-testid="provider-tokens-section-inner">
             <div data-testid="ado-subsection">
                 <p className={subHeadClass}>{tr('admin.azureDevOps')}</p>
-                <p className="text-xs text-[#616161] dark:text-[#999] mb-2"><Tr k="admin.authenticationUsesAzAccountGetAccess" tags={{ span: <span className="font-mono" /> }} /></p>
+                <p className="text-xs text-ink-soft dark:text-ink-dark-faint mb-2"><Tr k="admin.authenticationUsesAzAccountGetAccess" tags={{ span: <span className="font-mono" /> }} /></p>
                 <div className="flex flex-col gap-2">
                     <div className="flex items-center gap-2">
                         <label className={labelClass} htmlFor="ado-org-url-input">{tr('admin.organizationUrl')}</label>
@@ -120,7 +120,7 @@ export function ProviderTokensSection({ onError, onSuccess }: ProviderTokensSect
                         />
                         <button
                             type="button"
-                            className="px-3 py-1 text-sm bg-[#5b4bdb] hover:bg-[#4a3bcc] text-white rounded disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="px-3 py-1 text-sm bg-accent hover:bg-accent-strong text-white rounded disabled:opacity-50 disabled:cursor-not-allowed"
                             onClick={handleSaveAdo}
                             disabled={adoOrgUrl.trim() === '' || adoStatus === 'saving'}
                             data-testid="ado-save-button"
@@ -143,7 +143,7 @@ export function ProviderTokensSection({ onError, onSuccess }: ProviderTokensSect
             <div className="mt-5" data-testid="tavily-subsection">
                 <p className={subHeadClass}>{tr('admin.tavilyWebSearch')}</p>
                 {hasTavilyApiKey && (
-                    <p className="text-xs text-[#616161] dark:text-[#999] mb-2" data-testid="tavily-api-key-saved"><Tr k="admin.anApiKeyIsAlreadySaved" tags={{ span: <span className="font-mono" /> }} /></p>
+                    <p className="text-xs text-ink-soft dark:text-ink-dark-faint mb-2" data-testid="tavily-api-key-saved"><Tr k="admin.anApiKeyIsAlreadySaved" tags={{ span: <span className="font-mono" /> }} /></p>
                 )}
                 <div className="flex items-center gap-2">
                     <label className={labelClass} htmlFor="tavily-api-key-input">{tr('admin.tavilyApiKey2')}</label>
@@ -159,7 +159,7 @@ export function ProviderTokensSection({ onError, onSuccess }: ProviderTokensSect
                         />
                         <button
                             type="button"
-                            className="px-2 text-[#616161] dark:text-[#999] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]"
+                            className="px-2 text-ink-soft dark:text-ink-dark-faint hover:text-ink dark:hover:text-ink-dark"
                             onClick={() => setShowTavilyApiKey(v => !v)}
                             aria-label={showTavilyApiKey ? tr('admin.hideTavilyApiKey') : tr('admin.showTavilyApiKey')}
                             data-testid="tavily-toggle-visibility"
@@ -168,7 +168,7 @@ export function ProviderTokensSection({ onError, onSuccess }: ProviderTokensSect
                         </button>
                         <button
                             type="button"
-                            className="px-3 py-1 text-sm bg-[#5b4bdb] hover:bg-[#4a3bcc] text-white rounded disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="px-3 py-1 text-sm bg-accent hover:bg-accent-strong text-white rounded disabled:opacity-50 disabled:cursor-not-allowed"
                             onClick={handleSaveTavily}
                             disabled={tavilyApiKey.trim() === '' || tavilyStatus === 'saving'}
                             data-testid="tavily-save-button"
@@ -189,7 +189,7 @@ export function ProviderTokensSection({ onError, onSuccess }: ProviderTokensSect
                 )}
             </div>
 
-            <p className="text-[10px] text-[#616161] dark:text-[#999] mt-3"><Tr k="admin.tokensAreStoredLocallyInCoc" tags={{ span: <span className="font-mono" /> }} /></p>
+            <p className="text-[10px] text-ink-soft dark:text-ink-dark-faint mt-3"><Tr k="admin.tokensAreStoredLocallyInCoc" tags={{ span: <span className="font-mono" /> }} /></p>
         </div>
     );
 }

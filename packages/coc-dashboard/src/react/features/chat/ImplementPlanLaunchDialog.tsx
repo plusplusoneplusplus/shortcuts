@@ -457,30 +457,30 @@ export function ImplementPlanLaunchDialog({
 
     return (
         <div
-            className="mt-2 rounded-md border border-[#d0d7de] dark:border-[#3c3c3c] bg-white dark:bg-[#161b22] px-3 py-3 space-y-2"
+            className="mt-2 rounded-md border border-gh-line dark:border-line-dark bg-white dark:bg-[#161b22] px-3 py-3 space-y-2"
             data-testid="implement-launch-dialog"
         >
             {/* Header */}
             <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
+                <h3 className="text-sm font-semibold text-ink dark:text-ink-dark">
                     {tr('chat.implementThisPlan2')}
                 </h3>
                 <button
                     type="button"
                     onClick={onClose}
                     disabled={submitting}
-                    className="text-xs text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] disabled:opacity-50"
+                    className="text-xs text-ink-faint hover:text-ink dark:hover:text-ink-dark disabled:opacity-50"
                     aria-label={tr('common.close')}
                 >
                     ✕
                 </button>
             </div>
-            <p className="text-xs text-[#848484]"><Tr k="chat.reviewTheSettingsBelowThenClick" tags={{ b: <strong /> }} /></p>
+            <p className="text-xs text-ink-faint"><Tr k="chat.reviewTheSettingsBelowThenClick" tags={{ b: <strong /> }} /></p>
 
             {/* Plan-file selector (multi-file only) */}
             {showFileSelector && (
                 <div>
-                    <label htmlFor="implement-launch-file-select" className="block text-xs text-[#848484] mb-1">
+                    <label htmlFor="implement-launch-file-select" className="block text-xs text-ink-faint mb-1">
                         {tr('chat.planFile')}
                     </label>
                     <select
@@ -489,7 +489,7 @@ export function ImplementPlanLaunchDialog({
                         value={selectedPlanFile}
                         onChange={(e) => onSelectPlanFile(e.target.value)}
                         disabled={submitting}
-                        className="w-full text-xs rounded border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#1a1a1a] text-[#1e1e1e] dark:text-[#cccccc] px-2 py-1 disabled:opacity-60"
+                        className="w-full text-xs rounded border border-line-strong dark:border-line-dark bg-white dark:bg-[#1a1a1a] text-ink dark:text-ink-dark px-2 py-1 disabled:opacity-60"
                     >
                         {planFiles.map(p => (
                             <option key={p} value={p}>{planFileBasename(p)}</option>
@@ -502,7 +502,7 @@ export function ImplementPlanLaunchDialog({
             <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-4">
                 {showTargetSelector && (
                     <div className="flex-1 min-w-0">
-                        <label htmlFor="implement-launch-target-select" className="block text-xs text-[#848484] mb-1">
+                        <label htmlFor="implement-launch-target-select" className="block text-xs text-ink-faint mb-1">
                             {tr('chat.runIn')}
                         </label>
                         <select
@@ -511,7 +511,7 @@ export function ImplementPlanLaunchDialog({
                             value={selectedTargetId}
                             onChange={(e) => setSelectedTargetId(e.target.value)}
                             disabled={submitting}
-                            className="w-full text-xs rounded border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#1a1a1a] text-[#1e1e1e] dark:text-[#cccccc] px-2 py-1 disabled:opacity-60"
+                            className="w-full text-xs rounded border border-line-strong dark:border-line-dark bg-white dark:bg-[#1a1a1a] text-ink dark:text-ink-dark px-2 py-1 disabled:opacity-60"
                         >
                             {targets.map(t => {
                                 const isCurrent = t.workspaceId === workspaceId;
@@ -524,10 +524,10 @@ export function ImplementPlanLaunchDialog({
                     </div>
                 )}
                 <div className="flex-1 min-w-0">
-                    <div className="block text-xs text-[#848484] mb-1">{tr('chat.agent')}</div>
+                    <div className="block text-xs text-ink-faint mb-1">{tr('chat.agent')}</div>
                     {remoteAiError ? (
                         <p
-                            className="text-xs text-[#848484]"
+                            className="text-xs text-ink-faint"
                             data-testid="implement-launch-remote-ai-unavailable"
                         >
                             {tr('chat.cannotReachTargetServerAiSettings')}
@@ -541,7 +541,7 @@ export function ImplementPlanLaunchDialog({
                     )}
                 </div>
                 <div className="flex-1 min-w-0 pt-0.5">
-                    <label className="flex items-start gap-2 text-xs text-[#1e1e1e] dark:text-[#cccccc]">
+                    <label className="flex items-start gap-2 text-xs text-ink dark:text-ink-dark">
                         <input
                             type="checkbox"
                             checked={submitPrAndAutoMerge}
@@ -552,7 +552,7 @@ export function ImplementPlanLaunchDialog({
                         />
                         <span>
                             <span className="block">{tr('chat.submitPrAndAutoMerge')}</span>
-                            <span className="block mt-0.5 text-[11px] text-[#848484]">
+                            <span className="block mt-0.5 text-[11px] text-ink-faint">
                                 {selectedTargetIsRepoGroup
                                     ? tr('chat.notSupportedForProjects')
                                     : tr('chat.holdsThisReposQueueUntilThe')}
@@ -565,9 +565,9 @@ export function ImplementPlanLaunchDialog({
             {/* Plan preview — compact provenance + read-only content. */}
             <div>
                 <div className="flex items-center justify-between mb-1">
-                    <div className="text-xs text-[#848484]">{tr('chat.planToImplement')}</div>
+                    <div className="text-xs text-ink-faint">{tr('chat.planToImplement')}</div>
                     <div
-                        className="min-w-0 max-w-[65%] truncate text-[11px] font-mono text-[#848484] text-right"
+                        className="min-w-0 max-w-[65%] truncate text-[11px] font-mono text-ink-faint text-right"
                         title={planSummaryLabel}
                         data-testid="implement-launch-summary"
                     >
@@ -576,14 +576,14 @@ export function ImplementPlanLaunchDialog({
                 </div>
                 {previewLoading ? (
                     <div
-                        className="text-xs rounded border border-[#d0d0d0] dark:border-[#3c3c3c] bg-[#f5f5f5] dark:bg-[#1a1a1a] px-2 py-2 text-[#848484]"
+                        className="text-xs rounded border border-line-strong dark:border-line-dark bg-[#f5f5f5] dark:bg-[#1a1a1a] px-2 py-2 text-ink-faint"
                         data-testid="implement-launch-preview-loading"
                     >
                         {tr('chat.loadingPlan')}
                     </div>
                 ) : previewError ? (
                     <p
-                        className="text-xs text-[#f14c4c]"
+                        className="text-xs text-danger-bright"
                         data-testid="implement-launch-preview-error"
                     >
                         {previewError}
@@ -594,13 +594,13 @@ export function ImplementPlanLaunchDialog({
                         data-testid="implement-launch-preview"
                         value={previewContent ?? ''}
                         rows={10}
-                        className="w-full rounded border border-[#d0d0d0] dark:border-[#4a4a4a] bg-[#f5f5f5] dark:bg-[#1a1a1a] text-xs text-[#1e1e1e] dark:text-[#cccccc] p-2 font-mono resize-y"
+                        className="w-full rounded border border-line-strong dark:border-[#4a4a4a] bg-[#f5f5f5] dark:bg-[#1a1a1a] text-xs text-ink dark:text-ink-dark p-2 font-mono resize-y"
                     />
                 )}
             </div>
 
             {error && (
-                <p className="text-xs text-[#f14c4c]" data-testid="implement-launch-error">
+                <p className="text-xs text-danger-bright" data-testid="implement-launch-error">
                     {error}
                 </p>
             )}
@@ -625,7 +625,7 @@ export function ImplementPlanLaunchDialog({
                     type="button"
                     onClick={onClose}
                     disabled={submitting}
-                    className="text-sm text-[#5a5a5a] dark:text-[#999] hover:text-[#1e1e1e] dark:hover:text-[#ccc] disabled:opacity-50"
+                    className="text-sm text-[#5a5a5a] dark:text-ink-dark-faint hover:text-ink dark:hover:text-ink-dark disabled:opacity-50"
                 >
                     {tr('common.cancel')}
                 </button>

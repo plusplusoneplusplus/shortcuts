@@ -73,7 +73,7 @@ export function FileViewer({
                 />
             </div>
         ) : (
-            <div className="flex flex-col items-center justify-center gap-2 h-full text-sm text-[#848484]" data-testid="preview-binary">
+            <div className="flex flex-col items-center justify-center gap-2 h-full text-sm text-ink-faint" data-testid="preview-binary">
                 <span className="text-2xl">📄</span>
                 <span>{tr('shared.binaryFileCount', { count: formatFileSize(blob.content.length) })}</span>
                 {binaryActions}
@@ -95,7 +95,7 @@ export function FileViewer({
     return (
         <div className="flex h-full w-full min-h-0 flex-col" data-testid={codeTestId}>
             {blob.invalidUtf8 && (
-                <div className="shrink-0 px-3 py-1 text-xs text-[#848484]" data-testid="preview-invalid-utf8">
+                <div className="shrink-0 px-3 py-1 text-xs text-ink-faint" data-testid="preview-invalid-utf8">
                     {tr('repoDetail.fileIsNotUtf8Text')}
                 </div>
             )}

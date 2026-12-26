@@ -25,7 +25,7 @@ export interface DangerousCommandApprovalCardProps {
 
 /** Verbatim command text: wraps rather than scrolls, so nothing hides off-screen. */
 const COMMAND_CLASS =
-    'mt-1 block whitespace-pre-wrap break-all rounded border border-amber-300/70 bg-white px-2 py-1 font-mono text-[12px] leading-5 text-[#1e1e1e] dark:border-amber-500/30 dark:bg-[#1e1e1e] dark:text-[#e0e0e0]';
+    'mt-1 block whitespace-pre-wrap break-all rounded border border-amber-300/70 bg-white px-2 py-1 font-mono text-[12px] leading-5 text-ink dark:border-amber-500/30 dark:bg-page-dark dark:text-[#e0e0e0]';
 
 const LABEL_CLASS = 'text-[11px] font-semibold uppercase tracking-wide text-amber-800/80 dark:text-amber-200/80';
 

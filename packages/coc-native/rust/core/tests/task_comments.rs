@@ -2,9 +2,7 @@
 //! and diff comment code answered before the port) against
 //! `comments::{stored, ask_ai, relocate}`.
 
-#[path = "support/chat_database.rs"]
-mod chat_database;
-
+use crate::chat_database;
 use coc_native_core::comments::ask_ai::{ask_ai_prompt, AskAiSubject};
 use coc_native_core::comments::items::{resolution_task_input, PathFlavour};
 use coc_native_core::comments::relocate::relocate_comments;

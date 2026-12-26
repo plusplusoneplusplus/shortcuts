@@ -3,13 +3,11 @@
 //! both owners answer an agent the same is coc's
 //! `test/conformance/rust-front-chat-turns.conformance.test.ts`.
 
-mod common;
-
+use crate::common::{Answers, Front, NodeAnswer};
 use coc_native_core::store::process_ops::{get_process_json, insert_process_json};
 use coc_server::agent_tools::AgentTools;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::stores::Stores;
-use common::{Answers, Front, NodeAnswer};
 use serde_json::{json, Value};
 
 struct Server {

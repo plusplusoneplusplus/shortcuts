@@ -7,6 +7,7 @@ use std::io;
 use std::sync::LazyLock;
 use std::time::SystemTime;
 
+pub use coc_base::js_text::utf16_len;
 use coc_base::workspace::node_path_join;
 
 use regress::Regex;
@@ -25,10 +26,6 @@ static MARKDOWN_HEADER: LazyLock<Regex> =
     LazyLock::new(|| Regex::with_flags(r"^#{1,6}\s", "m").expect("valid pattern"));
 static BLANK_LINE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\n\s*\n").expect("valid pattern"));
-
-pub fn utf16_len(text: &str) -> usize {
-    text.encode_utf16().count()
-}
 
 /// `.json`, `.md` or `.txt`.
 pub fn sniff_content_extension(content: &str) -> &'static str {

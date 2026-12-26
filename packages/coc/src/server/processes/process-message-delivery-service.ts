@@ -24,6 +24,7 @@ import type {
 } from '@plusplusoneplusplus/forge';
 import type { Attachment } from '../../agents';
 import { resolveModelForProvider } from '../../agents';
+import { modelMismatchText } from '../tasks/model-mismatch';
 import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { CHAT_STYLES, DEFAULT_CHAT_STYLE, getRalphContext, isChatStyle, type ChatStyle, type FileAttachmentMeta } from '@plusplusoneplusplus/coc-native';
 import type { QueueExecutorBridge } from '../core/api-handler';
@@ -167,6 +168,9 @@ export function normalizeFollowUpInput(
     // Model override, validated against the conversation provider.
     const rawModelOverride: string | undefined = typeof body.model === 'string' && body.model.trim().length > 0 ? body.model.trim() : undefined;
     const resolvedModelOverride = resolveModelForProvider(targetProvider, rawModelOverride);
+    if (resolvedModelOverride.coerced) {
+        return { ok: false, error: modelMismatchText(targetProvider, rawModelOverride ?? '') };
+    }
 
     // Per-turn reasoning-effort override; unknown values are silently dropped so
     // a stale client never breaks an otherwise-valid follow-up.

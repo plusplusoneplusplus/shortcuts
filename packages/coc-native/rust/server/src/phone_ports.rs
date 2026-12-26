@@ -1,6 +1,6 @@
-//! The ways in for phones (`COC_STORE_OWNER_PHONE_PORTS=server`) and the gate
-//! that every request coming through one of them passes first. Who may do what
-//! is decided by auth-sdk's proved `pairing::gate`, as when Node owns them.
+//! The ways in for phones and the gate that every request coming through one of
+//! them passes first. Who may do what is decided by auth-sdk's proved
+//! `pairing::gate`.
 //!
 //! - Tailscale: this machine's tailnet address, on CoC's own port or one of
 //!   the next few, while a Tailscale phone is paired or pairing. A front that
@@ -11,12 +11,9 @@
 //! - Dev Tunnel: a loopback port with a tunnel port of its own.
 //!
 //! What the gate lets in goes on as any request on the public port does
-//! ([`Front::serve_connection`]). Until Node has named the data folder with
-//! `open`, which it does before it takes requests, the gate refuses everything.
-//!
-//! Node opens and closes the ports over the internal channel (coc's
-//! `server/front-phone-ports.ts`), because it runs the pairing calls; with no
-//! Node server, [`crate::own_phones`] does.
+//! ([`Front::serve_connection`]). Until [`PhonePorts::open`] has named the data
+//! folder, the gate refuses everything. [`crate::phones`] opens and closes the
+//! ports.
 
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -26,17 +23,14 @@ use std::time::Duration;
 
 use auth::pairing::gate::{is_tailnet_address, Door, PhoneGate, Verdict};
 use auth::pairing::{has_devices, PairingMode};
-use coc_base::store_owner::StoreId;
 use coc_native_core::shared_reference::remote_path_units;
 use hyper::header::{self, HeaderMap, HeaderValue};
 use hyper::{Response, StatusCode, Uri};
-use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
 use tokio::sync::Mutex;
 use tokio_util::sync::{CancellationToken, DropGuard};
 
-use crate::internal::{self, ChannelError, ErrorCode};
 use crate::proxy::{self, Front, ProxyBody};
 
 /// A phone's credential: `<device id> <device secret>`.
@@ -179,9 +173,7 @@ fn refusal(
     res
 }
 
-/// Node's `open`.
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct Options {
     data_dir: PathBuf,
     /// Where the public port is.
@@ -242,45 +234,26 @@ impl PhonePorts {
         let _ = self.front.set(front.clone());
     }
 
-    /// Serve the operations Node calls on the internal channel.
-    pub fn register(&self, registry: &mut internal::Registry) {
-        macro_rules! serve {
-            ($op:literal, $run:expr) => {
-                let ports = self.clone();
-                registry.register(StoreId::PhonePorts.as_str(), $op, move |body| {
-                    let ports = ports.clone();
-                    let run = $run;
-                    async move { run(ports, body).await }
-                });
-            };
-        }
-        serve!("open", |ports: Self, body| async move {
-            ports.open(internal::argument(body)?).await.map(|()| Value::Null)
-        });
-        serve!("tailnet", |ports: Self, _| async move {
-            let at = ports.tailnet().await?;
-            Ok::<_, ChannelError>(json!({ "address": at.ip().to_string(), "port": at.port() }))
-        });
-        serve!("pairing", |ports: Self, _| async move { ports.pairing().await.map(Value::from) });
-        serve!("close-pairing", |ports: Self, _| async move {
-            ports.close_pairing().await;
-            Ok::<_, ChannelError>(Value::Null)
-        });
-        serve!("tunnel", |ports: Self, _| async move { ports.tunnel().await.map(Value::from) });
-    }
-
     /// Turns the gate on, and opens the ports of the phones already paired.
-    async fn open(&self, options: Options) -> Result<(), ChannelError> {
+    /// `host` and `port` are the public port's.
+    pub async fn open(
+        &self,
+        data_dir: PathBuf,
+        host: &str,
+        port: u16,
+        tunnel_port: bool,
+    ) -> Result<(), String> {
+        let options = Options { data_dir, host: host.to_owned(), port, tunnel_port };
         let known = self.options.get_or_init(|| options.clone());
         if *known != options {
-            return Err(failed("the phones' ports are open with other settings"));
+            return Err("the phones' ports are open with other settings".to_owned());
         }
         if self.gate.0.set(PhoneGate::new(&options.data_dir)).is_err() {
             return Ok(());
         }
         if options.tunnel_port && has_devices(&options.data_dir, PairingMode::Tunnel) {
             if let Err(error) = self.tunnel().await {
-                eprintln!("[devices] Dev Tunnel phone port: {}", error.message);
+                eprintln!("[devices] Dev Tunnel phone port: {error}");
             }
         }
         let ports = self.clone();
@@ -294,19 +267,8 @@ impl PhonePorts {
         Ok(())
     }
 
-    /// [`Self::open`] in `data_dir`, for a public port at `host` and `port`.
-    pub(crate) async fn open_at(
-        &self,
-        data_dir: PathBuf,
-        host: &str,
-        port: u16,
-        tunnel_port: bool,
-    ) -> Result<(), ChannelError> {
-        self.open(Options { data_dir, host: host.to_owned(), port, tunnel_port }).await
-    }
-
     /// The public port.
-    pub(crate) fn main(&self) -> Result<u16, ChannelError> {
+    pub(crate) fn main(&self) -> Result<u16, String> {
         self.opened().map(|(options, _)| options.port)
     }
 
@@ -315,15 +277,16 @@ impl PhonePorts {
         self.options.get().is_some_and(|options| options.tunnel_port)
     }
 
-    pub(crate) async fn close_pairing(&self) {
+    /// Its requests that are under way still get an answer.
+    pub async fn close_pairing(&self) {
         self.ports.lock().await.pairing = None;
     }
 
-    fn opened(&self) -> Result<(&Options, &Front), ChannelError> {
+    fn opened(&self) -> Result<(&Options, &Front), String> {
         self.options
             .get()
             .zip(self.front.get())
-            .ok_or_else(|| failed("the server is still starting"))
+            .ok_or_else(|| "the server is still starting".to_owned())
     }
 
     /// Keeps the tailnet port through restarts and changes of the address
@@ -337,16 +300,16 @@ impl PhonePorts {
         let open = self.ports.lock().await.tailnet.as_ref().map(|port| port.address.ip());
         if open != Some(address.into()) {
             if let Err(error) = self.tailnet().await {
-                eprintln!("[tailnet] listen failed: {}", error.message);
+                eprintln!("[tailnet] listen failed: {error}");
             }
         }
     }
 
     /// Where phones on the tailnet reach this server, listening there now.
-    pub(crate) async fn tailnet(&self) -> Result<SocketAddr, ChannelError> {
+    pub async fn tailnet(&self) -> Result<SocketAddr, String> {
         let (options, front) = self.opened()?;
         let address = (self.find_address)()
-            .ok_or_else(|| failed("Tailscale is not running on this server"))?;
+            .ok_or_else(|| "Tailscale is not running on this server".to_owned())?;
         let main = options.port;
         if matches!(options.host.as_str(), "0.0.0.0" | "::" | "")
             || options.host == address.to_string()
@@ -366,9 +329,7 @@ impl PhonePorts {
         let (listener, at) =
             listen(address, again.into_iter().chain(nearby)).await?.ok_or_else(|| {
                 let last = u32::from(main) + u32::from(FALLBACK_PORTS);
-                failed(format!(
-                    "ports {main}-{last} are all taken on the Tailscale address {address}"
-                ))
+                format!("ports {main}-{last} are all taken on the Tailscale address {address}")
             })?;
         if at.port() == main {
             if saved.is_some() {
@@ -388,21 +349,21 @@ impl PhonePorts {
     }
 
     /// The loopback port that serves only `CreateDevice`, open until
-    /// `close-pairing`.
-    pub(crate) async fn pairing(&self) -> Result<u16, ChannelError> {
+    /// [`Self::close_pairing`].
+    pub async fn pairing(&self) -> Result<u16, String> {
         let (_, front) = self.opened()?;
         let mut ports = self.ports.lock().await;
         if let Some(port) = &ports.pairing {
             return Ok(port.address.port());
         }
         let bound = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await;
-        let (listener, at) = bound.and_then(with_address).map_err(failed)?;
+        let (listener, at) = bound.and_then(with_address).map_err(|error| error.to_string())?;
         ports.pairing = Some(serve(front, listener, at, Door::PairingPort, PAIRING_GRACE));
         Ok(at.port())
     }
 
     /// The loopback port that Dev Tunnel phones reach.
-    pub(crate) async fn tunnel(&self) -> Result<u16, ChannelError> {
+    pub async fn tunnel(&self) -> Result<u16, String> {
         let (options, front) = self.opened()?;
         let mut ports = self.ports.lock().await;
         if let Some(port) = &ports.tunnel {
@@ -414,7 +375,7 @@ impl PhonePorts {
         let candidates = saved.into_iter().chain(nearby).chain([0]);
         let (listener, at) = listen(Ipv4Addr::LOCALHOST, candidates)
             .await?
-            .ok_or_else(|| failed("no free port on 127.0.0.1 for Dev Tunnel phones"))?;
+            .ok_or_else(|| "no free port on 127.0.0.1 for Dev Tunnel phones".to_owned())?;
         if Some(at.port()) != saved {
             save_port(&options.data_dir, TUNNEL_FILE, at.port());
         }
@@ -423,26 +384,24 @@ impl PhonePorts {
     }
 }
 
-fn failed(error: impl std::fmt::Display) -> ChannelError {
-    ChannelError::new(ErrorCode::Internal, error.to_string())
-}
-
 /// Listens on the first of `ports` that is free. One that another program has,
 /// or that the system keeps for itself (Windows reserves blocks of ports),
 /// is not.
 async fn listen(
     address: Ipv4Addr,
     ports: impl Iterator<Item = u16>,
-) -> Result<Option<(TcpListener, SocketAddr)>, ChannelError> {
+) -> Result<Option<(TcpListener, SocketAddr)>, String> {
     for port in ports {
         match TcpListener::bind((address, port)).await {
-            Ok(listener) => return with_address(listener).map(Some).map_err(failed),
+            Ok(listener) => {
+                return with_address(listener).map(Some).map_err(|error| error.to_string())
+            }
             Err(error)
                 if matches!(
                     error.kind(),
                     io::ErrorKind::AddrInUse | io::ErrorKind::PermissionDenied
                 ) => {}
-            Err(error) => return Err(failed(error)),
+            Err(error) => return Err(error.to_string()),
         }
     }
     Ok(None)

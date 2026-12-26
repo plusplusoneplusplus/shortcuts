@@ -47,7 +47,7 @@ export function JsonFormatterCard() {
                     onClick={() => setMode('format')}
                     aria-pressed={mode === 'format'}
                     data-testid="json-mode-format"
-                    className={`${inputClass} px-2 cursor-pointer ${mode === 'format' ? 'border-[#5b4bdb] text-[#5b4bdb]' : ''}`}
+                    className={`${inputClass} px-2 cursor-pointer ${mode === 'format' ? '!text-accent dark:!text-ink-dark' : ''}`}
                 >
                     {tr('devTools.format')}
                 </button>
@@ -56,7 +56,7 @@ export function JsonFormatterCard() {
                     onClick={() => setMode('minify')}
                     aria-pressed={mode === 'minify'}
                     data-testid="json-mode-minify"
-                    className={`${inputClass} px-2 cursor-pointer ${mode === 'minify' ? 'border-[#5b4bdb] text-[#5b4bdb]' : ''}`}
+                    className={`${inputClass} px-2 cursor-pointer ${mode === 'minify' ? '!text-accent dark:!text-ink-dark' : ''}`}
                 >
                     {tr('devTools.minify')}
                 </button>
@@ -85,7 +85,7 @@ export function JsonFormatterCard() {
             ) : (
                 <>
                     <pre
-                        className="max-h-64 overflow-auto px-2 py-1 rounded bg-[#f6f8fa] dark:bg-[#252526] text-xs font-mono text-[#1e1e1e] dark:text-[#cccccc] whitespace-pre-wrap break-all"
+                        className="max-h-64 overflow-auto px-2 py-1 rounded bg-gh-panel dark:bg-panel-dark text-xs font-mono text-ink dark:text-ink-dark whitespace-pre-wrap break-all"
                         data-testid="json-output"
                     >
                         {result.value}

@@ -52,8 +52,8 @@ export function ResponsiveSidebar({
             data-testid="responsive-sidebar"
             className={cn(
                 'shrink-0 min-h-0 flex flex-col overflow-hidden',
-                !noBorderRight && 'border-r border-[#e0e0e0] dark:border-[#3c3c3c]',
-                'bg-[#f3f3f3] dark:bg-[#252526]',
+                !noBorderRight && 'border-r border-line dark:border-line-dark',
+                'bg-panel dark:bg-panel-dark',
                 'transition-[width,min-width] duration-150 ease-out',
                 className
             )}
@@ -191,7 +191,7 @@ function MobileDrawer({ children, isOpen, onClose, className }: MobileDrawerProp
                 data-testid="sidebar-drawer"
                 className={cn(
                     'fixed inset-y-0 left-0 w-[85vw] max-w-[360px] flex flex-col overflow-hidden',
-                    'bg-[#f3f3f3] dark:bg-[#252526]',
+                    'bg-panel dark:bg-panel-dark',
                     'shadow-xl',
                     'transition-transform ease-in-out',
                     isOpen ? 'translate-x-0' : '-translate-x-full',

@@ -137,9 +137,9 @@ export function AgentSelectorChip({ providers, loading, selected, onChange, disa
                 className={cn(
                     'ctool shrink-0 inline-flex items-center gap-1 rounded-sm text-[11px]',
                     mobileTapTarget ? 'h-8 w-8 justify-center px-0 sm:w-auto sm:px-2 lg:h-[22px] lg:px-1.5' : 'h-[22px] px-1.5',
-                    'text-[#5a5a5a] dark:text-[#cccccc]',
-                    'hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e]',
-                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50',
+                    'text-[#5a5a5a] dark:text-ink-dark',
+                    'hover:bg-panel dark:hover:bg-hover-dark hover:text-ink',
+                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50',
                     'min-w-0 max-w-[40vw] sm:max-w-[140px] transition-colors',
                     'disabled:opacity-50 disabled:cursor-not-allowed',
                 )}
@@ -155,7 +155,7 @@ export function AgentSelectorChip({ providers, loading, selected, onChange, disa
                     <span
                         data-testid="agent-selector-chip-label"
                         className={cn(
-                            'font-mono text-[10.5px] font-medium text-[#848484] dark:text-[#999] truncate',
+                            'font-mono text-[10.5px] font-medium text-ink-faint dark:text-ink-dark-faint truncate',
                             mobileTapTarget && 'hidden sm:inline',
                             labelClassName,
                         )}
@@ -182,7 +182,7 @@ export function AgentSelectorChip({ providers, loading, selected, onChange, disa
                     className={cn(
                         'z-[10003] overflow-y-auto',
                         'min-w-[min(140px,calc(100vw-16px))] py-0.5 rounded-md shadow-lg',
-                        'bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c]',
+                        'bg-white dark:bg-panel-dark border border-line dark:border-line-dark',
                     )}
                     role="listbox"
                     aria-label={tr('chat.selectAgentProvider')}
@@ -245,10 +245,10 @@ export function AgentSelectorChip({ providers, loading, selected, onChange, disa
                                     'w-full flex items-start gap-1.5 px-2 py-1.5 text-left text-[12px]',
                                     'transition-colors',
                                     isSelected
-                                        ? 'bg-[#f3f3f3] dark:bg-[#2a2d2e] text-[#1e1e1e] dark:text-[#cccccc]'
-                                        : 'text-[#1e1e1e] dark:text-[#cccccc]',
+                                        ? 'bg-panel dark:bg-hover-dark text-ink dark:text-ink-dark'
+                                        : 'text-ink dark:text-ink-dark',
                                     !isDisabled && !isSelected
-                                        ? 'hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e]'
+                                        ? 'hover:bg-panel dark:hover:bg-hover-dark'
                                         : '',
                                     isDisabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer',
                                 )}
@@ -262,7 +262,7 @@ export function AgentSelectorChip({ providers, loading, selected, onChange, disa
                                     intentionally omitted so the menu stays compact. */}
                                 <span className="font-medium leading-tight min-w-0 truncate">{provider.label}</span>
                                 {isSelected && (
-                                    <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 ml-auto mt-0.5 text-[#5b4bdb] dark:text-[#8577f5]">
+                                    <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 ml-auto mt-0.5 text-accent dark:text-accent-dark">
                                         <path d="M3 8l4 4 6-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                                     </svg>
                                 )}

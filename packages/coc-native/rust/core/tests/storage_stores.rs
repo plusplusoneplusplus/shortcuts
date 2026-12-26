@@ -3,12 +3,10 @@
 //! ConversationToolInventoryStore: every step's answer or error, in order,
 //! over one database.
 
-#[path = "support/chat_database.rs"]
-mod chat_database;
-
 use std::collections::HashMap;
 use std::path::Path;
 
+use crate::chat_database;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::{Database, Parameters, Value};
 use coc_native_core::store::documents::{note_written, Documents};

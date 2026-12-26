@@ -2,17 +2,15 @@
 //! checkouts and a fake Node server. When it is read again is tested in
 //! `services/repo_status.rs`.
 
-mod common;
-
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
+use crate::common::{Front, NodeAnswer};
 use coc_native_core::sqlite::Database;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::services::repo_status::RepoStatus;
 use coc_server::stores::Stores;
-use common::{Front, NodeAnswer};
 use serde_json::{json, Value};
 
 const LIST: &str = "ProjectService/ListRepos";

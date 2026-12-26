@@ -1,12 +1,10 @@
 //! Copying a chat database into another one. With `COC_TEST_POSTGRES` set the
 //! other one is on the Postgres server; else both are SQLite.
 
-#[path = "support/chat_database.rs"]
-mod chat_database;
-
 use std::fs;
 use std::path::Path;
 
+use crate::chat_database;
 use coc_native_core::sqlite::process_search::{search_conversations, SearchFilter};
 use coc_native_core::sqlite::{Database, Error, Parameters, Value};
 use coc_native_core::store::copy::{copy, create_every_table, is_empty, Copied};

@@ -17,6 +17,7 @@
 
 use serde_json::Value;
 
+use super::truthy;
 use crate::agent_rules::models::long_context_limit;
 use crate::ralph::json::Js;
 use crate::shared_models::{
@@ -66,16 +67,6 @@ pub enum ReasoningOutcome {
 
 fn object_get<'a>(value: Option<&'a Value>, key: &str) -> Option<&'a Value> {
     value?.as_object()?.get(key)
-}
-
-fn truthy(value: Option<&Value>) -> bool {
-    match value {
-        None | Some(Value::Null) => false,
-        Some(Value::Bool(b)) => *b,
-        Some(Value::Number(n)) => n.as_f64().is_some_and(|n| n != 0.0),
-        Some(Value::String(s)) => !s.is_empty(),
-        Some(_) => true,
-    }
 }
 
 /// `resolvePersistedReasoningEffort` on the config's `models` block.

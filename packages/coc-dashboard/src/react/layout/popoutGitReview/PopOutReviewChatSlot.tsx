@@ -40,7 +40,7 @@ export function PopOutReviewChatSidePanel({
     if (!chat.chatOpen || chat.presentation !== 'side-panel') return null;
     return (
         <div
-            className="w-[340px] shrink-0 border-l border-[#e0e0e0] dark:border-[#3c3c3c]"
+            className="w-[340px] shrink-0 border-l border-line dark:border-line-dark"
             data-testid={containerTestId}
         >
             {usesFramedSidePanel(chat) ? framed : plain}

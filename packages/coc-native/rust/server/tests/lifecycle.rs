@@ -280,7 +280,7 @@ fn a_server_owned_service_is_answered_by_the_front() {
     assert_eq!(post_json(loopback, port, "/rpc/coc.v1.SettingService/ListAccounts", "{}").0, 503);
     assert_eq!(get(port, "/argv").0, 200);
     if let Some(ip) = non_loopback_ip() {
-        assert_eq!(post_json(ip, port, CHECK_CLAUDE_PROXY, "{}").0, 404, "Node gates other peers");
+        assert_eq!(post_json(ip, port, CHECK_CLAUDE_PROXY, "{}").0, 400, "the gate is here");
     }
     assert_eq!(get(port, "/exit?code=0").0, 200);
     assert_eq!(front.wait().code(), Some(0));
@@ -420,7 +420,7 @@ fn runs_without_node_and_says_what_is_missing() {
     let port = front.port();
     front.line("[coc-server] ready, without Node");
     let left = front.line("[coc-server] missing is what these leave to Node: ");
-    assert!(left.contains("COC_STORE_OWNER_PAIRINGS"), "{left}");
+    assert!(left.contains("COC_TURN_OWNER_ACP"), "{left}");
     // Nobody set these either: they are coc-server's by default.
     for switch in coc_server::owner_defaults::switches(true) {
         assert!(!left.split(", ").any(|name| name == switch), "{switch}: {left}");
@@ -437,10 +437,10 @@ fn runs_without_node_and_says_what_is_missing() {
     assert_eq!(front.line("[coc-server] missing without Node: POST /some/page"), "");
 
     let method = "coc.v1.ServerService/ListDevices";
-    let (status, body) = post_json(localhost, port, &format!("/rpc/{method}"), "{}");
+    let (status, body) = post_json(localhost, port, &format!("/rpc/{method}?node"), "{}");
     assert_eq!(status, 501);
     assert!(body.contains(r#""code":"unimplemented""#), "{body}");
-    assert!(body.contains(&format!("runs without Node, which {method} still needs")), "{body}");
+    assert!(body.contains(&format!("some kind of request to {method} still needs")), "{body}");
 }
 
 /// Other CoC servers reach this one without Node: the event channel opens at
@@ -678,9 +678,9 @@ fn opens_its_data_folder_without_node() {
     assert_eq!((&health["status"], &health["processCount"]), (&"ok".into(), &1.into()));
     assert_eq!(health["serverIdentity"], server["identity"]);
 
-    // A call that only Node answers says so.
+    // A call for Node says so.
     let method = "coc.v1.ServerService/ListDevices";
-    let (status, body) = post_json(localhost, port, &format!("/rpc/{method}"), "{}");
+    let (status, body) = post_json(localhost, port, &format!("/rpc/{method}?node"), "{}");
     assert_eq!(status, 501, "{body}");
     assert!(body.contains(&format!("{method} still needs")), "{body}");
 
@@ -711,15 +711,6 @@ fn a_config_file_it_cannot_read_stops_a_start_without_node() {
         Front::start_with_env("no-such-node", &["--data-dir", data], &["--without-node"], &[]);
     front.line("[coc-server] CoC can't start: ");
     assert_eq!(front.wait().code(), Some(78));
-}
-
-/// The tokens of another Dev Tunnel profile are still Node's to make.
-#[test]
-fn another_dev_tunnel_profile_leaves_phones_unpaired_without_node() {
-    let env = [("COC_STORE_OWNER_PAIRINGS", "server"), ("SHORTCUTS_PROFILE", "other.json")];
-    let front = Front::without_node(&[], &env);
-    front.line("[devices] phones cannot pair: SHORTCUTS_PROFILE names another Dev Tunnel profile");
-    front.line("[coc-server] ready, without Node");
 }
 
 #[test]

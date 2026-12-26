@@ -98,7 +98,7 @@ export function RepoGitDetailPane({
     // instead of rendering a range that is not there.
     if ((view?.type === 'branch-range' || view?.type === 'branch-range-comments' || view?.type === 'branch-file') && !branchRangeData) {
         return (
-            <div className="flex-1 flex items-center justify-center text-sm text-[#848484]" data-testid="git-detail-no-branch-range">
+            <div className="flex-1 flex items-center justify-center text-sm text-ink-faint" data-testid="git-detail-no-branch-range">
                 {tr('git.noBranchChangesToShow')}
             </div>
         );
@@ -164,14 +164,14 @@ export function RepoGitDetailPane({
     if (view?.type === 'multi-commit') {
         return (
             <div className="flex flex-col h-full p-4 gap-3" data-testid="git-multi-commit-panel">
-                <div className="text-sm font-semibold text-[#1e1e1e] dark:text-[#ccc]">
+                <div className="text-sm font-semibold text-ink dark:text-ink-dark">
                     {tr('git.countCommitsSelected', { count: view.commits.length })}
                 </div>
                 <div className="flex flex-col gap-1 overflow-y-auto">
                     {view.commits.map(c => (
-                        <div key={c.hash} className="flex items-center gap-2 text-xs py-1 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
-                            <span className="font-mono text-[#5b4bdb] dark:text-[#8577f5] flex-shrink-0">{c.shortHash}</span>
-                            <span className="text-[#1e1e1e] dark:text-[#ccc] truncate">{c.subject}</span>
+                        <div key={c.hash} className="flex items-center gap-2 text-xs py-1 border-b border-line dark:border-line-dark">
+                            <span className="font-mono text-accent dark:text-accent-dark flex-shrink-0">{c.shortHash}</span>
+                            <span className="text-ink dark:text-ink-dark truncate">{c.subject}</span>
                         </div>
                     ))}
                 </div>
@@ -180,7 +180,7 @@ export function RepoGitDetailPane({
     }
 
     return (
-        <div className="flex-1 flex items-center justify-center text-sm text-[#848484]" data-testid="git-detail-empty">
+        <div className="flex-1 flex items-center justify-center text-sm text-ink-faint" data-testid="git-detail-empty">
             {tr('git.selectACommitToViewDetails')}
         </div>
     );

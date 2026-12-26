@@ -61,7 +61,7 @@ export function CommitReviewContent({ workspaceId, commitHash, attachmentDestina
 
     if (loading) {
         return (
-            <div className="flex items-center justify-center flex-1 gap-2 text-xs text-[#848484]">
+            <div className="flex items-center justify-center flex-1 gap-2 text-xs text-ink-faint">
                 <Spinner size="sm" />{' '}{tr('layout.loadingCommit')}
             </div>
         );

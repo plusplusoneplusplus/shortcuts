@@ -1,9 +1,7 @@
 //! Task groups and child links of `store::task_group`. forge's
 //! `SqliteTaskGroupStore` suite covers the record mapping end to end.
 
-#[path = "support/chat_database.rs"]
-mod chat_database;
-
+use crate::chat_database;
 use coc_native_core::sqlite::{Database, Row, Value};
 use coc_native_core::store::schema;
 use coc_native_core::store::task_group::{self, ChildLink, GroupFilter};

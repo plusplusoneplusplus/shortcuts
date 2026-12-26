@@ -22,10 +22,12 @@ pub use ops::{ItemPath, TaskFolderSettings, TaskText, WriteOutcome};
 
 use std::fs::Metadata;
 use std::io::{self, ErrorKind};
+use std::path::{Path, PathBuf};
 
 use coc_base::workspace::Host;
 
 use crate::forge_skills::node_fs::node_error;
+use crate::language_servers::runtimes::native::strip_verbatim;
 use crate::language_servers::runtimes::npath::NodePath;
 use crate::notes_files::{Failure, Refusal};
 use crate::notes_roots::{
@@ -42,8 +44,36 @@ fn refuse(status_code: u16, error: impl Into<String>) -> Failure {
     Refusal { error: error.into(), status_code }.into()
 }
 
-fn is_within(target: &str, base: &str) -> bool {
-    Host::current().is_within_directory(target, base)
+/// `target` is in `base` as spelled, or where links really lead both: a
+/// folder reached through a link (macOS's temp folder, `/var` ->
+/// `/private/var`) holds what is asked for by its real path. A link inside
+/// `base` that leads out of it still counts as in it here; readers check
+/// the real path of what they open against the real root.
+pub fn is_within(target: &str, base: &str) -> bool {
+    let host = Host::current();
+    host.is_within_directory(target, base) || {
+        let real =
+            |path: &Path| real_through_links(path).map(|p| strip_verbatim(&p.to_string_lossy()));
+        match (real(Path::new(target)), real(Path::new(base))) {
+            (Some(target), Some(base)) => host.is_within_directory(&target, &base),
+            _ => false,
+        }
+    }
+}
+
+/// The real path of `path`'s nearest existing folder, with the rest of
+/// `path` after it: what `path` will be once it is made.
+fn real_through_links(path: &Path) -> Option<PathBuf> {
+    let mut rest = Vec::new();
+    let mut at = path;
+    loop {
+        if let Ok(mut real) = std::fs::canonicalize(at) {
+            real.extend(rest.iter().rev());
+            return Some(real);
+        }
+        rest.push(at.file_name()?);
+        at = at.parent()?;
+    }
 }
 
 /// `fs.stat(path)`, links followed.

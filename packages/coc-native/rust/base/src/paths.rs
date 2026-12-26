@@ -15,6 +15,8 @@
 use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
 
+use crate::js_text::js_trim;
+
 /// CoC directory name under the home directory (`COC_DIR`).
 pub const COC_DIR: &str = ".coc";
 /// Config file inside a data dir (`CONFIG_FILE_NAME`).
@@ -345,11 +347,6 @@ pub fn to_native_path(p: &str) -> String {
     } else {
         to_forward_slashes(p)
     }
-}
-
-/// JavaScript `String.prototype.trim` (White_Space plus the BOM).
-fn js_trim(s: &str) -> &str {
-    s.trim_matches(|c: char| (c.is_whitespace() && c != '\u{0085}') || c == '\u{FEFF}')
 }
 
 /// `toWslUncPath`: a Linux absolute path as `\\wsl.localhost\<distro>\...`.

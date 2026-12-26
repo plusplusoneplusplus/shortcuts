@@ -56,17 +56,17 @@ function PinIcon({ filled }: { filled: boolean }) {
     );
 }
 
-const ICON_BUTTON = 'flex h-7 w-7 flex-none items-center justify-center rounded-md text-[#616161] no-underline hover:bg-[#ececec] hover:text-[#1e1e1e] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e] dark:hover:text-white';
+const ICON_BUTTON = 'flex h-7 w-7 flex-none items-center justify-center rounded-md text-ink-soft no-underline hover:bg-[#ececec] hover:text-ink dark:text-ink-dark-soft dark:hover:bg-hover-dark dark:hover:text-white';
 
 export function ThreadPanelHeader({ title, stage, failed = false, href, meta, onBack, outputs, location, actionsRef, pinned = false, onTogglePin }: ThreadPanelHeaderProps) {
     return (
-        <div className="flex flex-none flex-col gap-0.5 border-b border-[#e0e0e0] px-1.5 py-1.5 dark:border-[#2b2b2b]" data-testid="projects-panel-thread-header">
+        <div className="flex flex-none flex-col gap-0.5 border-b border-line px-1.5 py-1.5 dark:border-[#2b2b2b]" data-testid="projects-panel-thread-header">
             <div className="flex min-w-0 items-center gap-1.5">
                 <button type="button" onClick={onBack} aria-label={tr('projects.backToThreads')} title={tr('projects.backToThreadsEsc')} data-testid="projects-panel-back" className={ICON_BUTTON}>
                     {BACK_ICON}
                 </button>
                 <ThreadStageDot stage={stage} failed={failed} />
-                <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]" title={title} data-testid="projects-panel-thread-title">{title}</span>
+                <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink dark:text-[#e0e0e0]" title={title} data-testid="projects-panel-thread-title">{title}</span>
                 {location && <RunLocationIcon location={location} focusable className="mx-0.5" testId="projects-panel-thread-location" />}
                 <ThreadStageBadge stage={stage} />
                 {actionsRef && <div ref={actionsRef} className="flex flex-none items-center gap-1.5 empty:hidden" data-testid="projects-panel-thread-actions" />}

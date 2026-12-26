@@ -18,6 +18,7 @@ import type {
 import type { StoredEffortTiersMap } from '../../agents';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { resolveModelForProvider } from '../../agents';
+import { modelMismatchText } from '../tasks/model-mismatch';
 import { CHAT_STYLES, isChatStyle } from '@plusplusoneplusplus/coc-native';
 import { truncateDisplayName } from '../shared/queue-utils';
 import {
@@ -505,9 +506,14 @@ export function validateAndParseTask(taskSpec: any): TaskValidationResult {
         ? { model: rawModel.trim() || undefined, coerced: false, requestedModel: rawModel.trim() }
         : resolveModelForProvider(taskProvider, rawModel);
     if (resolvedModel.coerced) {
+        // A default nobody chose is skipped; a chosen model the agent can't run is refused.
+        const tiered = !!taskSpec.config?.effortTier && taskSpec.config?.customModelEffort !== true;
+        if (taskSpec.config?.modelIsDefault !== true && !tiered) {
+            return { valid: false, error: modelMismatchText(taskProvider, resolvedModel.requestedModel ?? '') };
+        }
         getLogger().warn(
             LogCategory.AI,
-            `[Queue] Dropping model '${resolvedModel.requestedModel}' because provider '${taskProvider}' does not support it; using provider default.`,
+            `[Queue] Dropping default model '${resolvedModel.requestedModel}' because provider '${taskProvider}' does not support it; using provider default.`,
         );
     }
 

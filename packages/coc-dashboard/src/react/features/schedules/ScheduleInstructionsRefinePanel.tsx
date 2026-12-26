@@ -97,10 +97,10 @@ export function ScheduleInstructionsRefinePanel({
 
     return (
         <div
-            className="rounded border border-[#d0d0d0] dark:border-[#555] bg-[#f8f8f8] dark:bg-[#252526] p-3 mt-2"
+            className="rounded border border-line-strong dark:border-line-dark-strong bg-[#f8f8f8] dark:bg-panel-dark p-3 mt-2"
             data-testid="schedule-refine-panel"
         >
-            <h4 className="text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2">{panelTitle}</h4>
+            <h4 className="text-xs font-semibold text-ink dark:text-ink-dark mb-2">{panelTitle}</h4>
 
             {phase === 'input' && (
                 <div className="flex flex-col gap-2">
@@ -109,7 +109,7 @@ export function ScheduleInstructionsRefinePanel({
                         onChange={e => { setHint(e.target.value.slice(0, 500)); setError(null); }}
                         placeholder={tr('schedules.optionalTellAiHowToImprove')}
                         rows={2}
-                        className="w-full px-2 py-1.5 text-xs border border-[#d0d0d0] dark:border-[#555] bg-white dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#ccc] rounded resize-y"
+                        className="w-full px-2 py-1.5 text-xs border border-line-strong dark:border-line-dark-strong bg-white dark:bg-hover-dark-soft text-ink dark:text-ink-dark rounded resize-y"
                         data-testid="schedule-refine-hint"
                     />
 
@@ -132,8 +132,8 @@ export function ScheduleInstructionsRefinePanel({
                 <div className="flex flex-col gap-2">
                     <div className="flex flex-col items-center gap-2 py-3">
                         <Spinner size="md" />
-                        <div className="text-xs text-[#1e1e1e] dark:text-[#cccccc]">{tr('schedules.refiningInstructions')}</div>
-                        <div className="text-[10px] text-[#848484]">{tr('schedules.thisUsuallyTakes1030Seconds')}</div>
+                        <div className="text-xs text-ink dark:text-ink-dark">{tr('schedules.refiningInstructions')}</div>
+                        <div className="text-[10px] text-ink-faint">{tr('schedules.thisUsuallyTakes1030Seconds')}</div>
                     </div>
                     <div className="flex justify-end">
                         <Button variant="secondary" size="sm" onClick={handleCancel}>{tr('common.cancel')}</Button>

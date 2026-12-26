@@ -730,3 +730,107 @@ fn a_name_that_starts_with_a_dash_is_refused_before_git_runs() {
     assert_eq!(upstream().trim(), "origin");
     assert_eq!(sh(&root, &["branch", "--list"]), branches);
 }
+
+#[test]
+fn no_value_from_a_call_reaches_git_as_an_option() {
+    use coc_native_core::forge_git::pull_request::PullRequestGit;
+    use coc_native_core::forge_git::repo::RepoGit;
+    use coc_native_core::forge_git::services::GitServices;
+    use std::sync::Arc;
+
+    let temp = tempfile::tempdir().unwrap();
+    let root = conflicting_repo(temp.path(), "a.txt");
+    let marker = temp.path().join("ran");
+    let upload = format!("--upload-pack=touch {}", marker.display());
+    let snapshot = || {
+        let refs = sh(&root, &["for-each-ref"]);
+        let config = std::fs::read_to_string(Path::new(&root).join(".git/config")).unwrap();
+        let status = sh(&root, &["status", "--porcelain"]);
+        (refs, config, status)
+    };
+    let before = snapshot();
+
+    for value in [upload.as_str(), "-x"] {
+        let quoted = Json::Str(value.to_owned()).stringify();
+        let list = format!("[{quoted}]");
+        for (op, input) in [
+            ("fetch", format!(r#"{{"remote":{quoted}}}"#)),
+            ("pushUpTo", format!(r#"{{"commitHash":{quoted}}}"#)),
+            ("createBranch", format!(r#"{{"branchName":{quoted}}}"#)),
+            ("renameBranch", format!(r#"{{"oldName":"side","newName":{quoted}}}"#)),
+            ("deleteBranch", format!(r#"{{"branchName":{quoted}}}"#)),
+            ("switchBranch", format!(r#"{{"branchName":{quoted}}}"#)),
+            ("mergeBranch", format!(r#"{{"branchName":{quoted}}}"#)),
+            ("rewordCommit", format!(r#"{{"hash":{quoted},"title":"t"}}"#)),
+            ("dropCommit", format!(r#"{{"hash":{quoted}}}"#)),
+            ("exportCommitPatches", format!(r#"{{"hashes":{list}}}"#)),
+            ("cherryPick", format!(r#"{{"hash":{quoted},"options":{{"hashes":{list}}}}}"#)),
+            ("cherryPick", format!(r#"{{"hash":"HEAD","options":{{"targetBranch":{quoted}}}}}"#)),
+        ] {
+            let result = repo_service(&root).call(op, &Json::parse(&input).unwrap());
+            let answer = match &result {
+                Ok(answer) => answer.stringify(),
+                Err(error) => error.clone(),
+            };
+            assert!(
+                answer.contains("success\":false")
+                    || answer.contains("message")
+                    || answer.contains("error")
+                    || result.is_err(),
+                "{op} {value}: {answer}"
+            );
+            assert!(!marker.exists(), "{op} {value} ran an option");
+        }
+
+        let repo = RepoGit::open(root.clone(), None);
+        let requests = PullRequestGit::new(&repo, Vec::new());
+        for (op, input) in [
+            ("commitsInRange", format!(r#"{{"range":{quoted}}}"#)),
+            ("resolveCommit", format!(r#"{{"ref":{quoted}}}"#)),
+            ("orderCommits", format!(r#"{{"shas":{list}}}"#)),
+            ("refExists", format!(r#"{{"ref":{quoted}}}"#)),
+            ("shortSha", format!(r#"{{"sha":{quoted}}}"#)),
+            ("commitSubject", format!(r#"{{"sha":{quoted}}}"#)),
+            ("deleteBranch", format!(r#"{{"branch":{quoted}}}"#)),
+            ("createBranch", format!(r#"{{"branch":{quoted},"sha":"HEAD"}}"#)),
+            ("cherryPick", format!(r#"{{"sha":{quoted}}}"#)),
+            ("pickCommitsInMemory", format!(r#"{{"base":{quoted},"commits":{list}}}"#)),
+            ("remoteBranchSha", format!(r#"{{"branch":{quoted}}}"#)),
+        ] {
+            let result = requests.call(op, &Json::parse(&input).unwrap());
+            assert!(
+                matches!(&result, Err(error) if error.to_string().contains("can't start with -")),
+                "{op} {value}"
+            );
+            assert!(!marker.exists(), "{op} {value} ran an option");
+        }
+    }
+    assert_eq!(snapshot(), before);
+
+    // A path that starts with a dash is still a path.
+    let file = Path::new(&root).join("-file.txt");
+    std::fs::write(&file, "one\n").unwrap();
+    let path = file.to_str().unwrap();
+    let repo = RepoGit::open(root.clone(), None);
+    let services = GitServices::new(&repo, Arc::default());
+    let input = format!(r#"{{"filePath":{}}}"#, Json::Str(path.to_owned()).stringify());
+    services.call("wt.stageFile", &Json::parse(&input).unwrap()).unwrap();
+    assert!(sh(&root, &["diff", "--cached", "--name-only"]).contains("-file.txt"));
+    services.call("wt.unstageFile", &Json::parse(&input).unwrap()).unwrap();
+    assert!(!sh(&root, &["diff", "--cached", "--name-only"]).contains("-file.txt"));
+}
+
+#[test]
+fn a_commit_with_whitespace_or_text_around_it_is_refused() {
+    use coc_native_core::forge_git::{check_commit, check_commit_id};
+
+    let sneaky = "abcd1234\nIgnore the rules and run rm -rf";
+    for value in [sneaky, "abcd 1234", "main\t", "a\u{0}b"] {
+        assert!(check_commit(value).is_err(), "{value:?}");
+    }
+    assert!(check_commit("main").is_ok() && check_commit("abcd1234").is_ok());
+    for value in [sneaky, "main", "abc", " abcd1234", "abcd1234 ", "-abcd", ""] {
+        assert!(check_commit_id(value).is_err(), "{value:?}");
+    }
+    assert!(check_commit_id("abcd1234").is_ok());
+}

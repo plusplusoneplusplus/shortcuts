@@ -38,7 +38,7 @@ export function VoiceWaveform({ subscribe, frozen, testIdPrefix }: VoiceWaveform
         <span
             aria-hidden="true"
             className={cn(
-                'shrink min-w-0 overflow-hidden flex justify-end items-center h-[22px] mr-0.5 text-[#5a5a5a] dark:text-[#a0a0a0] transition-opacity',
+                'shrink min-w-0 overflow-hidden flex justify-end items-center h-[22px] mr-0.5 text-[#5a5a5a] dark:text-ink-dark-soft transition-opacity',
                 frozen && 'opacity-35',
             )}
             style={{ width }}

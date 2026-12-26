@@ -23,25 +23,25 @@ export function ProjectAccessCard({ approval, options, disabled, onAnswer }: Pro
     const [allow, deny] = options;
     return (
         <div
-            className="mx-2 my-3 rounded-lg border border-[#d4d4d4] bg-white p-3 text-[13px] text-[#1e1e1e] shadow-sm dark:border-[#3e3e3e] dark:bg-[#252526] dark:text-[#e0e0e0]"
+            className="mx-2 my-3 rounded-lg border border-[#d4d4d4] bg-white p-3 text-[13px] text-ink shadow-sm dark:border-[#3e3e3e] dark:bg-panel-dark dark:text-[#e0e0e0]"
             data-testid="project-access-card"
         >
             <p className="font-semibold">{folder ? tr('chat.addThisFolderToProjectName', { projectName: approval.projectName }) : tr('chat.addThisRepositoryToProjectName', { projectName: approval.projectName })}</p>
             <div className="mt-2 flex items-center gap-2.5 rounded-md border border-[#d4d4d4]/70 px-2.5 py-2 dark:border-[#3e3e3e]">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden="true" className="h-4 w-4 shrink-0 text-[#5b4bdb] dark:text-[#8577f5]">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden="true" className="h-4 w-4 shrink-0 text-accent dark:text-accent-dark">
                     <path d={folder ? FOLDER_PATH : BRANCH_PATH} />
                 </svg>
                 <div className="min-w-0 [overflow-wrap:anywhere]">
                     <p className="font-medium">{approval.name}</p>
-                    <p className="text-xs text-[#717171] dark:text-[#9d9d9d]" data-testid="project-access-location">{approval.location}</p>
+                    <p className="text-xs text-[#717171] dark:text-ink-dark-muted" data-testid="project-access-location">{approval.location}</p>
                     {(approval.machine || approval.branch) && (
-                        <p className="text-xs text-[#717171] dark:text-[#9d9d9d]">
+                        <p className="text-xs text-[#717171] dark:text-ink-dark-muted">
                             {approval.machine ? tr('chat.onMachine', { machine: approval.machine }) : tr('chat.branchBranch', { branch: approval.branch })}
                         </p>
                     )}
                 </div>
             </div>
-            <p className="mt-2 text-xs text-[#717171] dark:text-[#9d9d9d]" data-testid="project-access-scope">
+            <p className="mt-2 text-xs text-[#717171] dark:text-ink-dark-muted" data-testid="project-access-scope">
                 {approval.readOnly
                     ? tr('chat.readOnlyChatsInThisProject')
                     : tr('chat.everyChatInThisProjectWill')}

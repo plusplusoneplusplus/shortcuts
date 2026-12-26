@@ -4,8 +4,9 @@
  * preview as the origin lists them.
  */
 
+import { ThreadStarts, firstChats } from '../../helpers/thread-starts';
 import { fetchPeers } from '../../helpers/fetch-peers';
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -16,7 +17,8 @@ import { createRouter } from '../../../src/server/shared/router';
 import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
 import { registerSandboxHost } from '../../helpers/sandbox-host-rpc';
 import { BaseExecutor } from '../../../src/server/executors/base-executor';
-import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
+import type { SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
+import { SandboxService } from '../../helpers/sandbox-service';
 import { RemoteProjectChats } from '../../../src/server/sandboxes/remote-project-chats';
 import { createRepoGroup, updateRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
 import { registerSandboxRoutes } from '../helpers/sandbox-rest-routes';
@@ -59,6 +61,7 @@ describe('ListSandboxThreads for a running chat', () => {
     let hostStore: SqliteProcessStore;
     let host: SandboxService;
     let chats: RemoteProjectChats;
+    let starts: ThreadStarts;
     let remote: { server: http.Server; url: string };
     let groupId: string;
 
@@ -70,7 +73,7 @@ describe('ListSandboxThreads for a running chat', () => {
         hostStore = new SqliteProcessStore({ dbPath: path.join(tmp, 'host.db') });
         host = new SandboxService({
             dataDir: path.join(tmp, 'remote'), store: hostStore, isEnabled: () => true, maxSandboxes: () => 10, git: runner,
-            startChat: async () => 'queue_task-1',
+            starts: firstChats(hostStore, () => host, async () => 'queue_task-1'),
         });
         const routes: Route[] = [];
         registerSandboxRoutes(routes, host);
@@ -85,10 +88,11 @@ describe('ListSandboxThreads for a running chat', () => {
         const localData = path.join(tmp, 'local');
         groupId = (await createRepoGroup(localData, localStore, { name: 'Shop', members: ['ws-app'] })).id;
         await updateRepoGroup(localData, localStore, groupId, { runOn: { serverId: 'devbox' } });
+        starts = new ThreadStarts(localStore, () => ({ label: 'Devbox', create: body => host.create(body), get: id => host.get(id) }));
         chats = new RemoteProjectChats({
             onLinksChanged: () => undefined, dataDir: localData, store: localStore,
             remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, addedAt: 0, updatedAt: 0, effectiveUrl: remote.url, serverIdentity: 'remote-identity' } as never] },
-            peerThreads: { start: async (_identity, body) => host.create(body) },
+            starts,
             peers: fetchPeers(() => remote.url),
             serverIdentity: 'local-identity',
         });
@@ -103,8 +107,8 @@ describe('ListSandboxThreads for a running chat', () => {
     it('moves activityAt and the Running preview as the executor emits tool calls', async () => {
         const link = await chats.start(groupId, { content: 'Go' });
         await host.waitForPrepared(link.sandboxId);
-        await chats.advance();
-        await chats.advance();
+        await vi.waitFor(async () => expect((await host.get(link.sandboxId))?.firstChat?.state).toBe('started'));
+        await starts.advance();
         const workspaceId = (await host.get(link.sandboxId))!.workspaceId;
         const stale = new Date(Date.now() - 41 * 60_000);
         await hostStore.addProcess({

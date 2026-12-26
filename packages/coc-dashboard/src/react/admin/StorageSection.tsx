@@ -7,8 +7,8 @@ import { Spinner } from '../ui';
 import { useAdminServer } from './adminTarget';
 import { tr } from '../../i18n';
 
-const sectionHeadClass = 'text-xs font-semibold text-[#616161] dark:text-[#999] uppercase tracking-wide mb-2';
-const statusTextClass = 'text-xs text-[#848484]';
+const sectionHeadClass = 'text-xs font-semibold text-ink-soft dark:text-ink-dark-faint uppercase tracking-wide mb-2';
+const statusTextClass = 'text-xs text-ink-faint';
 
 export default function StorageSection() {
     const adminServer = useAdminServer();

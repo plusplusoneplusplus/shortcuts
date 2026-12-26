@@ -48,7 +48,7 @@ Startup restores queues in a stopped state and starts them only after all servic
 - The orchestrator is read-only by tool removal, not only by instruction.
 - `send_message` starts or continues a thread; the result returns to the orchestrator as a message. Delivery is recorded durably so a restart neither loses nor repeats it.
 - Sandboxes are made and kept by `coc-server` (`sandboxes::engine` in `coc-native`), which alone answers `SandboxService`; Node reaches them through `sandboxes/sandbox-service.ts`. Work that is not on a remote is never deleted: idle sandboxes holding work are parked with their branches kept.
-- On Windows, `sandboxes.wslEnabled` puts new sandboxes in a WSL distribution (`sandboxes/sandbox-wsl.ts`). The server keeps `\\wsl$` paths; Git, setup and deletes run in the distribution, and so do the agents of those sandboxes, see [agent providers](sdk-wrapper.md).
+- On Windows, `sandboxes.wslEnabled` puts new sandboxes in a WSL distribution (`sandboxes::wsl` in `coc-native`). The server keeps `\\wsl$` paths; Git, setup and deletes run in the distribution, and so do the agents of those sandboxes, see [agent providers](sdk-wrapper.md).
 - A project can run its threads on another registered CoC server that hosts sandboxes (`sandboxes.hostEnabled`); see [remote servers](remote-servers.md).
 - Servers send each other work and results as events on the peer channel (`peers/peer-channel.ts`). An event is kept across restarts for 24 hours and its handler is safe to run twice; a server too old for one gives an error that says to update it.
 - Saved environments hold setup commands and variables. Secret values stay on their server; reads return names only.

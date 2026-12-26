@@ -55,9 +55,9 @@ export function SummarizeChatDialog({ open, chatCount, onClose, onConfirm }: Sum
                 </>
             }
         >
-            <p className="text-xs text-[#848484] dark:text-[#999] mb-2">{subtitle}</p>
+            <p className="text-xs text-ink-faint dark:text-ink-dark-faint mb-2">{subtitle}</p>
             <textarea
-                className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 resize-none focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
+                className="w-full rounded border border-[#c8c8c8] dark:border-line-dark-strong bg-white dark:bg-page-dark text-sm text-ink dark:text-ink-dark p-2 resize-none focus:outline-none focus:ring-1 focus:ring-accent"
                 rows={4}
                 placeholder={tr('chat.optionalAddAQuestionOrFocus')}
                 value={userPrompt}

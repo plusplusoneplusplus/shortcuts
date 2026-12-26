@@ -224,12 +224,12 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
                     <RepositoryServerField id="add-repo-server-select" server={server} onChange={changeServer} />
                 )}
 
-                <label className="text-xs font-medium text-[#616161] dark:text-[#999]">{tr('repos.path')}</label>
+                <label className="text-xs font-medium text-ink-soft dark:text-ink-dark-faint">{tr('repos.path')}</label>
                 <div className="flex gap-2">
                     <input
                         id="repo-path"
                         data-testid="repo-path"
-                        className="flex-1 px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb]"
+                        className="flex-1 px-2 py-1 text-sm rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark text-ink dark:text-ink-dark outline-none focus:border-accent"
                         value={path}
                         onChange={e => setPath(e.target.value)}
                         readOnly={isEdit}
@@ -244,13 +244,13 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
 
                 {/* Inline browser */}
                 {showBrowser && (
-                    <div id="path-browser" data-testid="path-browser" className="border border-[#e0e0e0] dark:border-[#3c3c3c] rounded p-2 max-h-48 overflow-y-auto text-xs">
-                        <div id="path-breadcrumb" className="flex items-center gap-1 mb-1 text-[10px] text-[#848484] truncate">
+                    <div id="path-browser" data-testid="path-browser" className="border border-line dark:border-line-dark rounded p-2 max-h-48 overflow-y-auto text-xs">
+                        <div id="path-breadcrumb" className="flex items-center gap-1 mb-1 text-[10px] text-ink-faint truncate">
                             {browserPath}
                         </div>
                         <RepositoryBrowseRoots browser={browser} />
                         {browserLoading ? (
-                            <div className="text-[#848484]">{tr('common.loadingDots')}</div>
+                            <div className="text-ink-faint">{tr('common.loadingDots')}</div>
                         ) : (
                             <>
                                 {browserError && (
@@ -258,45 +258,45 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
                                 )}
                                 {browserParent && (
                                     <div
-                                        className="px-1 py-0.5 cursor-pointer hover:bg-[#e8e8e8] dark:hover:bg-[#333] rounded"
+                                        className="px-1 py-0.5 cursor-pointer hover:bg-hover dark:hover:bg-[#333] rounded"
                                         onClick={() => navigateTo(browserParent)}
                                     >
                                         📁 ..
                                     </div>
                                 )}
                                 {browserEntries.length === 0 && (
-                                    <div className="text-[#848484]">{tr('repos.noSubdirectories')}</div>
+                                    <div className="text-ink-faint">{tr('repos.noSubdirectories')}</div>
                                 )}
                                 {browserEntries.map(entry => (
                                     <div
                                         key={entry.name}
-                                        className="path-browser-entry flex items-center gap-1 px-1 py-0.5 cursor-pointer hover:bg-[#e8e8e8] dark:hover:bg-[#333] rounded"
+                                        className="path-browser-entry flex items-center gap-1 px-1 py-0.5 cursor-pointer hover:bg-hover dark:hover:bg-[#333] rounded"
                                         data-testid="path-browser-entry"
                                         onClick={() => navigateTo(joinBrowserPath(browserPath, entry.name))}
                                     >
                                         📁 <span className="entry-name">{entry.name}</span>
-                                        {entry.isGitRepo && <span className="text-[10px] px-1 bg-[#e0e0e0] dark:bg-[#3c3c3c] rounded">{tr('repos.git')}</span>}
+                                        {entry.isGitRepo && <span className="text-[10px] px-1 bg-line dark:bg-line-dark rounded">{tr('repos.git')}</span>}
                                     </div>
                                 ))}
                             </>
                         )}
-                        <div className="flex justify-end gap-1 mt-1 pt-1 border-t border-[#e0e0e0] dark:border-[#3c3c3c]">
+                        <div className="flex justify-end gap-1 mt-1 pt-1 border-t border-line dark:border-line-dark">
                             <Button variant="secondary" size="sm" id="path-browser-close" data-testid="path-browser-close" onClick={() => setShowBrowser(false)}>{tr('common.close')}</Button>
                         </div>
                     </div>
                 )}
 
-                <label className="text-xs font-medium text-[#616161] dark:text-[#999]">{tr('common.name')}</label>
+                <label className="text-xs font-medium text-ink-soft dark:text-ink-dark-faint">{tr('common.name')}</label>
                 <input
                     id="repo-alias"
                     data-testid="repo-alias"
-                    className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb]"
+                    className="px-2 py-1 text-sm rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark text-ink dark:text-ink-dark outline-none focus:border-accent"
                     value={name}
                     onChange={e => writeName(e.target.value, false)}
                     placeholder={tr('repos.aliasDisplayName')}
                 />
 
-                <label className="text-xs font-medium text-[#616161] dark:text-[#999]">{tr('repos.color')}</label>
+                <label className="text-xs font-medium text-ink-soft dark:text-ink-dark-faint">{tr('repos.color')}</label>
                 <div className="flex gap-1.5 items-center" id="repo-color-picker" data-testid="repo-color-picker">
                     {COLOR_PALETTE.map(c => {
                         const isSelected = color === c.value;
@@ -304,7 +304,7 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
                             return (
                                 <button
                                     key={c.value}
-                                    className={`w-6 h-6 rounded-full border-2 flex items-center justify-center text-[9px] font-bold transition-transform ${isSelected ? 'border-[#5b4bdb] scale-110 text-[#5b4bdb]' : 'border-dashed border-[#848484] text-[#848484]'}`}
+                                    className={`w-6 h-6 rounded-full border-2 flex items-center justify-center text-[9px] font-bold transition-transform ${isSelected ? 'border-accent scale-110 text-accent' : 'border-dashed border-[#848484] text-ink-faint'}`}
                                     style={{ background: 'transparent' }}
                                     onClick={() => setColor(c.value)}
                                     title={tr('repos.autoPicksLeastUsedColor')}
@@ -318,7 +318,7 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
                         return (
                             <button
                                 key={c.value}
-                                className={`w-6 h-6 rounded-full border-2 transition-transform ${isSelected ? 'border-[#5b4bdb] scale-110' : 'border-transparent'}`}
+                                className={`w-6 h-6 rounded-full border-2 transition-transform ${isSelected ? 'border-accent scale-110' : 'border-transparent'}`}
                                 style={{ background: c.value }}
                                 onClick={() => setColor(c.value)}
                                 title={c.label}

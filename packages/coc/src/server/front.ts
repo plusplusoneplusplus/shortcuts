@@ -8,8 +8,7 @@
  * address as the last `X-Forwarded-For` entry to every request it proxies,
  * dropping any `X-Coc-Front` a client sent. {@link clientAddress} believes
  * `X-Forwarded-For` only on a loopback connection that carries the secret, so
- * a client that connects directly (or through the tailnet listener, the
- * pairing port or the Dev Tunnel phone port) cannot claim another address.
+ * a client that connects directly cannot claim another address.
  *
  * This server binds a free loopback port and names it to the front on the
  * internal channel (server/index.ts), so the front never proxies to a server it
@@ -34,6 +33,14 @@ import type * as http from 'http';
 import { configureInternalChannel, internalChannel, INTERNAL_PORT_ENV, prepareProcessDatabase } from '@plusplusoneplusplus/coc-native';
 
 export const FRONT_HEADER = 'x-coc-front';
+/** A phone's credential. coc-server's gate has checked it (`rust/server/src/phone_ports.rs`). */
+export const DEVICE_HEADER = 'x-coc-device';
+/**
+ * Marks a request that another CoC server relays for a phone (see
+ * servers/remote-proxy.ts), whose own credential stays behind. It only takes
+ * rights away, so nothing is gained by sending it.
+ */
+export const RELAYED_PHONE_HEADER = 'x-coc-phone';
 export const FRONT_SECRET_ENV = 'COC_FRONT_SECRET';
 export const FRONT_HOST_ENV = 'COC_FRONT_HOST';
 export const FRONT_PORT_ENV = 'COC_FRONT_PORT';

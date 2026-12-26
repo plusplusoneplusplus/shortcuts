@@ -3,7 +3,7 @@ import * as https from 'https';
 import type { Duplex } from 'stream';
 import { parseRemoteProxyPath, REMOTE_PROXY_PREFIX } from '@plusplusoneplusplus/coc-native';
 import { getServerLogger } from '../logging/server-logger';
-import { DEVICE_HEADER, RELAYED_PHONE_HEADER } from '../phone-gate';
+import { DEVICE_HEADER, RELAYED_PHONE_HEADER } from '../front';
 
 type RemoteSource = () => ReadonlyArray<{ effectiveUrl?: string }>;
 const REQUEST_HEADERS = new Set([

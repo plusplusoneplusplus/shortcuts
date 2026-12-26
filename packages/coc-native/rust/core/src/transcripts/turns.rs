@@ -7,7 +7,9 @@
 
 use std::collections::HashMap;
 
-use super::json::{as_record, field_str, truthy, write_js_string, Json};
+pub use coc_base::js_text::{is_js_space, js_trim};
+
+use super::json::{as_record, field_str, non_empty, write_js_string, Json};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
@@ -338,26 +340,6 @@ impl ResultValue<'_> {
     }
 }
 
-/// JavaScript `WhiteSpace` and `LineTerminator`, the set `trim()` and `\s` use.
-pub fn is_js_space(ch: char) -> bool {
-    matches!(
-        ch,
-        '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200A}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202F}'
-                | '\u{205F}'
-                | '\u{3000}'
-                | '\u{FEFF}'
-    )
-}
-
-/// `String.prototype.trim`.
-pub fn js_trim(text: &str) -> &str {
-    text.trim_matches(is_js_space)
-}
-
 /// Text, thinking and images pulled from a content-block list (`extractTextFromBlocks`).
 #[derive(Default)]
 pub struct Extracted {
@@ -369,7 +351,7 @@ pub struct Extracted {
 pub fn extract_text_from_blocks(blocks: Option<&Json>) -> Extracted {
     let mut extracted = Extracted::default();
     let Some(items) = blocks.and_then(Json::as_array) else {
-        if let Some(text) = truthy(blocks.and_then(Json::as_str)) {
+        if let Some(text) = non_empty(blocks.and_then(Json::as_str)) {
             extracted.text.push(text.to_owned());
         }
         return extracted;
@@ -392,7 +374,7 @@ pub fn extract_block(block: &Json, extracted: &mut Extracted) {
         .or_else(|| field_str(block_ref, "input_text"))
         .or_else(|| field_str(block_ref, "output_text"));
     let typeless = kind.is_none_or(str::is_empty);
-    if let Some(text) = truthy(maybe_text) {
+    if let Some(text) = non_empty(maybe_text) {
         if typeless || matches!(kind, Some("text" | "input_text" | "output_text")) {
             extracted.text.push(text.to_owned());
             return;
@@ -400,13 +382,13 @@ pub fn extract_block(block: &Json, extracted: &mut Extracted) {
     }
     let maybe_thinking =
         field_str(block_ref, "thinking").or_else(|| field_str(block_ref, "summary"));
-    if let Some(text) = truthy(maybe_text) {
+    if let Some(text) = non_empty(maybe_text) {
         if kind == Some("summary_text") {
             extracted.thinking.push(text.to_owned());
             return;
         }
     }
-    if let Some(thinking) = truthy(maybe_thinking) {
+    if let Some(thinking) = non_empty(maybe_thinking) {
         if matches!(kind, Some("thinking" | "reasoning" | "summary_text")) {
             extracted.thinking.push(thinking.to_owned());
             return;
@@ -427,8 +409,8 @@ pub fn data_url_from_image_block(block: &Json) -> Option<String> {
     let media_type = field_str(source, "media_type")
         .or_else(|| field_str(source, "mime_type"))
         .or_else(|| field_str(block, "mime_type"));
-    let data = truthy(data)?;
-    let media_type = truthy(media_type).filter(|m| m.starts_with("image/"))?;
+    let data = non_empty(data)?;
+    let media_type = non_empty(media_type).filter(|m| m.starts_with("image/"))?;
     Some(if data.starts_with("data:") {
         data.to_owned()
     } else {

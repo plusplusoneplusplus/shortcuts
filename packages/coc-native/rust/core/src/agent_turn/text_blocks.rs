@@ -6,7 +6,7 @@
 //! starts a new paragraph instead. Ported from coc's agent
 //! `separateTextBlock`; whitespace is ECMAScript's (`\s`).
 
-use crate::forge_utils::is_js_whitespace;
+use crate::forge_utils::is_js_space;
 
 /// `next` as it should follow the text so far (`previous` is the last block
 /// already emitted): prefixed with the newlines that make it a new paragraph,
@@ -19,7 +19,7 @@ pub fn separate_text_block(previous: Option<&str>, next: &str) -> String {
         return next.to_owned();
     }
     // Whitespace at the seam means the blocks were split on purpose.
-    if next.starts_with(is_js_whitespace) {
+    if next.starts_with(is_js_space) {
         return next.to_owned();
     }
     let without_tabs = previous.trim_end_matches([' ', '\t']);
@@ -31,7 +31,7 @@ pub fn separate_text_block(previous: Option<&str>, next: &str) -> String {
             format!("\n{next}")
         };
     }
-    if previous.ends_with(is_js_whitespace) {
+    if previous.ends_with(is_js_space) {
         return next.to_owned();
     }
     format!("\n\n{next}")
@@ -39,7 +39,7 @@ pub fn separate_text_block(previous: Option<&str>, next: &str) -> String {
 
 /// `!text.trim()` in JavaScript.
 pub fn is_blank(text: &str) -> bool {
-    text.trim_matches(is_js_whitespace).is_empty()
+    text.trim_matches(is_js_space).is_empty()
 }
 
 #[cfg(test)]

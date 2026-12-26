@@ -188,7 +188,7 @@ export function FilePreview({ filePath, wsId, children }: FilePreviewProps) {
                     )}
                     <div className="file-preview-image-footer">
                         <span>📄 {img.name}</span>
-                        <span className="text-[10px] text-[#848484]">{formatFileSize(Number(img.size))}</span>
+                        <span className="text-[10px] text-ink-faint">{formatFileSize(Number(img.size))}</span>
                     </div>
                 </div>
             );
@@ -201,7 +201,7 @@ export function FilePreview({ filePath, wsId, children }: FilePreviewProps) {
                     <div className="file-preview-image-error" data-testid="image-too-large">
                         📄 {data.name}
                         <br />
-                        <span className="text-[10px] text-[#848484]">
+                        <span className="text-[10px] text-ink-faint">
                             {tr('shared.imageTooLargeToPreviewSize', { size: formatFileSize(Number(data.size)) })}
                         </span>
                     </div>
@@ -222,7 +222,7 @@ export function FilePreview({ filePath, wsId, children }: FilePreviewProps) {
             return (
                 <div
                     ref={contentRef}
-                    className="markdown-body md-document text-xs p-3 text-[#1e1e1e] dark:text-[#cccccc]"
+                    className="markdown-body md-document text-xs p-3 text-ink dark:text-ink-dark"
                     dangerouslySetInnerHTML={{ __html: html }}
                 />
             );
@@ -238,7 +238,7 @@ export function FilePreview({ filePath, wsId, children }: FilePreviewProps) {
                 {filePreview.lines.map((line, i) => (
                     <div key={i} className="file-preview-line flex" role="row">
                         <span
-                            className="file-preview-line-number select-none text-right pr-3 text-[#848484] text-xs font-mono"
+                            className="file-preview-line-number select-none text-right pr-3 text-ink-faint text-xs font-mono"
                             style={{ minWidth: `${gutterWidth + 1}ch` }}
                             role="rowheader"
                         >
@@ -246,13 +246,13 @@ export function FilePreview({ filePath, wsId, children }: FilePreviewProps) {
                         </span>
                         {highlightedLines ? (
                             <span
-                                className="file-preview-line-content text-xs font-mono text-[#1e1e1e] dark:text-[#d4d4d4] hljs"
+                                className="file-preview-line-content text-xs font-mono text-ink dark:text-[#d4d4d4] hljs"
                                 style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', flex: 1, minWidth: 0 }}
                                 dangerouslySetInnerHTML={{ __html: highlightedLines[i] || '\u200B' }}
                             />
                         ) : (
                             <span
-                                className="file-preview-line-content text-xs font-mono text-[#1e1e1e] dark:text-[#d4d4d4]"
+                                className="file-preview-line-content text-xs font-mono text-ink dark:text-[#d4d4d4]"
                                 style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', flex: 1, minWidth: 0 }}
                             >
                                 {line || '\u200B'}
@@ -278,25 +278,25 @@ export function FilePreview({ filePath, wsId, children }: FilePreviewProps) {
             </span>
             {visible && ReactDOM.createPortal(
                 <div
-                    className="fixed z-[10003] w-[500px] max-h-[450px] overflow-auto rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] shadow-xl"
+                    className="fixed z-[10003] w-[500px] max-h-[450px] overflow-auto rounded-md border border-line dark:border-line-dark bg-white dark:bg-page-dark shadow-xl"
                     style={{ top: pos.top, left: pos.left }}
                     onMouseEnter={handleTooltipEnter}
                     onMouseLeave={handleTooltipLeave}
                 >
                     {loading && (
-                        <div className="flex items-center gap-2 p-3 text-xs text-[#848484]">
+                        <div className="flex items-center gap-2 p-3 text-xs text-ink-faint">
                             <Spinner size="sm" />{' '}{tr('common.loading')}
                         </div>
                     )}
                     {error && !loading && (
-                        <div className="p-3 text-xs text-[#848484]">{tr('shared.previewUnavailable')}</div>
+                        <div className="p-3 text-xs text-ink-faint">{tr('shared.previewUnavailable')}</div>
                     )}
                     {preview && !loading && isImageResponse && renderContent()}
                     {preview && !loading && !isImageResponse && (
                         <>
-                            <div className="flex items-center justify-between px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
-                                <span className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc] truncate">{filePreview!.name}</span>
-                                <span className="text-[10px] text-[#848484]">
+                            <div className="flex items-center justify-between px-3 py-2 border-b border-line dark:border-line-dark">
+                                <span className="text-xs font-medium text-ink dark:text-ink-dark truncate">{filePreview!.name}</span>
+                                <span className="text-[10px] text-ink-faint">
                                     {tr('shared.countLinesValue', { count: filePreview!.lines.length, value: filePreview!.truncated ? ` ${tr('shared.totalLinesTotal', { totalLines: filePreview!.totalLines })}` : '' })}
                                 </span>
                             </div>

@@ -5,7 +5,6 @@
 
 import { EnvironmentStore } from '@plusplusoneplusplus/coc-native';
 import { getOrCreateServerIdentity } from '@plusplusoneplusplus/coc-native';
-import * as fs from 'fs';
 import * as path from 'path';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import { startProjectUpkeep, type ProjectUpkeep } from '../workspaces/project-upkeep';
@@ -23,9 +22,9 @@ import { registerApiRoutes } from '../core/api-handler';
 import { registerQueueRoutes } from '../queue/queue-handler';
 import type { QueueOps } from '../queue/queue-ops';
 import { claimProjectOrchestrator, decodeChatPayloadAttachments, prepareTaskForEnqueue } from './queue-enqueue';
-import { enqueueViaBridge, validateAndParseTask } from './queue-shared';
+import { enqueueViaBridge } from './queue-shared';
 import type { QueueGlobalState } from './queue-shared';
-import { buildChatTaskSpec, type EnqueueChatFn, type SendMessageFn, type SendToConversationEffortTier, type SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
+import type { EnqueueChatFn, SendMessageFn, SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
 import { cancelConversation } from '../processes/cancel-conversation';
 import { featureFlags } from '../feature-flags';
 import { BrowserToolStateStore } from '../llm-tools/browser-tools';
@@ -35,7 +34,6 @@ import { deliverProjectMessage, createProjectMessages, type ProjectMessages } fr
 import { registerThreadMessages } from '../peers/thread-messages';
 import { registerSandboxChanges } from '../peers/sandbox-changes';
 import { registerThreadRuns, startThreadRuns } from '../peers/thread-runs';
-import { startedSandbox, THREAD_START, THREAD_START_TIMEOUT_MS, type ThreadStartResult } from '../peers/thread-start';
 import { DelegatedJobStore } from '../delegation/delegated-job-store';
 import { createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING } from '../sandboxes/thread-run-reports';
 import { createHandOffs, type HandOffs } from '../delegation/hand-offs';
@@ -67,7 +65,7 @@ import { DEFAULT_CONFIG, getResolvedConfigWithSource, loadConfigFile, getConfigF
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import { type ChatMode, type ChatProvider } from '../tasks/task-types';
-import { createWorkspaceDirectory, type RemoteServerSource, type WorkspaceDirectory } from '../servers/workspace-directory';
+import { createWorkspaceDirectory, type WorkspaceDirectory } from '../servers/workspace-directory';
 import type { FrontRemoteServers } from '../servers/front-remote-servers';
 import { createRalphSessionOps, type RalphSessionOps } from '../ralph/ralph-session-ops';
 import { prepareRalphGrilling } from '../ralph/grilling-ops';
@@ -84,7 +82,6 @@ import { createRouterTransport } from '@connectrpc/connect';
 import { createCocClient, createCocTransport, ProjectService, SandboxService as SandboxServiceDef } from '@plusplusoneplusplus/coc-api';
 import { registerInCocServer } from '../rpc/in-coc-server';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
-import { queueFirstChatOnce } from '../sandboxes/first-chat';
 import { frontThreadStarts } from '../sandboxes/front-thread-starts';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace, SANDBOX_WORKSPACE_PREFIX, SandboxService } from '../sandboxes/sandbox-service';
 import { createServerList } from '../servers/server-list';
@@ -93,7 +90,7 @@ import { createSandboxActions } from '../servers/sandbox-actions';
 import { WslSandboxLocation } from '../sandboxes/sandbox-wsl';
 import { createSandboxGitCredentials } from '../sandboxes/sandbox-git-credentials';
 import { backfillSandboxPullRequests } from '../sandboxes/sandbox-pr-record';
-import { createSandboxBranchMergedReader, createSandboxPullRequestStateReader, SANDBOX_PR_STATE_POLL_MS } from '../sandboxes/sandbox-pr-state';
+import { createSandboxBranchMergedReader, createSandboxPullRequestStateReader } from '../sandboxes/sandbox-pr-state';
 import { createDecisionService, type DecisionService } from '../decisions/decision-service';
 import type { CronStore } from '../cron/cron-types';
 import type { WakeupStore } from '../cron/wakeup-types';
@@ -973,27 +970,12 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     let threadRunsReady: Promise<void> | undefined;
     if (dataDir && store) {
         const sandboxesConfig = () => opts.runtimeConfigService?.config.sandboxes ?? opts.resolvedConfig?.sandboxes;
-        // A thread's first chat, queued once per task id however often it is asked for.
-        const enqueueFirstChat = async (taskSpec: Record<string, unknown>, taskId: string): Promise<string> => {
-            const validation = validateAndParseTask(taskSpec);
-            if (!validation.valid || !validation.input) throw new Error(validation.error ?? 'Invalid chat task');
-            const input = { ...validation.input, id: taskId };
-            await queueFirstChatOnce({
-                found: async () => !!bridge.getTask(taskId) || !!await store.getProcess(toQueueProcessId(taskId)),
-                queue: async () => {
-                    await prepareEnqueueTask(input);
-                    await queueOps.add(input);
-                },
-            });
-            return toQueueProcessId(taskId);
-        };
         // `sandboxes.wslEnabled` (off by default): new sandboxes go inside a WSL distribution of this Windows server.
         const wslSandboxes = new WslSandboxLocation(() => ({
             enabled: process.platform === 'win32' && (sandboxesConfig()?.wslEnabled ?? DEFAULT_CONFIG.sandboxes.wslEnabled),
             distro: sandboxesConfig()?.wslDistro,
             location: sandboxesConfig()?.location,
         }));
-        // Set when coc-server starts the sandbox threads, here and for other servers.
         const threadStarts = frontThreadStarts();
         const sandboxService = new SandboxService({
             starts: threadStarts,
@@ -1006,23 +988,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             deleteChat: (processId, workspaceId) => tryDeleteHistoryEntry(processId, store, bridge, workspaceId, undefined),
             // "Resolve and close sandbox" after the user confirmed stopping its running chats.
             cancelChat: (processId, workspaceId) => cancelConversation(store, bridge, processId, workspaceId),
-            // A sandbox thread's first chat (another server's send_message over /mcp).
-            startChat: (sandbox, request) => {
-                const taskSpec = buildChatTaskSpec({
-                    workspaceId: sandbox.workspaceId,
-                    mode: request.mode === 'ask' ? 'ask' : 'autopilot',
-                    content: request.content,
-                    autoCompact: request.autoCompact,
-                    priority: 'normal',
-                    title: sandbox.title,
-                    ...(request.provider ? { provider: request.provider as ChatProvider } : {}),
-                    ...(request.model ? { model: request.model } : {}),
-                    ...(request.reasoningEffort ? { reasoningEffort: request.reasoningEffort } : {}),
-                    ...(!request.model && request.effortTier ? { effortTier: request.effortTier as SendToConversationEffortTier } : {}),
-                });
-                if (request.attachments?.length) (taskSpec.payload as Record<string, unknown>).attachments = request.attachments;
-                return enqueueFirstChat(taskSpec, `first-${sandbox.id}`);
-            },
             isEnabled: () => sandboxesConfig()?.hostEnabled === true,
             maxSandboxes: () => sandboxesConfig()?.maxSandboxes ?? DEFAULT_CONFIG.sandboxes.maxSandboxes,
             location: () => wslSandboxes.current() ?? sandboxesConfig()?.location,
@@ -1039,7 +1004,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             maxBusy: () => sandboxesConfig()?.maxBusy ?? DEFAULT_CONFIG.sandboxes.maxBusy,
             minAvailableMemBytes: () => (sandboxesConfig()?.minFreeMemoryGb ?? DEFAULT_CONFIG.sandboxes.minFreeMemoryGb) * 1024 ** 3,
             credentials: createSandboxGitCredentials({ dataDir }),
-            pullRequestState: createSandboxPullRequestStateReader({ dataDir }),
             branchMerged: createSandboxBranchMergedReader({ dataDir }),
             hasScheduledWork: processIds => processIds.some(id =>
                 (opts.wakeupStore?.getByProcess(id) ?? []).some(wakeup => wakeup.status === 'pending')
@@ -1090,48 +1054,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         sandboxOrigins = recovered.then(async () => (await sandboxService.list()).filter(sb => !sb.local).map(sb => sb.origin?.server))
             .catch(() => []);
         sandboxRpc.recovered = recovered;
-        // coc-server looks at sandboxes it owns itself (`sandbox_checks.rs`).
-        if (!sandboxService.checks) {
-            void recovered.then(() => { void sandboxService.scanDiskUsage().catch(error => getServerLogger().warn({ error }, 'Initial sandbox disk scan failed')); });
-            // Spare checkouts for repos sandboxes used, so the next sandbox starts warm.
-            void recovered.then(() => sandboxService.prewarm()).catch(() => undefined);
-            opts.backgroundScheduler?.register({
-                id: 'sandboxes:disk-warning-check',
-                when: { every: 60 * 1000 },
-                enabled: () => true,
-                run: () => sandboxService.checkDiskWarnings(),
-            });
-            opts.backgroundScheduler?.register({
-                id: 'sandboxes:disk-scan',
-                when: { every: 30 * 60 * 1000 },
-                enabled: () => true,
-                run: () => sandboxService.scanDiskUsage(),
-            });
-            opts.backgroundScheduler?.register({
-                id: 'sandboxes:idle-sweep',
-                when: { every: 60 * 60 * 1000 },
-                // Local sandboxes (this server's own projects) are swept even with hosting off.
-                // Always on: resolved threads and expired parked sandboxes are handled even with idle cleanup off.
-                enabled: () => true,
-                run: async () => {
-                    await sandboxService.sweepIdle(sandboxesConfig()?.idleDays ?? DEFAULT_CONFIG.sandboxes.idleDays);
-                    await sandboxService.prewarm();
-                },
-            });
-            // Sandbox PRs merged or closed outside CoC (e.g. on GitHub) leave
-            // "Ready for review" within a minute; dashboards re-list every 5s.
-            // Then sandboxes whose PRs have all merged or closed, and whose
-            // threads are idle, are closed (branch kept) so they free their slot.
-            opts.backgroundScheduler?.register({
-                id: 'sandboxes:pr-state',
-                when: { every: SANDBOX_PR_STATE_POLL_MS },
-                enabled: () => true,
-                run: async () => {
-                    await sandboxService.refreshPullRequestStates();
-                    await sandboxService.releaseFinished();
-                },
-            });
-        }
         // Local projects whose chats run in sandboxes (group.json runOn): on a
         // remote server, or on this one (runOn.serverId 'local').
         const threadRunReporter = createThreadRunReporter(() => {
@@ -1144,17 +1066,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 quietMs: DEFAULT_THREAD_RESULT_BATCHING.quietMs,
             };
         });
-        const peerChannel = opts.peerChannel;
         const remoteProjectChats = new RemoteProjectChats({
             dataDir,
             starts: threadStarts,
-            peerThreads: peerChannel ? {
-                start: async (identity, body) => startedSandbox(await peerChannel.request<ThreadStartResult>(identity, THREAD_START, body, THREAD_START_TIMEOUT_MS)),
-            } : undefined,
-            pushesChanges: peerChannel ? serverId => {
-                const identity = remoteServers.list().find(server => server.id === serverId)?.serverIdentity;
-                return !!identity && peerChannel.status().some(link => link.peer === identity && link.connected && link.supported);
-            } : undefined,
             store,
             remoteServers,
             peers: opts.peerChannel,
@@ -1166,9 +1080,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 const snapshot = await pluginSnapshotForSandbox(store, dataDir, projectId, config.skills, skipped);
                 return { snapshot, skipped };
             },
-            scheduler: opts.backgroundScheduler,
             sandboxes: sandboxService,
-            enqueueLocalChat: enqueueFirstChat,
             pullRequestState: createSandboxPullRequestStateReader({ dataDir }),
             onRemoteChat: (link, chat) => projectNotifier.onRemoteThreadChat({
                 projectId: link.projectId, linkId: link.id, chatId: chat.processId, linkChat: true,

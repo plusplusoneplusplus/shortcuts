@@ -20,7 +20,7 @@ export interface RalphFinalCheckNodeProps {
 
 const STATUS_DOT: Record<RalphFinalCheckStatus, string> = {
     queued: 'bg-zinc-300 dark:bg-zinc-600',
-    running: 'bg-[#5b4bdb] dark:bg-[#8577f5] animate-pulse shadow-[0_0_0_3px_rgba(91,75,219,0.22)]',
+    running: 'bg-accent dark:bg-accent-dark animate-pulse shadow-[0_0_0_3px_rgba(91,75,219,0.22)]',
     completed: 'bg-emerald-500',
     failed: 'bg-rose-500',
 };

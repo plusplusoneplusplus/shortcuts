@@ -197,9 +197,9 @@ export function ChatHeaderOverflowMenu({ items, wsId, contextTargetRef, ariaLabe
                 onClick={handleToggle}
                 onKeyDown={handleTriggerKeyDown}
                 className={cn(
-                    'inline-flex items-center justify-center w-[26px] h-[26px] [@media(pointer:coarse)]:w-9 [@media(pointer:coarse)]:h-9 rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d] transition-colors flex-shrink-0',
-                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/60',
-                    open && 'text-[#1e1e1e] dark:text-[#cccccc] bg-[#e8e8e8] dark:bg-[#2d2d2d]',
+                    'inline-flex items-center justify-center w-[26px] h-[26px] [@media(pointer:coarse)]:w-9 [@media(pointer:coarse)]:h-9 rounded text-ink-faint hover:text-ink dark:hover:text-ink-dark hover:bg-hover dark:hover:bg-raised-dark transition-colors flex-shrink-0',
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60',
+                    open && 'text-ink dark:text-ink-dark bg-hover dark:bg-raised-dark',
                     triggerClassName,
                 )}
             >
@@ -223,14 +223,14 @@ export function ChatHeaderOverflowMenu({ items, wsId, contextTargetRef, ariaLabe
                     onKeyDown={handleMenuKeyDown}
                     className={cn(
                         'fixed z-[10003] w-[248px] max-w-[calc(100vw-16px)] max-h-[calc(100vh-16px)] overflow-y-auto rounded-md p-1',
-                        'border border-[#e0e0e0] dark:border-[#3c3c3c]',
-                        'bg-white dark:bg-[#252526] shadow-lg text-[13px]',
+                        'border border-line dark:border-line-dark',
+                        'bg-white dark:bg-panel-dark shadow-lg text-[13px]',
                     )}
                     style={{ top: menuPos.top, left: menuPos.left }}
                 >
                     {actions.map((item, index) => {
                         const separator = index > 0 && item.group !== actions[index - 1].group
-                            ? <div role="separator" className="my-1 h-px bg-[#e8e8e8] dark:bg-[#3c3c3c]" />
+                            ? <div role="separator" className="my-1 h-px bg-hover dark:bg-line-dark" />
                             : null;
                         if (item.render) {
                             return (
@@ -246,7 +246,7 @@ export function ChatHeaderOverflowMenu({ items, wsId, contextTargetRef, ariaLabe
                             <Fragment key={item.key}>
                                 {separator}
                                 {item.groupLabel && (index === 0 || item.group !== actions[index - 1].group) && (
-                                    <div role="presentation" className="px-2 py-0.5 text-[11px] font-medium text-[#616161] dark:text-[#9d9d9d]">{item.groupLabel}</div>
+                                    <div role="presentation" className="px-2 py-0.5 text-[11px] font-medium text-ink-soft dark:text-ink-dark-muted">{item.groupLabel}</div>
                                 )}
                                 <button
                                     type="button"
@@ -262,15 +262,15 @@ export function ChatHeaderOverflowMenu({ items, wsId, contextTargetRef, ariaLabe
                                     }}
                                     className={cn(
                                         'group w-full flex items-center gap-2.5 px-2 min-h-[30px] max-sm:min-h-[40px] rounded text-left',
-                                        item.danger ? 'text-[#c42b1c] dark:text-[#f1707b]' : 'text-[#1e1e1e] dark:text-[#cccccc]',
-                                        'hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]',
-                                        'focus:outline-none focus-visible:bg-[#e8e8e8] dark:focus-visible:bg-[#2d2d2d] focus-visible:ring-1 focus-visible:ring-[#5b4bdb]/60',
+                                        item.danger ? 'text-[#c42b1c] dark:text-[#f1707b]' : 'text-ink dark:text-ink-dark',
+                                        'hover:bg-hover dark:hover:bg-raised-dark',
+                                        'focus:outline-none focus-visible:bg-hover dark:focus-visible:bg-raised-dark focus-visible:ring-1 focus-visible:ring-accent/60',
                                         'disabled:opacity-50 disabled:cursor-default disabled:hover:bg-transparent',
                                     )}
                                 >
                                     <span
                                         aria-hidden="true"
-                                        className="flex-shrink-0 w-4 h-4 flex items-center justify-center text-[#6e6e6e] dark:text-[#9d9d9d] group-hover:text-current"
+                                        className="flex-shrink-0 w-4 h-4 flex items-center justify-center text-[#6e6e6e] dark:text-ink-dark-muted group-hover:text-current"
                                     >
                                         {item.checked ? '✓' : item.icon}
                                     </span>
@@ -284,8 +284,8 @@ export function ChatHeaderOverflowMenu({ items, wsId, contextTargetRef, ariaLabe
                             role="none"
                             data-testid="chat-header-overflow-info"
                             className={cn(
-                                'flex flex-col gap-1 px-2 pt-1.5 pb-1 text-[11px] text-[#848484]',
-                                actions.length > 0 && 'mt-1 border-t border-[#e8e8e8] dark:border-[#3c3c3c]',
+                                'flex flex-col gap-1 px-2 pt-1.5 pb-1 text-[11px] text-ink-faint',
+                                actions.length > 0 && 'mt-1 border-t border-[#e8e8e8] dark:border-line-dark',
                             )}
                         >
                             {info.map(item => (

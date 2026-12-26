@@ -34,15 +34,15 @@ function ReviewerRow({ reviewer, testId }: { reviewer: Reviewer; testId: string 
             data-vote={reviewer.vote ?? ''}
         >
             <span className="shrink-0" title={label} aria-hidden="true">{icon}</span>
-            <span className="min-w-0 flex-1 truncate text-[#1f2328] dark:text-[#c9d1d9]" title={name}>
+            <span className="min-w-0 flex-1 truncate text-gh-ink dark:text-[#c9d1d9]" title={name}>
                 {name}
             </span>
             {reviewer.isRequired && (
-                <span className="shrink-0 rounded bg-black/[0.06] px-1 text-[10px] text-[#57606a] dark:bg-white/[0.08] dark:text-[#8b949e]">
+                <span className="shrink-0 rounded bg-black/[0.06] px-1 text-[10px] text-gh-ink-strong dark:bg-white/[0.08] dark:text-gh-ink-dark-soft">
                     {tr('chat.required')}
                 </span>
             )}
-            <span className="shrink-0 font-medium text-[#57606a] dark:text-[#8b949e]">{label}</span>
+            <span className="shrink-0 font-medium text-gh-ink-strong dark:text-gh-ink-dark-soft">{label}</span>
         </li>
     );
 }
@@ -64,7 +64,7 @@ function ReviewerSection({
         <section className="mb-2 last:mb-0">
             <div className={`mb-1 px-1 text-[11px] font-semibold ${titleClassName}`}>{title}</div>
             {reviewers.length === 0 ? (
-                <div className="px-1 py-0.5 text-[11px] text-[#57606a] dark:text-[#8b949e]">{emptyText}</div>
+                <div className="px-1 py-0.5 text-[11px] text-gh-ink-strong dark:text-gh-ink-dark-soft">{emptyText}</div>
             ) : (
                 <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
                     {reviewers.map((reviewer, index) => (
@@ -108,7 +108,7 @@ export function ComposerPrReviewersPopover({ anchorRef, summary, prNumber, itemK
             role="dialog"
             aria-label={tr('chat.reviewersForPullRequestPrNumber', { prNumber })}
             data-testid={`composer-pr-chip-reviewers-popover-${itemKey}`}
-            className="fixed z-[10003] w-[320px] max-w-[calc(100vw-16px)] rounded-md border border-[#d0d7de] bg-white p-2 shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526]"
+            className="fixed z-[10003] w-[320px] max-w-[calc(100vw-16px)] rounded-md border border-gh-line bg-white p-2 shadow-lg dark:border-line-dark dark:bg-panel-dark"
             style={{
                 top: pos?.top ?? -9999,
                 left: pos?.left ?? -9999,
@@ -116,14 +116,14 @@ export function ComposerPrReviewersPopover({ anchorRef, summary, prNumber, itemK
             }}
             onMouseDown={e => e.stopPropagation()}
         >
-            <div className="mb-2 px-1 text-[11px] font-semibold text-[#1f2328] dark:text-[#c9d1d9]">
+            <div className="mb-2 px-1 text-[11px] font-semibold text-gh-ink dark:text-[#c9d1d9]">
                 {tr('chat.approvedCountTotalReviewersApproved', { approvedCount: summary.approvedCount, total: summary.total })}
             </div>
             <ReviewerSection
                 title={tr('chat.approvedReviewers')}
                 reviewers={summary.approved}
                 emptyText={tr('chat.noApprovalsYet')}
-                titleClassName="text-[#1a7f37] dark:text-[#3fb950]"
+                titleClassName="text-[#1a7f37] dark:text-success-dark"
                 rowTestId="composer-pr-chip-reviewer-approved-row"
             />
             <ReviewerSection
@@ -138,7 +138,7 @@ export function ComposerPrReviewersPopover({ anchorRef, summary, prNumber, itemK
                     title={tr('chat.changeRequestedBlocked')}
                     reviewers={summary.blocked}
                     emptyText={tr('chat.noBlockingReviewers')}
-                    titleClassName="text-[#cf222e] dark:text-[#f85149]"
+                    titleClassName="text-gh-danger dark:text-[#f85149]"
                     rowTestId="composer-pr-chip-reviewer-blocked-row"
                 />
             )}

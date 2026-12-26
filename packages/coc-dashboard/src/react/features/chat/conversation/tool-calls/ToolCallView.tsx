@@ -191,7 +191,7 @@ export function ToolCallView({
             availableResponseBytes={outputView.availableResponseBytes} onClose={closeOutput} returnFocusRef={outputReturnFocusRef} />
     ) : null;
     const outputButton = model.isShellLike ? <button type="button"
-        className="shrink-0 text-[11px] text-[#5b4bdb] dark:text-[#8577f5] underline"
+        className="shrink-0 text-[11px] text-accent dark:text-accent-dark underline"
         aria-label={tr('chat.showAvailableCommandOutput')} title={tr('chat.showAvailableCommandOutput')}
         onClick={e => { e.stopPropagation(); showShellOutput(); }}>{tr('chat.output')}</button> : null;
 
@@ -212,7 +212,7 @@ export function ToolCallView({
     const fullStatus = expanded && (full.loading || full.failed) ? (
         <div className="text-[11px]" data-testid="tool-call-full-output-status">
             {full.failed ? (
-                <span role="alert" className="text-[#cf222e] dark:text-[#f14c4c]">
+                <span role="alert" className="text-gh-danger dark:text-[#f14c4c]">
                     {tr('chat.fullOutputFailed')}{' '}
                     <button type="button" className="underline" onClick={full.retry}>{tr('chat.fullOutputRetry')}</button>
                 </span>
@@ -225,9 +225,9 @@ export function ToolCallView({
             <div
                 className={cn(
                     'tool-call-row tool-call-row--whisper group/row',
-                    'border-b border-[#ececec] dark:border-[#3c3c3c] last:border-b-0',
+                    'border-b border-[#ececec] dark:border-line-dark last:border-b-0',
                     'bg-white dark:bg-[#252525]',
-                    'hover:bg-[#fafafa] dark:hover:bg-[#2a2a2a]',
+                    'hover:bg-[#fafafa] dark:hover:bg-hover-dark-soft',
                     'select-text',
                 )}
                 data-tool-id={model.id}
@@ -239,7 +239,7 @@ export function ToolCallView({
                     ref={headerRef}
                     className={cn(
                         'tool-call-row-header flex items-center gap-2.5 px-3 py-1 font-mono text-[12px]',
-                        'text-[#2c2f33] dark:text-[#cccccc]',
+                        'text-[#2c2f33] dark:text-ink-dark',
                         hasDetails && 'cursor-pointer',
                         model.isRunning && 'tool-call-row--running',
                     )}
@@ -263,7 +263,7 @@ export function ToolCallView({
                         className={cn(
                             'tool-call-kind shrink-0 inline-block min-w-[42px] text-center px-2 py-px rounded-sm font-mono text-[11px] font-medium',
                             model.isRunning
-                                ? 'bg-[#f5f5f4] text-[#6b7280] dark:bg-[#3c3c3c] dark:text-[#9aa0a6]'
+                                ? 'bg-[#f5f5f4] text-[#6b7280] dark:bg-line-dark dark:text-[#9aa0a6]'
                                 : model.kindPillClass,
                         )}
                         data-testid="tool-call-kind"
@@ -274,7 +274,7 @@ export function ToolCallView({
                     {hasSubtools && (
                         <button
                             type="button"
-                            className="text-[#9aa0a6] hover:text-[#1f2328] dark:hover:text-[#cccccc] shrink-0 text-[10px]"
+                            className="text-[#9aa0a6] hover:text-gh-ink dark:hover:text-ink-dark shrink-0 text-[10px]"
                             aria-label={subtoolsCollapsed ? tr('chat.expandSubtools') : tr('chat.collapseSubtools')}
                             title={subtoolsCollapsed ? tr('chat.expandSubtools') : tr('chat.collapseSubtools')}
                             onClick={(e) => {
@@ -287,7 +287,7 @@ export function ToolCallView({
                     )}
                     <span
                         className={cn(
-                            'tool-call-row-path flex-1 min-w-0 truncate text-[#2c2f33] dark:text-[#cccccc]',
+                            'tool-call-row-path flex-1 min-w-0 truncate text-[#2c2f33] dark:text-ink-dark',
                             summaryIsPath && 'file-path-link',
                         )}
                         title={model.rowSummary}
@@ -309,7 +309,7 @@ export function ToolCallView({
                                     )}
                                     {(model.metric.insertions ?? 0) > 0 && (model.metric.deletions ?? 0) > 0 && ' '}
                                     {(model.metric.deletions ?? 0) > 0 && (
-                                        <span className="text-[#cf222e] dark:text-[#f97583] font-medium">−{model.metric.deletions}</span>
+                                        <span className="text-gh-danger dark:text-[#f97583] font-medium">−{model.metric.deletions}</span>
                                     )}
                                 </>
                             ) : (
@@ -328,7 +328,7 @@ export function ToolCallView({
                     {(isMobile || name === 'browser') && hasHoverResult && (
                         <button
                             type="button"
-                            className="text-[#9aa0a6] hover:text-[#5b4bdb] dark:hover:text-[#79c0ff] shrink-0 text-[11px]"
+                            className="text-[#9aa0a6] hover:text-accent dark:hover:text-[#79c0ff] shrink-0 text-[11px]"
                             aria-label={tr('chat.previewResult')}
                             title={tr('chat.previewResult')}
                             data-testid="mobile-preview-btn"
@@ -342,8 +342,8 @@ export function ToolCallView({
                     )}
                 </div>
                 {hasDetails && expanded && (
-                    <div className="tool-call-row-body border-t border-[#ececec] dark:border-[#3c3c3c] bg-[#fafafa] dark:bg-[#1e1e1e] px-3 py-1.5 space-y-1.5 text-xs select-text">
-                        <ToolCallDetailSections model={model} errorClassName="text-[#cf222e]" onImageClick={openLightbox} onShowShellOutput={showShellOutput} />
+                    <div className="tool-call-row-body border-t border-[#ececec] dark:border-line-dark bg-[#fafafa] dark:bg-page-dark px-3 py-1.5 space-y-1.5 text-xs select-text">
+                        <ToolCallDetailSections model={model} errorClassName="text-gh-danger" onImageClick={openLightbox} onShowShellOutput={showShellOutput} />
                         {fullStatus}
                     </div>
                 )}
@@ -362,7 +362,7 @@ export function ToolCallView({
     return (
         <div
             className={cn(
-                'tool-call-card my-0.5 md:my-1 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f8f8f8] dark:bg-[#1e1e1e] text-xs',
+                'tool-call-card my-0.5 md:my-1 rounded border border-line dark:border-line-dark bg-[#f8f8f8] dark:bg-page-dark text-xs',
                 depthLevel > 0 && 'border-l-2'
             )}
             data-tool-id={model.id}
@@ -393,7 +393,7 @@ export function ToolCallView({
                 {hasSubtools && (
                     <button
                         type="button"
-                        className="text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]"
+                        className="text-ink-faint hover:text-ink dark:hover:text-ink-dark"
                         aria-label={subtoolsCollapsed ? tr('chat.expandSubtools') : tr('chat.collapseSubtools')}
                         title={subtoolsCollapsed ? tr('chat.expandSubtools') : tr('chat.collapseSubtools')}
                         onClick={(e) => {
@@ -404,10 +404,10 @@ export function ToolCallView({
                         {subtoolsCollapsed ? '▶' : '▼'}
                     </button>
                 )}
-                <span className="tool-call-name font-medium text-[#5b4bdb] dark:text-[#8577f5]">{model.displayName}</span>
+                <span className="tool-call-name font-medium text-accent dark:text-accent-dark">{model.displayName}</span>
                 {model.summary && (
                     <span
-                        className={cn('text-[#848484] min-w-0', isMobile ? 'truncate max-w-[40vw]' : 'break-all', summaryIsPath && 'file-path-link')}
+                        className={cn('text-ink-faint min-w-0', isMobile ? 'truncate max-w-[40vw]' : 'break-all', summaryIsPath && 'file-path-link')}
                         title={model.summary}
                         {...(summaryIsPath ? { 'data-full-path': summaryFullPath, 'data-no-preview-hover': '' } : {})}
                     >
@@ -417,17 +417,17 @@ export function ToolCallView({
                 {progressNote}
                 <LlmToolApprovalBadge outcome={toolCall.approvalOutcome} />
                 {!isMobile && model.startTimeLabel && (
-                    <span className="text-[#848484] ml-auto shrink-0">{model.startTimeLabel}</span>
+                    <span className="text-ink-faint ml-auto shrink-0">{model.startTimeLabel}</span>
                 )}
                 {model.duration && (
-                    <span className={cn('text-[#848484] shrink-0', (!model.startTimeLabel || isMobile) && 'ml-auto')}>{model.duration}</span>
+                    <span className={cn('text-ink-faint shrink-0', (!model.startTimeLabel || isMobile) && 'ml-auto')}>{model.duration}</span>
                 )}
                 {responseSize}
                 {outputButton}
                 {isMobile && hasHoverResult && (
                     <button
                         type="button"
-                        className={cn('text-[#848484] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] shrink-0',
+                        className={cn('text-ink-faint hover:text-accent dark:hover:text-accent-dark shrink-0',
                             !model.duration && !model.responseSize && 'ml-auto')}
                         aria-label={tr('chat.previewResult')}
                         title={tr('chat.previewResult')}
@@ -438,16 +438,16 @@ export function ToolCallView({
                     </button>
                 )}
                 {hasDetails && (
-                    <span className={cn('text-[#848484] shrink-0', !model.duration && !model.responseSize && !model.startTimeLabel && !isMobile && 'ml-auto')}>{expanded ? '▼' : '▶'}</span>
+                    <span className={cn('text-ink-faint shrink-0', !model.duration && !model.responseSize && !model.startTimeLabel && !isMobile && 'ml-auto')}>{expanded ? '▼' : '▶'}</span>
                 )}
             </div>
             {hasDetails && (
                 <div className={cn(
-                    'tool-call-body border-t border-[#e0e0e0] dark:border-[#3c3c3c] px-2 py-1.5 space-y-1.5 md:px-2.5 md:py-2 md:space-y-2 select-text',
+                    'tool-call-body border-t border-line dark:border-line-dark px-2 py-1.5 space-y-1.5 md:px-2.5 md:py-2 md:space-y-2 select-text',
                     !expanded && 'collapsed',
                     !expanded && 'hidden'
                 )} hidden={!expanded}>
-                    <ToolCallDetailSections model={model} errorClassName="text-[#f14c4c]" onImageClick={openLightbox} onShowShellOutput={showShellOutput} />
+                    <ToolCallDetailSections model={model} errorClassName="text-danger-bright" onImageClick={openLightbox} onShowShellOutput={showShellOutput} />
                     {fullStatus}
                 </div>
             )}

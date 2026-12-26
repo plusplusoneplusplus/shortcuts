@@ -686,7 +686,7 @@ export function UnifiedPanelTabStrip({
                                 'unified-panel-tab group relative flex h-[35px] cursor-pointer select-none',
                                 tab.kind === 'browser' ? BROWSER_TAB_SIZE : DEFAULT_TAB_SIZE,
                                 'items-center gap-1.5 whitespace-nowrap px-2.5 text-xs',
-                                'focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#5b4bdb] dark:focus-visible:ring-[#8577f5]',
+                                'focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent dark:focus-visible:ring-accent-dark',
                                 draggedId === tab.id && 'opacity-50',
                             )}
                         >
@@ -695,7 +695,7 @@ export function UnifiedPanelTabStrip({
                                     aria-hidden="true"
                                     data-testid="unified-panel-tab-drop-indicator"
                                     data-position={dropIndicator.position}
-                                    className={cn('pointer-events-none absolute inset-y-0 z-10 w-0.5 bg-[#5b4bdb] dark:bg-[#8577f5]',
+                                    className={cn('pointer-events-none absolute inset-y-0 z-10 w-0.5 bg-accent dark:bg-accent-dark',
                                         dropIndicator.position === 'before' ? 'left-0' : 'right-0')}
                                 />
                             )}
@@ -725,7 +725,7 @@ export function UnifiedPanelTabStrip({
                                 <kbd
                                     aria-hidden="true"
                                     data-testid={`unified-panel-tab-shortcut-${tab.id}`}
-                                    className="pointer-events-none absolute right-8 top-1/2 -translate-y-1/2 rounded-full bg-[#ececec] px-1 font-sans text-[10px] leading-4 text-[#616161] dark:bg-[#3a3a3a] dark:text-[#c5c5c5]"
+                                    className="pointer-events-none absolute right-8 top-1/2 -translate-y-1/2 rounded-full bg-[#ececec] px-1 font-sans text-[10px] leading-4 text-ink-soft dark:bg-[#3a3a3a] dark:text-[#c5c5c5]"
                                 >
                                     {browserTabShortcutLabel(shortcutDigit, browserShortcuts.mac)}
                                 </kbd>
@@ -761,7 +761,7 @@ export function UnifiedPanelTabStrip({
                                 onDragStart={event => { event.preventDefault(); event.stopPropagation(); }}
                                 className={cn(
                                     'unified-panel-tab-close h-4 w-4 [@media(pointer:coarse)]:h-8 [@media(pointer:coarse)]:w-7 flex-shrink-0 cursor-pointer rounded-full border-none bg-transparent p-0 leading-none',
-                                    'text-[#848484] hover:text-[#1f1f1f] dark:hover:text-white',
+                                    'text-ink-faint hover:text-[#1f1f1f] dark:hover:text-white',
                                     isDirty && 'hidden group-hover:block group-focus-within:block',
                                 )}
                             >
@@ -807,9 +807,9 @@ export function UnifiedPanelTabStrip({
                     onClick={onOpenMenu}
                     className={cn(
                         'unified-panel-open-menu flex w-8 flex-shrink-0 items-center justify-center',
-                        'cursor-pointer border-y-0 border-r-0 bg-transparent text-sm leading-none text-[#616161]',
+                        'cursor-pointer border-y-0 border-r-0 bg-transparent text-sm leading-none text-ink-soft',
                         'hover:text-[#1f1f1f] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset',
-                        'focus-visible:ring-[#5b4bdb] dark:text-[#9d9d9d] dark:hover:text-white dark:focus-visible:ring-[#8577f5]',
+                        'focus-visible:ring-accent dark:text-ink-dark-muted dark:hover:text-white dark:focus-visible:ring-accent-dark',
                     )}
                 >
                     +
@@ -825,7 +825,7 @@ export function UnifiedPanelTabStrip({
                 const path = tab ? unifiedTabFilePathLabel(tab) : null;
                 return path && createPortal(
                     <div id={pathTipId} role="tooltip" data-native-view-passthrough data-testid="unified-panel-tab-path-tooltip"
-                        className="pointer-events-none fixed z-[1000] max-w-[min(360px,calc(100vw-16px))] break-all rounded border border-[#d0d7de] bg-white px-2 py-1 text-[11px] text-[#24292f] shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#cccccc]"
+                        className="pointer-events-none fixed z-[1000] max-w-[min(360px,calc(100vw-16px))] break-all rounded border border-gh-line bg-white px-2 py-1 text-[11px] text-[#24292f] shadow-lg dark:border-line-dark dark:bg-panel-dark dark:text-ink-dark"
                         style={{ left: pathTip.left, top: pathTip.top, transform: pathTip.above ? 'translateY(-100%)' : undefined }}>
                         {path}
                     </div>,

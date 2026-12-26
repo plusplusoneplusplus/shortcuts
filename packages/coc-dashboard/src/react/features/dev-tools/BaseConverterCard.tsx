@@ -82,7 +82,7 @@ export function BaseConverterCard() {
             )}
 
             <div className="flex items-center gap-2">
-                <span className="w-16 flex-shrink-0 text-[10px] uppercase text-[#656d76] dark:text-[#999]">
+                <span className="w-16 flex-shrink-0 text-[10px] uppercase text-gh-ink-soft dark:text-ink-dark-faint">
                     {tr('devTools.baseToBase', { toBase })}
                 </span>
                 <code className={readoutClass} data-testid="base-output">

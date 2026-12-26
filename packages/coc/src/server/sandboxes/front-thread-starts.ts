@@ -1,17 +1,14 @@
 /**
- * The start of a project's sandbox threads when `coc-server` does it
- * (`rust/server/src/services/sandbox_thread_asks.rs` in coc-native): asking a
- * server for a thread's sandbox until it answers, queueing first messages, and
- * making the sandboxes other servers ask for (`thread.start`). It does so when
- * it owns every store that takes; this process then only plans the threads its
- * own tools start, and shows what changes. It then also lists the threads' sandboxes
- * and runs the report pass (`services/sandbox_thread_reports.rs`); this process
- * tells it when a server pushed a change and hands the runs it finds to the chats.
+ * What this process asks of `coc-server` about a project's sandbox threads
+ * (`rust/server/src/services/sandbox_thread_asks.rs` in coc-native), which asks
+ * a server for a thread's sandbox until it answers, queues first messages, and
+ * makes the sandboxes other servers ask for (`thread.start`). It also lists the
+ * threads' sandboxes and runs the report pass
+ * (`services/sandbox_thread_reports.rs`); this process plans the threads its own
+ * tools start, tells it when a server pushed a change, hands the runs it finds
+ * to the chats and shows what changes.
  */
-import { internalChannel, storeOwner, type InternalChannelClient, type StoreId } from '@plusplusoneplusplus/coc-native';
-
-/** The same ones as `Stores::for_owners` in coc-server. */
-const NEEDED: readonly StoreId[] = ['sqlite', 'sandboxes', 'queue', 'remote_servers', 'peer_channel'];
+import { internalChannel, type InternalChannelClient } from '@plusplusoneplusplus/coc-native';
 
 /** Longer than the minute another server has to answer. */
 const ASK_TIMEOUT_MS = 75_000;
@@ -27,20 +24,14 @@ export interface FrontThreadStarts {
     report(): Promise<void>;
 }
 
-/** Undefined when this process starts the threads. */
-export function frontThreadStarts(
-    owner: typeof storeOwner = storeOwner,
-    channel: () => Pick<InternalChannelClient, 'call'> = internalChannel,
-): FrontThreadStarts | undefined {
-    if (!NEEDED.every(store => owner(store) === 'server')) {return undefined;}
-    const front = channel();
+export function frontThreadStarts(channel: () => Pick<InternalChannelClient, 'call'> = internalChannel): FrontThreadStarts {
     return {
         ask: async (projectId, id) => {
-            const { status, message } = await front.call<{ status?: number; message?: string }>('sandboxes', 'ask-thread', { projectId, id }, ASK_TIMEOUT_MS);
+            const { status, message } = await channel().call<{ status?: number; message?: string }>('sandboxes', 'ask-thread', { projectId, id }, ASK_TIMEOUT_MS);
             return status === undefined ? undefined : { status, message: message ?? '' };
         },
-        firstChat: async id => { await front.call('sandboxes', 'first-chat', { id }); },
-        hostChanged: async from => { await front.call('sandboxes', 'host-changed', { from }); },
-        report: async () => { await front.call('sandboxes', 'report-threads', {}); },
+        firstChat: async id => { await channel().call('sandboxes', 'first-chat', { id }); },
+        hostChanged: async from => { await channel().call('sandboxes', 'host-changed', { from }); },
+        report: async () => { await channel().call('sandboxes', 'report-threads', {}); },
     };
 }

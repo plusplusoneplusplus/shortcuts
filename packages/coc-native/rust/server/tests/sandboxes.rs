@@ -3,14 +3,12 @@
 //! (`sandbox-context`) for what only it knows. The answers themselves are kept
 //! by coc's `test/conformance/rust-front-sandboxes.conformance.test.ts`.
 
-mod common;
-
 use std::path::Path;
 
+use crate::common::{Front, NodeAnswer};
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process_ops::{insert_process_json, register_workspace_json};
-use common::{Front, NodeAnswer};
 use serde_json::{json, Value};
 
 const LIST: &str = "SandboxService/ListSandboxes";
@@ -80,10 +78,7 @@ fn sandbox_context(body: &str) -> String {
         return r#"{"result":{"host":false}}"#.to_owned();
     }
     let labels = if asked("srv-a") { r#"{"srv-a":"Laptop"}"# } else { "{}" };
-    let measured = r#"{"sb2":{"measuredAt":"2026-01-01T00:00:09.000Z","sizeBytes":4096}}"#;
-    format!(
-        r#"{{"result":{{"host":true,"enabled":true,"serverLabels":{labels},"measurements":{measured}}}}}"#
-    )
+    format!(r#"{{"result":{{"host":true,"enabled":true,"serverLabels":{labels}}}}}"#)
 }
 
 async fn sandbox_front() -> Front {

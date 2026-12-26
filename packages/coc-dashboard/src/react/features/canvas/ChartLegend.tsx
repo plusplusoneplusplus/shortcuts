@@ -29,7 +29,7 @@ export function ChartLegend({ names, hidden, onToggle }: ChartLegendProps) {
                         {name}
                     </>
                 );
-                const className = `inline-flex items-center gap-1 text-[10px] text-[#616161] dark:text-[#cccccc]${off ? ' opacity-50 line-through' : ''}`;
+                const className = `inline-flex items-center gap-1 text-[10px] text-ink-soft dark:text-ink-dark${off ? ' opacity-50 line-through' : ''}`;
                 if (!onToggle) {
                     return <span key={name} className={className}>{inner}</span>;
                 }

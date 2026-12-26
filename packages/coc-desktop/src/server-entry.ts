@@ -60,7 +60,7 @@ async function main(): Promise<void> {
     const dataDir = process.env.COC_DESKTOP_DATA_DIR || path.join(os.homedir(), '.coc');
     const devTunnelProfile = selectDevTunnelProfile();
     // Validate before creating directories, logs or SQLite state in this process.
-    createDevTunnelRuntime({ profile: devTunnelProfile, dataDir, getPort: () => port });
+    createDevTunnelRuntime({ profile: devTunnelProfile, dataDir });
 
     // Test seam: no-op unless the startup smoke test asks for late readiness.
     await applyServerStartDelay();

@@ -23,7 +23,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::forge_utils::{is_js_whitespace, js_trim};
+use crate::forge_utils::{is_js_space, js_trim};
 use crate::git_file_history::{resolve_working_tree_path, to_repo_relative};
 use crate::language_servers::runtimes::npath::NodePath;
 use crate::transcripts::json::Json;
@@ -610,7 +610,7 @@ pub fn resolve_commit_file_refs(
     let ancestry = git
         .exec(&strings(&["rev-list", "--parents", "-n", "1", hash, "--"]), None)
         .map_err(|_| ContentError::BadRequest("Failed to resolve commit hash".into()))?;
-    let mut parts = ancestry.split(is_js_whitespace).filter(|p| !p.is_empty());
+    let mut parts = ancestry.split(is_js_space).filter(|p| !p.is_empty());
     let head_ref = parts.next().unwrap_or("").to_owned();
     if head_ref.is_empty() {
         return Err(ContentError::NotFound("Commit".into()));

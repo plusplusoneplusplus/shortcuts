@@ -69,12 +69,12 @@ const CHIP_KIND_CLASSES: Record<ChipKind, string> = {
         'dark:border-[#5a4a2a] dark:bg-[#3a2f1a] dark:text-[#fbbf24]',
     ),
     skill: cn(
-        'border-[#cdc7f8] bg-[#e5e2fb] text-[#4a3bcc]',
-        'dark:border-[#2a4a66] dark:bg-[#0d2a42] dark:text-[#8577f5]',
+        'border-[#cdc7f8] bg-[#e5e2fb] text-accent-strong',
+        'dark:border-[#2a4a66] dark:bg-[#0d2a42] dark:text-accent-dark',
     ),
     resume: cn(
-        'border-[#d0d7de] bg-[#f6f8fa] text-[#57606a]',
-        'dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#9aa0a6]',
+        'border-gh-line bg-gh-panel text-gh-ink-strong',
+        'dark:border-line-dark dark:bg-panel-dark dark:text-[#9aa0a6]',
     ),
 };
 
@@ -148,7 +148,7 @@ export function InjectedBlockChips(props: InjectedBlockChipsProps) {
                         className={cn(
                             'inline-flex items-center rounded-full border px-2 py-[2px] cursor-pointer',
                             'text-[11px] leading-[16px] whitespace-nowrap',
-                            'border-[#d0d7de] text-[#57606a] dark:border-[#3c3c3c] dark:text-[#9aa0a6]',
+                            'border-gh-line text-gh-ink-strong dark:border-line-dark dark:text-[#9aa0a6]',
                         )}
                         data-testid="injected-block-chips-more"
                         onClick={() => setShowAllSkills(true)}

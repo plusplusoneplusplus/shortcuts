@@ -56,7 +56,7 @@ export function PluginInstalled({ api, state, plugins, run, onOpen, onRemove, on
                 {safe.length > 1 && <Button size="sm" loading={busy === 'update'} disabled={busy !== null} onClick={() => { void updateAll(); }} data-testid="plugins-update-all">{tr('admin.updateAllCount', { count: safe.length })}</Button>}
                 <Button variant="secondary" size="sm" loading={busy === 'check'} disabled={busy !== null} onClick={() => { void check(); }} data-testid="plugins-check-updates">{tr('admin.checkForUpdates')}</Button>
             </div>
-            <ul className={cn('m-0 list-none divide-y divide-[#e0e0e0] rounded-lg border p-0 dark:divide-[#3c3c3c]', LINE)} data-testid="plugins-installed-card">
+            <ul className={cn('m-0 list-none divide-y divide-line rounded-lg border p-0 dark:divide-line-dark', LINE)} data-testid="plugins-installed-card">
                 {shown.map(p => (
                     <InstalledRow key={p.id} plugin={p} on={isGloballyOn(state.enablement, p.id)} onOpen={() => onOpen(p.id)}
                         onToggle={on => { void run(() => api.setEnabled(p.id, 'global', on ? null : false), tr(on ? 'admin.nameTurnedOn' : 'admin.nameTurnedOff', { name: pluginTitle(p) })); }}

@@ -3,6 +3,7 @@
 use std::collections::VecDeque;
 use std::io;
 
+use coc_base::js_text::utf16_len;
 use grep_matcher::Matcher;
 use grep_regex::RegexMatcher;
 use grep_searcher::{Searcher, Sink, SinkContext, SinkContextKind, SinkMatch};
@@ -253,11 +254,6 @@ fn split_span_by_line(bytes: &[u8], start: usize, end: usize) -> Vec<SpanPiece> 
 fn strip_line_terminator(bytes: &[u8]) -> &[u8] {
     let bytes = bytes.strip_suffix(b"\n").unwrap_or(bytes);
     bytes.strip_suffix(b"\r").unwrap_or(bytes)
-}
-
-/// Length of `text` in UTF-16 code units — what `String.prototype.length` reports.
-fn utf16_len(text: &str) -> usize {
-    text.chars().map(char::len_utf16).sum()
 }
 
 /// Cut `text` to at most `max` UTF-16 code units, never mid-character.

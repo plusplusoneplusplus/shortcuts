@@ -1,7 +1,7 @@
 //! GitHub Copilot CLI `session-state/<id>/events.jsonl` (port of
 //! `session-state-parser.ts`).
 
-use super::json::{as_record, field_str, truthy, Json};
+use super::json::{as_record, field_str, non_empty, Json};
 use super::turns::{Conversation, Role, TimelineItem};
 
 #[derive(Default)]
@@ -24,7 +24,7 @@ impl CopilotParser {
             self.poisoned = true;
             return;
         }
-        let Some(kind) = truthy(field_str(Some(event), "type")) else { return };
+        let Some(kind) = non_empty(field_str(Some(event), "type")) else { return };
         let data = as_record(event.get("data"));
         let timestamp = field_str(Some(event), "timestamp");
         self.valid_events += 1;
@@ -51,18 +51,18 @@ impl CopilotParser {
                     self.current_turn_id = turn_id.map(str::to_owned);
                 }
                 let turn = self.current_assistant.expect("set above");
-                if let Some(text) = truthy(field_str(data, "content")) {
+                if let Some(text) = non_empty(field_str(data, "content")) {
                     c.append_text(turn, text, timestamp);
                 }
-                if let Some(reasoning) = truthy(field_str(data, "reasoningText")) {
+                if let Some(reasoning) = non_empty(field_str(data, "reasoningText")) {
                     c.append_thinking(turn, reasoning);
                 }
-                if let Some(model) = truthy(field_str(data, "model")) {
+                if let Some(model) = non_empty(field_str(data, "model")) {
                     c.turns[turn].model.get_or_insert_with(|| model.to_owned());
                 }
             }
             "tool.execution_start" => {
-                let Some(id) = truthy(field_str(data, "toolCallId")) else { return };
+                let Some(id) = non_empty(field_str(data, "toolCallId")) else { return };
                 let turn = *self
                     .current_assistant
                     .get_or_insert_with(|| c.new_turn(Role::Assistant, timestamp));
@@ -71,7 +71,7 @@ impl CopilotParser {
                 c.add_tool_start(turn, id, name, args, timestamp);
             }
             "tool.execution_complete" => {
-                let Some(id) = truthy(field_str(data, "toolCallId")) else { return };
+                let Some(id) = non_empty(field_str(data, "toolCallId")) else { return };
                 let Some(&tool) = c.tool_ids.get(id) else { return };
                 let success =
                     !matches!(data.and_then(|d| d.get("success")), Some(Json::Bool(false)));
@@ -102,7 +102,7 @@ impl CopilotParser {
             }
             "skill.invoked" => {
                 if let (Some(name), Some(turn)) =
-                    (truthy(field_str(data, "name")), self.current_assistant)
+                    (non_empty(field_str(data, "name")), self.current_assistant)
                 {
                     c.turns[turn].skill_names.get_or_insert_with(Vec::new).push(name.to_owned());
                 }
@@ -137,9 +137,9 @@ fn collect_images(attachments: Option<&Json>) -> Vec<String> {
         .filter(|item| item.is_object())
         .filter_map(|item| {
             let item = Some(item);
-            let data = truthy(field_str(item, "data"))?;
+            let data = non_empty(field_str(item, "data"))?;
             let mime =
-                truthy(field_str(item, "mimeType").or_else(|| field_str(item, "mediaType")))?;
+                non_empty(field_str(item, "mimeType").or_else(|| field_str(item, "mediaType")))?;
             if !mime.starts_with("image/") {
                 return None;
             }

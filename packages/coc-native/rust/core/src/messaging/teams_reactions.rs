@@ -12,7 +12,7 @@ use super::files::{json, safe_integer};
 use super::js::{units, Re};
 use super::teams::{escape, CHANNEL_PREFIX};
 use crate::canvas_extensions::hex;
-use crate::connector::js::is_js_whitespace;
+use crate::connector::js::is_js_space;
 use crate::preferences::Val;
 use crate::providers::util::iso_from_millis;
 use crate::repos::pr_review_state::date_parse;
@@ -35,9 +35,8 @@ const REPORT_FENCE: &str = "```teams-delegation-result\n";
 /// Whether CoC reads commands and reactions in this conversation: the user's
 /// own notes, or a direct, group or meeting chat.
 pub fn is_command_chat(conversation_id: &str) -> bool {
-    let id = |id: &str| {
-        !id.is_empty() && !id.chars().any(|c| is_js_whitespace(c) || "/\\?#".contains(c))
-    };
+    let id =
+        |id: &str| !id.is_empty() && !id.chars().any(|c| is_js_space(c) || "/\\?#".contains(c));
     conversation_id == "48:notes"
         || conversation_id.strip_prefix("19:").is_some_and(|rest| {
             ["@thread.v2", "@unq.gbl.spaces"]
@@ -344,7 +343,7 @@ pub fn report_instructions(request_id: &str) -> String {
 /// and for this request.
 pub fn read_report(answer: &str, request_id: &str) -> Option<Report> {
     let text = answer.replace("\r\n", "\n");
-    let text = text.trim_end_matches(is_js_whitespace);
+    let text = text.trim_end_matches(is_js_space);
     let start = text.rfind(REPORT_FENCE)?;
     let own_line = start == 0 || text[..start].ends_with('\n');
     if !own_line || text.find(REPORT_FENCE) != Some(start) {
@@ -364,7 +363,7 @@ pub fn read_report(answer: &str, request_id: &str) -> Option<Report> {
 }
 
 fn excerpt(text: &str) -> String {
-    let words: Vec<&str> = text.split(is_js_whitespace).filter(|word| !word.is_empty()).collect();
+    let words: Vec<&str> = text.split(is_js_space).filter(|word| !word.is_empty()).collect();
     if words.is_empty() {
         return "(Message without text)".into();
     }

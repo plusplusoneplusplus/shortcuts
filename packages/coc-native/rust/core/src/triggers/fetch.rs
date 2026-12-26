@@ -14,6 +14,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::js_value::truthy;
 use serde_json::Value;
 
 use super::evaluator::{CiFailedJob, CiFailureLogs, CiRunRef};
@@ -145,17 +146,6 @@ fn js_string(value: Option<&Value>) -> String {
 /// `value.<key>` where `value` may be a primitive (whose own keys we never read).
 fn prop<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
     value.as_object().and_then(|object| object.get(key))
-}
-
-/// JavaScript truthiness of a JSON value.
-fn truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|n| n != 0.0 && !n.is_nan()),
-        Value::String(s) => !s.is_empty(),
-        Value::Array(_) | Value::Object(_) => true,
-    }
 }
 
 /// An optional string field as the native binding takes it: absent or null

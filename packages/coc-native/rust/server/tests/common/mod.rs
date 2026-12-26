@@ -1,6 +1,6 @@
 //! A front with a fake Node server behind it that records what it gets.
 
-// Each test file compiles its own copy and uses part of it.
+// Each test program compiles its own copy and may use only part of it.
 #![allow(dead_code)]
 
 pub mod graph;
@@ -252,11 +252,10 @@ impl Front {
         Self::start_with("MESSAGING_SERVICE", stores, Answers::new(), None).await
     }
 
-    /// The phone pairing methods, with Node's answer to `pairing-door`.
-    pub async fn with_pairings(pairings: PhonePairings, door: Value) -> Front {
+    /// The phone pairing methods.
+    pub async fn with_pairings(pairings: PhonePairings) -> Front {
         let stores = Stores { pairings: Some(pairings), ..Stores::default() };
-        let answers = Answers::from([("pairing-door", door.into())]);
-        Self::start_with("SERVER_SERVICE", stores, answers, None).await
+        Self::start_with("SERVER_SERVICE", stores, Answers::new(), None).await
     }
 
     /// The voice methods, with Node's `context` and its AI model's `reply`.
@@ -403,9 +402,6 @@ impl Front {
         }
         if let Some(servers) = &stores.language_servers {
             servers.connect(&node);
-        }
-        if let Some(pairings) = &stores.pairings {
-            pairings.connect(&node);
         }
         if let Some(tools) = &stores.agent_tools {
             tools.connect(&node);

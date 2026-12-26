@@ -490,6 +490,32 @@ describe('normalizeOrchestratorRequest', () => {
     });
 });
 
+describe('prepareTaskForEnqueue — a model the agent cannot run', () => {
+    const dream = (provider: string, model: string, config: Record<string, unknown> = {}): CreateTaskInput =>
+        ({ type: 'dream-run', payload: { kind: 'dream-run', provider, model }, config: { model, ...config } }) as unknown as CreateTaskInput;
+
+    it.each([['claude', 'Claude'], ['codex', 'Codex'], ['copilot', 'Copilot']])('refuses a chosen model for %s', async (provider, agent) => {
+        const model = provider === 'copilot' ? 'claude-provider-default' : 'no-such-model-xyz';
+        const input = dream(provider, model);
+        await expect(prepareTaskForEnqueue(input, {})).rejects.toThrow(
+            `The model ${model} can't be used with ${agent}. Pick one of ${agent}'s models, or leave the model out.`);
+        expect(input.config.model).toBe(model);
+    });
+
+    it('skips a default nobody chose', async () => {
+        const input = dream('codex', 'claude-sonnet-4.6', { modelIsDefault: true });
+        await prepareTaskForEnqueue(input, {});
+        expect(input.config.model).toBeUndefined();
+    });
+
+    it('passes on a model of the right family and an empty model', async () => {
+        const known = dream('claude', 'claude-something-new');
+        await prepareTaskForEnqueue(known, {});
+        expect(known.config.model).toBe('claude-something-new');
+        await expect(prepareTaskForEnqueue(dream('claude', 'default'), {})).resolves.toBeUndefined();
+    });
+});
+
 // These tests exercise tier persistence with a deterministic destination catalog.
 beforeEach(() => {
     vi.spyOn(sdkServiceRegistry, 'getOrThrow').mockReturnValue({

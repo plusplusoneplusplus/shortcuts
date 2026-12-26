@@ -1,8 +1,8 @@
 /**
- * Which phones get in, asked of Node's phone ports and gate and of the Rust
- * front's (COC_STORE_OWNER_PHONE_PORTS=server): the same requests, refused and
- * allowed ones, must get the same answers on each port. The home folder is a
- * temporary one: the real authorized_keys is never touched. Runs with
+ * Which phones get in on each of the Rust front's phone ports: refused and
+ * allowed requests, with every kind of credential, get the answers of the
+ * snapshot. The home folder is a temporary one: the real
+ * authorized_keys is never touched. Runs with
  * COC_CONFORMANCE_TARGET=rust-front. The Tailscale part listens on this
  * machine's tailnet address, so it also needs COC_CONFORMANCE_TAILNET=1.
  */
@@ -16,12 +16,11 @@ import WebSocket from 'ws';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Code } from '@connectrpc/connect';
 import { PairingMode, ServerService, createCocClient, createCocTransport, decodePairingQr, type PairingPayload } from '@plusplusoneplusplus/coc-api';
-import { findTailscaleAddress } from '../../src/server/tailnet-listener';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
+import { tailnetAddress } from './tailnet';
 
 const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
 const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : rustFrontUnavailable();
-const tailnetAddress = process.env.COC_CONFORMANCE_TAILNET === '1' ? findTailscaleAddress() : undefined;
 
 const SECRET = 'secret';
 const TUNNEL = 'dev-tunnel secret';
@@ -49,8 +48,7 @@ function ask(host: string, port: number, { target, device, method = 'GET', body 
             res.on('end', () => resolve({ status: res.statusCode ?? 0, type: res.headers['content-type'], body: Buffer.concat(chunks).toString() }));
         });
         req.on('upgrade', (res, stream) => { stream.destroy(); resolve({ status: res.statusCode ?? 0, body: '' }); });
-        // Node hangs up on a WebSocket that nothing serves; coc-server says 502 for it, as on its public port.
-        req.on('error', (error: NodeJS.ErrnoException) => socket && error.code === 'ECONNRESET' ? resolve({ status: 502, body: '' }) : reject(error));
+        req.on('error', reject);
         req.end(socket ? '' : body);
     });
 }
@@ -96,17 +94,8 @@ function envelope(json: string): string {
     return `\0\0\0\0${String.fromCharCode(json.length)}${json}`;
 }
 
-/** What must be equal: all of a refusal, and that an allowed request got through. */
-const shown = ({ status, type, body }: Answer) => status === 502 ? { status } : status === 200 && !body.includes('permission_denied') ? { status, type } : { status, type, body };
-
-/** Who answers what the gate lets in. */
-const ANSWERS: Array<[string, Record<string, string>]> = [
-    ['Node', {}],
-    ['coc-server', {
-        COC_STORE_OWNER_PAIRINGS: 'server', COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_WEB_PAGES: 'server',
-        COC_SERVICE_OWNER_SERVER_SERVICE: 'server', COC_SERVICE_OWNER_EVENT_SERVICE: 'server',
-    }],
-];
+/** All of a refusal, and that an allowed request got through. */
+const shown = ({ status, type = 'no type', body }: Answer) => [status, type, ...(status === 200 && !body.includes('permission_denied') ? [] : [JSON.stringify(body)])].join(' ');
 
 /** The end of a call over the dashboard's WebSocket. */
 function overSocket(port: number, device: string, call: string): Promise<string> {
@@ -120,55 +109,54 @@ function overSocket(port: number, device: string, call: string): Promise<string>
     });
 }
 
-describe.skipIf(why !== undefined).each(ANSWERS)(`Rust front phone ports, answered by %s${why ? ` [skipped: ${why}]` : ''}`, (_, owners) => {
+describe.skipIf(why !== undefined)(`Rust front phone ports${why ? ` [skipped: ${why}]` : ''}`, () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-phone-ports-'));
-    const fronts = {} as Record<'node' | 'rust', RustFront>;
-    const each = async <T>(run: (front: RustFront, name: string) => Promise<T>) => [await run(fronts.node, 'node'), await run(fronts.rust, 'rust')] as const;
-    const folder = (name: string) => path.join(home, name, 'data');
-    const client = (front: RustFront) => createCocClient(ServerService, createCocTransport({ baseUrl: front.url }));
-    const publicPort = (front: RustFront) => Number(new URL(front.url).port);
+    const dataDir = path.join(home, 'data');
+    let front: RustFront;
+    let throughTunnel: (what: string) => Answer;
+    const client = () => createCocClient(ServerService, createCocTransport({ baseUrl: front.url }));
+    const publicPort = () => Number(new URL(front.url).port);
+    const tunnelPort = () => (JSON.parse(fs.readFileSync(path.join(dataDir, 'tunnel-phone.json'), 'utf8')) as { port: number }).port;
 
-    const start = async (name: 'node' | 'rust', host = '127.0.0.1') => {
-        fs.mkdirSync(folder(name), { recursive: true });
-        fs.writeFileSync(path.join(folder(name), 'config.yaml'), 'skills:\n  autoUpdate: false\n  defaultSkills: []\n');
-        fs.writeFileSync(path.join(folder(name), 'devices.json'), devices([
+    const start = async (host = '127.0.0.1') => {
+        fs.mkdirSync(dataDir, { recursive: true });
+        fs.writeFileSync(path.join(dataDir, 'config.yaml'), 'skills:\n  autoUpdate: false\n  defaultSkills: []\n');
+        fs.writeFileSync(path.join(dataDir, 'devices.json'), devices([
             ['dev-tunnel', 'tunnel'], ['dev-ssh', 'ssh'], ...(tailnetAddress ? [['dev-tailscale', 'tailscale'] as [string, string]] : []),
         ]));
-        const own = path.join(home, name);
-        return startRustFront(host, {
-            HOME: own, USERPROFILE: own, COC_STORE_OWNER_PHONE_PORTS: name === 'rust' ? 'server' : 'node', ...(name === 'rust' ? owners : {}),
-        }, false, folder(name));
+        front = await startRustFront(host, { HOME: home, USERPROFILE: home }, false, dataDir);
     };
-    beforeAll(async () => { fronts.node = await start('node'); fronts.rust = await start('rust'); });
+    beforeAll(() => start());
     afterAll(async () => {
-        await Promise.all(Object.values(fronts).map(front => front.close()));
+        await front?.close();
         fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     });
 
-    /** The same requests on the same port of both servers. Answers what each request got, by who asked. */
-    const compare = async (host: string, [node, rust]: readonly [number, number]) => {
+    /** Every request with every credential on one port. Answers who got which answer, and what each request got. */
+    const askAll = async (host: string, port: number) => {
         const got = new Map<string, Answer>();
+        const log: Record<string, Record<string, string[]>> = {};
         for (const [who, device] of CREDENTIALS) {
             for (const request of TARGETS) {
                 for (const socket of [false, true]) {
-                    const [expected, ours] = await Promise.all([node, rust].map(port => ask(host, port, { ...request, device }, socket)));
-                    const what = `${who}: ${socket ? 'WebSocket ' : ''}${request.target}`;
-                    // Node's own refusal of an upgrade has no type either.
-                    expect(shown(ours), what).toEqual(shown(expected));
-                    got.set(what, ours);
+                    const answer = await ask(host, port, { ...request, device }, socket);
+                    const what = `${socket ? 'WebSocket ' : ''}${request.target}`;
+                    ((log[`${what}${request.headers?.connection ? ' without its mark' : ''}`] ??= {})[shown(answer)] ??= []).push(who);
+                    got.set(`${who}: ${what}`, answer);
                 }
             }
         }
-        return (what: string) => got.get(what)!;
+        return { log, got: (what: string) => got.get(what)! };
     };
 
-    const pairOverSsh = (front: RustFront) => client(front).createPairing({ mode: PairingMode.SSH, sshHost: 'box' })
+    const pairOverSsh = () => client().createPairing({ mode: PairingMode.SSH, sshHost: 'box' })
         .then(({ pairingId, qrText }) => ({ pairingId, payload: decodePairingQr(qrText) }));
     const pairingPort = ({ connection }: PairingPayload) => connection.case === 'ssh' ? connection.value.pairingPort : 0;
 
-    it('lets the same requests through the Dev Tunnel port', async () => {
-        const saved = (name: string) => (JSON.parse(fs.readFileSync(path.join(folder(name), 'tunnel-phone.json'), 'utf8')) as { port: number }).port;
-        const got = await compare('127.0.0.1', [saved('node'), saved('rust')]);
+    it('lets phones in through the Dev Tunnel port', async () => {
+        const { log, got } = await askAll('127.0.0.1', tunnelPort());
+        expect(log).toMatchSnapshot();
+        throughTunnel = got;
         expect(got('nobody: /').status).toBe(401);
         expect(got('a tunnel phone: /').status).toBe(200);
         expect(got('a tunnel phone: WebSocket /').status).not.toBe(401);
@@ -177,72 +165,68 @@ describe.skipIf(why !== undefined).each(ANSWERS)(`Rust front phone ports, answer
         expect(got('nobody: /%').status).toBe(400);
         expect(got(`a tunnel phone: ${SERVICE}/BatchReads`).body).toContain('permission_denied');
         const read = '{"method":"coc.v1.ServerService/BatchReads","request":{"reads":[{"method":"coc.v1.ServerService/ListDevices","requestJson":"{}"}]}}';
-        const [node, rust] = await each((_front, name) => overSocket(saved(name), TUNNEL, read));
-        expect(rust).toBe(node);
-        expect(rust).toContain('permission_denied');
+        expect(await overSocket(tunnelPort(), TUNNEL, read)).toContain('permission_denied');
     });
 
-    it('lets the same requests through the pairing port, and closes it alike', async () => {
-        const open = await each(pairOverSsh);
-        const ports = [pairingPort(open[0].payload), pairingPort(open[1].payload)] as const;
-        const got = await compare('127.0.0.1', ports);
+    it('lets only a pairing through the pairing port, and closes it', async () => {
+        const { pairingId, payload } = await pairOverSsh();
+        const port = pairingPort(payload);
+        const { log, got } = await askAll('127.0.0.1', port);
+        expect(log).toMatchSnapshot();
         expect(got('nobody: /').status).toBe(403);
         expect(got(`nobody: ${SERVICE}/CreateDevice`).status).not.toBe(200);
 
-        await each(async (front, name) => {
-            const { pairingId } = open[name === 'node' ? 0 : 1];
-            await client(front).deletePairing({ pairingId });
+        await client().deletePairing({ pairingId });
+        const connects = () => new Promise<boolean>(resolve => {
+            const socket = net.connect(port, '127.0.0.1', () => { socket.destroy(); resolve(true); }).on('error', () => resolve(false));
         });
-        for (const port of ports) {
-            const connects = () => new Promise<boolean>(resolve => {
-                const socket = net.connect(port, '127.0.0.1', () => { socket.destroy(); resolve(true); }).on('error', () => resolve(false));
-            });
-            await expect.poll(connects, { timeout: 5_000 }).toBe(false);
-        }
+        await expect.poll(connects, { timeout: 5_000 }).toBe(false);
     });
 
     it('pairs a phone over SSH and closes the port behind it', async () => {
         const { x } = crypto.generateKeyPairSync('ed25519').publicKey.export({ format: 'jwk' }) as { x: string };
         const part = (bytes: Buffer) => { const length = Buffer.alloc(4); length.writeUInt32BE(bytes.length); return Buffer.concat([length, bytes]); };
         const publicKey = `ssh-ed25519 ${Buffer.concat([part(Buffer.from('ssh-ed25519')), part(Buffer.from(x, 'base64url'))]).toString('base64')}`;
-        await each(async front => {
-            const { payload } = await pairOverSsh(front);
-            const port = pairingPort(payload);
-            const door = createCocClient(ServerService, createCocTransport({ baseUrl: `http://127.0.0.1:${port}` }));
-            await expect(door.createDevice({ pairingSecret: 'wrong', name: 'iPhone', publicKey })).rejects.toMatchObject({ code: Code.PermissionDenied });
-            const { device } = await door.createDevice({ pairingSecret: payload.pairingSecret, name: 'iPhone', publicKey });
-            expect((await client(front).listDevices({})).devices.map(({ id }) => id)).toContain(device!.id);
-            await expect.poll(() => fetch(`http://127.0.0.1:${port}/`).then(() => 'open', () => 'closed'), { timeout: 5_000 }).toBe('closed');
-        });
+        const { payload } = await pairOverSsh();
+        const port = pairingPort(payload);
+        const door = createCocClient(ServerService, createCocTransport({ baseUrl: `http://127.0.0.1:${port}` }));
+        await expect(door.createDevice({ pairingSecret: 'wrong', name: 'iPhone', publicKey })).rejects.toMatchObject({ code: Code.PermissionDenied });
+        const { device } = await door.createDevice({ pairingSecret: payload.pairingSecret, name: 'iPhone', publicKey });
+        expect((await client().listDevices({})).devices.map(({ id }) => id)).toContain(device!.id);
+        await expect.poll(() => fetch(`http://127.0.0.1:${port}/`).then(() => 'open', () => 'closed'), { timeout: 5_000 }).toBe('closed');
     });
 
     it('cuts a removed phone off at once', async () => {
-        await each(async (front, name) => {
-            const { port } = JSON.parse(fs.readFileSync(path.join(folder(name), 'tunnel-phone.json'), 'utf8')) as { port: number };
-            expect((await ask('127.0.0.1', port, { target: '/', device: TUNNEL })).status).toBe(200);
-            await client(front).deleteDevice({ id: 'dev-tunnel' });
-            expect((await ask('127.0.0.1', port, { target: '/', device: TUNNEL })).status).toBe(401);
-        });
+        expect((await ask('127.0.0.1', tunnelPort(), { target: '/', device: TUNNEL })).status).toBe(200);
+        await client().deleteDevice({ id: 'dev-tunnel' });
+        expect((await ask('127.0.0.1', tunnelPort(), { target: '/', device: TUNNEL })).status).toBe(401);
     });
 
-    it.skipIf(!tailnetAddress)('lets the same requests through the tailnet port', async () => {
-        const got = await compare(tailnetAddress!, [publicPort(fronts.node), publicPort(fronts.rust)]);
-        expect(got('nobody: /').status).toBe(401);
-        expect(got('a Tailscale phone: /').status).toBe(200);
-        expect(got('a tunnel phone: /').status).toBe(401);
-        const [node, rust] = await each(async front => decodePairingQr((await client(front).createPairing({ mode: PairingMode.TAILSCALE })).qrText).connection);
-        for (const [connection, front] of [[node, fronts.node], [rust, fronts.rust]] as const) {
-            expect(connection.value).toMatchObject({ url: `http://${tailnetAddress}:${publicPort(front)}` });
+    /**
+     * The tailnet lets its own phones in where the Dev Tunnel port lets in those of the tunnel.
+     * Only over the tunnel may a phone renew its access without its credential.
+     */
+    const expectLikeTunnel = async () => {
+        const { got } = await askAll(tailnetAddress!, publicPort());
+        for (const [who, there] of [['nobody', 'nobody'], ['a Tailscale phone', 'a tunnel phone'], ['a tunnel phone', 'a Tailscale phone'], ['an unknown phone', 'an unknown phone']]) {
+            for (const { target } of TARGETS) {
+                if (target.endsWith('/RenewTunnelAccess')) {continue;}
+                for (const what of [target, `WebSocket ${target}`]) {expect(shown(got(`${who}: ${what}`)), `${who}: ${what}`).toBe(shown(throughTunnel(`${there}: ${what}`)));}
+            }
         }
+        expect(got(`nobody: ${SERVICE}/RenewTunnelAccess`).status).toBe(401);
+    };
+
+    it.skipIf(!tailnetAddress)('lets phones in through the tailnet port', async () => {
+        await expectLikeTunnel();
+        const { connection } = decodePairingQr((await client().createPairing({ mode: PairingMode.TAILSCALE })).qrText);
+        expect(connection.value).toMatchObject({ url: `http://${tailnetAddress}:${publicPort()}` });
     });
 
     it.skipIf(!tailnetAddress)('checks tailnet clients on a public port open to every address', async () => {
-        await Promise.all(Object.values(fronts).map(front => front.close()));
-        fronts.node = await start('node', '0.0.0.0');
-        fronts.rust = await start('rust', '0.0.0.0');
-        const got = await compare(tailnetAddress!, [publicPort(fronts.node), publicPort(fronts.rust)]);
-        expect(got('nobody: /').status).toBe(401);
-        expect(got('a Tailscale phone: /').status).toBe(200);
-        expect((await ask('127.0.0.1', publicPort(fronts.rust), { target: '/' })).status).toBe(200);
+        await front.kill();
+        await start('0.0.0.0');
+        await expectLikeTunnel();
+        expect((await ask('127.0.0.1', publicPort(), { target: '/' })).status).toBe(200);
     });
 });

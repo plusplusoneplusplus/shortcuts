@@ -1,11 +1,11 @@
 //! An `artifact://<id>` link in a chat that runs on another server is read
 //! there, over the event channel.
 
-mod common;
-
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::common::remote::Remote;
+use crate::common::{Answers, Front};
 use base64::prelude::{Engine, BASE64_STANDARD};
 use coc_api::v1::PeerEvent;
 use coc_native_core::peer_channel::{HandleFuture, Inbound, Options, Peer, PeerChannel};
@@ -14,8 +14,6 @@ use coc_server::chat_database::ChatDatabase;
 use coc_server::peer_links::PeerLinks;
 use coc_server::remote_servers::RemoteServers;
 use coc_server::stores::Stores;
-use common::remote::Remote;
-use common::{Answers, Front};
 use serde_json::{json, Value};
 
 const GET: &str = "FileService/GetFile";

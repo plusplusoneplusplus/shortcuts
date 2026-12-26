@@ -75,7 +75,7 @@ describe.skipIf(why !== undefined)(`Rust front automations${why ? ` [skipped: ${
 
     const input = (over: object = {}) => ({
         name: ' Weekly report ', triggers: [CRON, EVENT], state: 'AUTOMATION_STATE_ACTIVE',
-        action: { kind: 'AUTOMATION_ACTION_KIND_PROMPT', prompt: 'Write é 😀 "it"\nplease: yes', provider: 'claude', model: ' m ', mode: 'ask', params: { a: '1' } },
+        action: { kind: 'AUTOMATION_ACTION_KIND_PROMPT', prompt: 'Write é 😀 "it"\nplease: yes', provider: 'claude', model: ' opus ', mode: 'ask', params: { a: '1' } },
         ...over,
     });
 
@@ -125,6 +125,8 @@ describe.skipIf(why !== undefined)(`Rust front automations${why ? ` [skipped: ${
                 { repoId: REPO, automation: input({ triggers: [{ repoEvent: { event: 'nope' } }] }) },
                 { repoId: REPO, automation: input({ action: { prompt: 'p', mode: 'ralph' } }) },
                 { repoId: REPO, automation: input({ action: { prompt: 'p', provider: 'nope' } }) },
+                // A chosen model that cannot be Claude's is refused, and nothing is written.
+                { repoId: REPO, automation: input({ action: { prompt: 'p', provider: 'claude', model: ' gpt-5 ' } }) },
                 { repoId: REPO, automation: input(), runOnce: true }, { repoId: REPO, automation: input(), refinePrompt: true },
             ]) {await call('createAutomation', bad);}
             await call('createAutomation', { repoId: REPO, automation: input(), validateOnly: true });

@@ -90,7 +90,7 @@ export function ToolbarHostActions({
                     className={
                         'text-xs px-2 py-0.5 rounded ' +
                         (commentsPanelOpen
-                            ? 'bg-[#e8e8e8] dark:bg-[#3c3c3c] text-[#333] dark:text-white'
+                            ? 'bg-hover dark:bg-line-dark text-[#333] dark:text-white'
                             : 'text-[#888] hover:text-[#333] dark:hover:text-white')
                     }
                     onClick={onToggleCommentsPanel}
@@ -112,9 +112,9 @@ export function ToolbarHostActions({
                         (chatDisabledReason
                             ? 'text-[#8c959f] dark:text-[#555] cursor-not-allowed'
                             : chatPanelOpen
-                            ? 'bg-[#e8e8e8] dark:bg-[#3c3c3c] text-[#333] dark:text-white'
+                            ? 'bg-hover dark:bg-line-dark text-[#333] dark:text-white'
                             : hasExistingChat
-                                ? 'text-[#5b4bdb] dark:text-[#8577f5] hover:bg-[#e0eef9] dark:hover:bg-[#2b2752]'
+                                ? 'text-accent dark:text-accent-dark hover:bg-[#e0eef9] dark:hover:bg-[#2b2752]'
                                 : 'text-[#888] hover:text-[#333] dark:hover:text-white')
                     }
                     onClick={onToggleChatPanel}
@@ -136,7 +136,7 @@ export function ToolbarHostActions({
                         className={
                             'text-xs px-2 py-0.5 rounded ' +
                             (tocOpen && hasHeadings
-                                ? 'bg-[#e8e8e8] dark:bg-[#3c3c3c] text-[#333] dark:text-white'
+                                ? 'bg-hover dark:bg-line-dark text-[#333] dark:text-white'
                                 : !hasHeadings
                                     ? 'opacity-40 cursor-not-allowed text-[#888]'
                                     : 'text-[#888] hover:text-[#333] dark:hover:text-white')

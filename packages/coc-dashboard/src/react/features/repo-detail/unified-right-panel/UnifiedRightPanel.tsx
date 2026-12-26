@@ -697,13 +697,13 @@ export function UnifiedRightPanel({
                         onClick={() => toggleNavigator('search')}
                         className={cn(
                             'flex flex-shrink-0 cursor-pointer items-center justify-center border-none bg-transparent p-0',
-                            'text-[#616161] hover:text-[#1f1f1f] focus-visible:outline-none focus-visible:ring-1',
-                            'focus-visible:ring-inset focus-visible:ring-[#5b4bdb] dark:text-[#9d9d9d] dark:hover:text-white',
-                            'dark:focus-visible:ring-[#8577f5]',
+                            'text-ink-soft hover:text-[#1f1f1f] focus-visible:outline-none focus-visible:ring-1',
+                            'focus-visible:ring-inset focus-visible:ring-accent dark:text-ink-dark-muted dark:hover:text-white',
+                            'dark:focus-visible:ring-accent-dark',
                             placement === 'strip'
                                 ? 'h-[35px] w-8 border-l border-[#e5e5e5] dark:border-[#333]'
                                 : 'tap-target h-5 w-5',
-                            active && 'text-[#5b4bdb] dark:text-[#8577f5]',
+                            active && 'text-accent dark:text-accent-dark',
                         )}
                     >
                         <SearchIcon />
@@ -1954,9 +1954,9 @@ export function UnifiedRightPanel({
                 Hidden while expanded: there is nothing left of the panel to resize against. */}
             {!expanded && <div
                 className={cn(
-                    'group relative flex w-2 flex-shrink-0 cursor-col-resize items-center justify-center border-x border-[#e0e0e0] dark:border-[#333]',
-                    'hover:bg-[#5b4bdb]/15 active:bg-[#5b4bdb]/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/40 transition-colors',
-                    isDragging && 'bg-[#5b4bdb]/20',
+                    'group relative flex w-2 flex-shrink-0 cursor-col-resize items-center justify-center border-x border-line dark:border-[#333]',
+                    'hover:bg-accent/15 active:bg-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 transition-colors',
+                    isDragging && 'bg-accent/20',
                 )}
                 onMouseDown={handleMouseDown}
                 onTouchStart={handleTouchStart}
@@ -1969,7 +1969,7 @@ export function UnifiedRightPanel({
                 aria-valuenow={width}
                 tabIndex={0}
             >
-                <span className="h-full w-px bg-[#c8c8c8] dark:bg-[#5a5a5a] group-hover:w-[2px] group-hover:bg-[#5b4bdb] transition-all" />
+                <span className="h-full w-px bg-[#c8c8c8] dark:bg-[#5a5a5a] group-hover:w-[2px] group-hover:bg-accent transition-all" />
             </div>}
 
             <div
@@ -2017,7 +2017,7 @@ export function UnifiedRightPanel({
                         <>
                             {toolbar === null && hostActive === null ? navigatorControls('strip') : null}
                             <button type="button" onClick={onHide} aria-label={tr('repoDetail.hidePanel')} title={tr('repoDetail.hidePanel')} data-testid="unified-panel-hide"
-                                className="flex w-8 flex-shrink-0 cursor-pointer items-center justify-center border-none bg-transparent text-sm text-[#616161] hover:text-[#1f1f1f] dark:text-[#9d9d9d] dark:hover:text-white">
+                                className="flex w-8 flex-shrink-0 cursor-pointer items-center justify-center border-none bg-transparent text-sm text-ink-soft hover:text-[#1f1f1f] dark:text-ink-dark-muted dark:hover:text-white">
                                 ×
                             </button>
                         </>
@@ -2097,8 +2097,8 @@ export function UnifiedRightPanel({
                     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
                         style={navigatorCoversPanel || (gitNavigatorNarrow && !gitShowDetail) ? { display: 'none' } : undefined}>
                     {gitShowDetail && (
-                        <div className="flex h-11 flex-shrink-0 items-center border-b border-[#e0e0e0] bg-[#f3f3f3] px-2 dark:border-[#3c3c3c] dark:bg-[#252526]">
-                            <button type="button" className="touch-target flex items-center gap-1 rounded px-2 text-sm text-[#5b4bdb] dark:text-[#8577f5]"
+                        <div className="flex h-11 flex-shrink-0 items-center border-b border-line bg-panel px-2 dark:border-line-dark dark:bg-panel-dark">
+                            <button type="button" className="touch-target flex items-center gap-1 rounded px-2 text-sm text-accent dark:text-accent-dark"
                                 onClick={() => setGitDetailOpen(false)} data-testid="unified-panel-git-back">
                                 {tr('repoDetail.backToChanges')}
                             </button>
@@ -2124,7 +2124,7 @@ export function UnifiedRightPanel({
                     )}
                     {splitShown && split !== null && (
                         <div
-                            className="flex h-[24px] flex-shrink-0 border-b border-[#e5e5e5] bg-[#f8f8f8] text-[11px] dark:border-[#333] dark:bg-[#252526]"
+                            className="flex h-[24px] flex-shrink-0 border-b border-[#e5e5e5] bg-[#f8f8f8] text-[11px] dark:border-[#333] dark:bg-panel-dark"
                             data-testid="unified-panel-split-header"
                         >
                             {(['left', 'right'] as const).map(pane => {
@@ -2135,7 +2135,7 @@ export function UnifiedRightPanel({
                                         key={pane}
                                         className={cn(
                                             'flex min-w-0 items-center gap-1 border-t-2 px-2',
-                                            focused ? 'border-[#5b4bdb] dark:border-[#8577f5]' : 'border-transparent',
+                                            focused ? 'border-accent dark:border-accent-dark' : 'border-transparent',
                                         )}
                                         style={pane === 'left'
                                             ? { flex: `0 0 ${splitLeftBasis}`, marginRight: SOURCE_SPLIT_DIVIDER_WIDTH }
@@ -2145,7 +2145,7 @@ export function UnifiedRightPanel({
                                     >
                                         <button
                                             type="button"
-                                            className="min-w-0 flex-1 truncate border-none bg-transparent p-0 text-left text-[#3b3b3b] dark:text-[#cccccc]"
+                                            className="min-w-0 flex-1 truncate border-none bg-transparent p-0 text-left text-[#3b3b3b] dark:text-ink-dark"
                                             aria-pressed={focused}
                                             title={paneTab ? dirtyCloseLabel(paneTab) : undefined}
                                             onClick={() => focusSourcePane(pane)}
@@ -2159,7 +2159,7 @@ export function UnifiedRightPanel({
                                             type="button"
                                             aria-label={tr('repoDetail.closePanePane', { pane })}
                                             title={tr('repoDetail.closePanePane', { pane })}
-                                            className="flex h-4 w-4 flex-shrink-0 items-center justify-center rounded border-none bg-transparent p-0 text-[#616161] hover:bg-black/10 dark:text-[#9d9d9d] dark:hover:bg-white/10"
+                                            className="flex h-4 w-4 flex-shrink-0 items-center justify-center rounded border-none bg-transparent p-0 text-ink-soft hover:bg-black/10 dark:text-ink-dark-muted dark:hover:bg-white/10"
                                             onClick={() => closeSourcePane(pane)}
                                             data-testid={`unified-panel-split-close-${pane}`}
                                         >
@@ -2181,15 +2181,15 @@ export function UnifiedRightPanel({
                             className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 p-4 text-center"
                             data-testid="unified-panel-empty"
                         >
-                            <p className="text-xs text-[#616161] dark:text-[#9d9d9d]">{tr('repoDetail.nothingOpenInThisPanel')}</p>
+                            <p className="text-xs text-ink-soft dark:text-ink-dark-muted">{tr('repoDetail.nothingOpenInThisPanel')}</p>
                             <button
                                 type="button"
                                 data-testid="unified-panel-empty-open"
                                 onClick={toggleMenu}
                                 className={cn(
-                                    'tap-target rounded border border-[#c8c8c8] px-2.5 py-1 text-xs text-[#1f1f1f] hover:bg-[#e8e8e8]',
-                                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/40',
-                                    'dark:border-[#3c3c3c] dark:text-[#cccccc] dark:hover:bg-[#37373d]',
+                                    'tap-target rounded border border-[#c8c8c8] px-2.5 py-1 text-xs text-[#1f1f1f] hover:bg-hover',
+                                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40',
+                                    'dark:border-line-dark dark:text-ink-dark dark:hover:bg-[#37373d]',
                                 )}
                             >
                                 {tr('repoDetail.open')}
@@ -2204,7 +2204,7 @@ export function UnifiedRightPanel({
                                 key={tab.id}
                                 className={cn(
                                     'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
-                                    pane !== null && pane === split?.focus && 'ring-1 ring-inset ring-[#5b4bdb]/50 dark:ring-[#8577f5]/50',
+                                    pane !== null && pane === split?.focus && 'ring-1 ring-inset ring-accent/50 dark:ring-accent-dark/50',
                                 )}
                                 style={{
                                     display: visible ? undefined : 'none',
@@ -2300,7 +2300,7 @@ export function UnifiedRightPanel({
                             aria-valuemax={100}
                             aria-valuenow={Math.round(splitRatio * 100)}
                             tabIndex={0}
-                            className="flex-shrink-0 cursor-col-resize bg-[#e5e5e5] hover:bg-[#5b4bdb]/40 focus-visible:bg-[#5b4bdb]/60 focus-visible:outline-none dark:bg-[#333]"
+                            className="flex-shrink-0 cursor-col-resize bg-[#e5e5e5] hover:bg-accent/40 focus-visible:bg-accent/60 focus-visible:outline-none dark:bg-[#333]"
                             style={{ order: 1, width: SOURCE_SPLIT_DIVIDER_WIDTH }}
                             data-testid="unified-panel-split-divider"
                             onMouseDown={startSourceSplitResize}
@@ -2321,7 +2321,7 @@ export function UnifiedRightPanel({
                         <div
                             className={cn(
                                 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
-                                split.focus === 'right' && 'ring-1 ring-inset ring-[#5b4bdb]/50 dark:ring-[#8577f5]/50',
+                                split.focus === 'right' && 'ring-1 ring-inset ring-accent/50 dark:ring-accent-dark/50',
                             )}
                             style={{ order: 2 }}
                             data-split-pane="right"
@@ -2348,8 +2348,8 @@ export function UnifiedRightPanel({
                             className={cn(
                                 'absolute inset-y-0 right-0 z-20 flex w-1/2 items-center justify-center border-2 border-dashed text-xs',
                                 splitDropHover
-                                    ? 'border-[#5b4bdb] bg-[#5b4bdb]/15 text-[#5b4bdb] dark:border-[#8577f5] dark:text-[#8577f5]'
-                                    : 'border-transparent bg-[#5b4bdb]/5 text-transparent',
+                                    ? 'border-accent bg-accent/15 text-accent dark:border-accent-dark dark:text-accent-dark'
+                                    : 'border-transparent bg-accent/5 text-transparent',
                             )}
                             data-testid="unified-panel-split-drop-target"
                             data-hover={splitDropHover ? 'true' : 'false'}
@@ -2389,9 +2389,9 @@ export function UnifiedRightPanel({
                             {/* Right-anchored column: drag left to widen it. */}
                             <div
                                 className={cn(
-                                    'group relative flex w-1.5 flex-shrink-0 cursor-col-resize items-center justify-center border-l border-[#e0e0e0] dark:border-[#333]',
-                                    'hover:bg-[#5b4bdb]/15 active:bg-[#5b4bdb]/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/40 transition-colors',
-                                    treeResize.isDragging && 'bg-[#5b4bdb]/20',
+                                    'group relative flex w-1.5 flex-shrink-0 cursor-col-resize items-center justify-center border-l border-line dark:border-[#333]',
+                                    'hover:bg-accent/15 active:bg-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 transition-colors',
+                                    treeResize.isDragging && 'bg-accent/20',
                                 )}
                                 style={navigatorCoversPanel ? { display: 'none' } : undefined}
                                 onMouseDown={treeResize.handleMouseDown}
@@ -2411,7 +2411,7 @@ export function UnifiedRightPanel({
                                 data-tree-width={treeWidth}
                             >
                                 {filesPlaceholder ? (
-                                    <div className="flex min-h-0 flex-1 items-start p-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]" data-testid="unified-panel-no-files">
+                                    <div className="flex min-h-0 flex-1 items-start p-3 text-[12.5px] text-ink-soft dark:text-ink-dark-soft" data-testid="unified-panel-no-files">
                                         {filesPlaceholder}
                                     </div>
                                 ) : <>

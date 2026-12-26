@@ -29,7 +29,7 @@ export function CopyCommandBtn({ command }: { command: string }) {
 
     return (
         <button
-            className="ml-1.5 text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] opacity-0 group-hover/cmd:opacity-100 transition-opacity text-[10px]"
+            className="ml-1.5 text-ink-faint hover:text-ink dark:hover:text-ink-dark opacity-0 group-hover/cmd:opacity-100 transition-opacity text-[10px]"
             title={tr('chat.copyCommand')}
             onClick={handleCopy}
             data-testid="command-copy-btn"
@@ -48,7 +48,7 @@ export function CopyCommandBtn({ command }: { command: string }) {
 
 function DiffView({ diffLines }: { diffLines: DiffLine[] }) {
     return (
-        <div className="diff-container rounded border border-[#e0e0e0] dark:border-[#3c3c3c] overflow-hidden font-mono text-[11px] leading-[1.55]">
+        <div className="diff-container rounded border border-line dark:border-line-dark overflow-hidden font-mono text-[11px] leading-[1.55]">
             {diffLines.map((line, i) => (
                 <div
                     key={i}
@@ -79,7 +79,7 @@ function EditToolView({ args }: { args: Record<string, any> }) {
     return (
         <div className="space-y-1.5">
             {filePath && (
-                <div className="text-[10px] uppercase text-[#848484] mb-0.5">
+                <div className="text-[10px] uppercase text-ink-faint mb-0.5">
                     📁 <FilePathLink path={filePath} noTruncate />
                 </div>
             )}
@@ -89,16 +89,16 @@ function EditToolView({ args }: { args: Record<string, any> }) {
                 <>
                     {oldStr && (
                         <div>
-                            <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.old')}</div>
-                            <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
+                            <div className="text-[10px] uppercase text-ink-faint mb-0.5">{tr('chat.old')}</div>
+                            <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-ink dark:text-ink-dark">
                                 <code>{oldStr}</code>
                             </pre>
                         </div>
                     )}
                     {newStr && (
                         <div>
-                            <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.new2')}</div>
-                            <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
+                            <div className="text-[10px] uppercase text-ink-faint mb-0.5">{tr('chat.new2')}</div>
+                            <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-ink dark:text-ink-dark">
                                 <code>{newStr}</code>
                             </pre>
                         </div>
@@ -122,12 +122,12 @@ function CreateToolView({ args, onImageClick }: { args: Record<string, any>; onI
     return (
         <div className="space-y-1.5">
             {filePath && (
-                <div className="text-[10px] uppercase text-[#848484] mb-0.5">
+                <div className="text-[10px] uppercase text-ink-faint mb-0.5">
                     📁 <FilePathLink path={filePath} noTruncate />
                 </div>
             )}
             {imageSrc ? (
-                <div className="file-preview-image-container rounded border border-[#e0e0e0] dark:border-[#3c3c3c]">
+                <div className="file-preview-image-container rounded border border-line dark:border-line-dark">
                     <img
                         className={'file-preview-image' + (onImageClick ? ' cursor-zoom-in' : '')}
                         src={imageSrc}
@@ -136,7 +136,7 @@ function CreateToolView({ args, onImageClick }: { args: Record<string, any>; onI
                     />
                 </div>
             ) : fileText ? (
-                <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words rounded border border-[#e0e0e0] dark:border-[#3c3c3c] p-2 font-mono text-[#1e1e1e] dark:text-[#cccccc]">
+                <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words rounded border border-line dark:border-line-dark p-2 font-mono text-ink dark:text-ink-dark">
                     <code>{fileText}</code>
                 </pre>
             ) : null}
@@ -163,9 +163,9 @@ function ApplyPatchToolView({ patchText }: { patchText: string }) {
         <div className="space-y-1.5">
             {changes.length > 0 && (
                 <div className="space-y-0.5">
-                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.files3')}</div>
+                    <div className="text-[10px] uppercase text-ink-faint mb-0.5">{tr('chat.files3')}</div>
                     {changes.map(change => (
-                        <div key={change.path} className="text-[11px] text-[#1e1e1e] dark:text-[#cccccc]">
+                        <div key={change.path} className="text-[11px] text-ink dark:text-ink-dark">
                             <FilePathLink path={change.path} noTruncate />
                         </div>
                     ))}
@@ -181,10 +181,10 @@ function CodexFileChangeView({ args }: { args: Record<string, any> }) {
     if (changes.length === 0) return null;
     return (
         <div className="space-y-0.5">
-            <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.files3')}</div>
+            <div className="text-[10px] uppercase text-ink-faint mb-0.5">{tr('chat.files3')}</div>
             {changes.map(change => (
-                <div key={`${change.kind}:${change.path}`} className="text-[11px] text-[#1e1e1e] dark:text-[#cccccc]">
-                    <span className="mr-1 text-[#848484]">{change.kind}</span>
+                <div key={`${change.kind}:${change.path}`} className="text-[11px] text-ink dark:text-ink-dark">
+                    <span className="mr-1 text-ink-faint">{change.kind}</span>
                     <FilePathLink path={change.path} noTruncate />
                 </div>
             ))}
@@ -214,14 +214,14 @@ function ViewToolView({ args, result, onImageClick }: { args: Record<string, any
         return (
             <div className="space-y-1.5">
                 {filePath && (
-                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">
+                    <div className="text-[10px] uppercase text-ink-faint mb-0.5">
                         📁 <FilePathLink path={filePath} noTruncate />
                     </div>
                 )}
                 <img
                     src={result}
                     alt={shortenPath(filePath)}
-                    className={'max-w-full max-h-64 rounded border border-[#e0e0e0] dark:border-[#3c3c3c]' + (onImageClick ? ' cursor-zoom-in' : '')}
+                    className={'max-w-full max-h-64 rounded border border-line dark:border-line-dark' + (onImageClick ? ' cursor-zoom-in' : '')}
                     data-testid="tool-result-image"
                     onClick={onImageClick ? (e) => { e.stopPropagation(); onImageClick(result, shortenPath(filePath)); } : undefined}
                 />
@@ -232,10 +232,10 @@ function ViewToolView({ args, result, onImageClick }: { args: Record<string, any
     return (
         <div className="space-y-1.5">
             {/* File path + optional range badge + language tag */}
-            <div className="flex items-center gap-2 text-[10px] text-[#848484]">
+            <div className="flex items-center gap-2 text-[10px] text-ink-faint">
                 {filePath && <span className="uppercase">📁 <FilePathLink path={filePath} noTruncate /></span>}
                 {viewRange && (
-                    <span className="bg-[#e0e0e0] dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] px-1 rounded text-[9px]">
+                    <span className="bg-line dark:bg-line-dark text-ink dark:text-ink-dark px-1 rounded text-[9px]">
                         L{viewRange[0]}–{viewRange[1] === -1 ? tr('chat.eof') : `L${viewRange[1]}`}
                     </span>
                 )}
@@ -245,18 +245,18 @@ function ViewToolView({ args, result, onImageClick }: { args: Record<string, any
             </div>
 
             {/* Code block with gutter */}
-            <div className="rounded border border-[#e0e0e0] dark:border-[#3c3c3c] overflow-hidden font-mono text-[11px] leading-[1.55]">
+            <div className="rounded border border-line dark:border-line-dark overflow-hidden font-mono text-[11px] leading-[1.55]">
                 {hasLineNumbers ? (
                     lines.map((line, i) => (
                         <div key={i} className="flex hover:bg-black/[0.03] dark:hover:bg-white/[0.03]">
-                            <span className="select-none text-right pr-2 pl-1 text-[#848484] bg-[#f0f0f0] dark:bg-[#252526] min-w-[3ch] shrink-0">
+                            <span className="select-none text-right pr-2 pl-1 text-ink-faint bg-hover-soft dark:bg-panel-dark min-w-[3ch] shrink-0">
                                 {line.num ?? ''}
                             </span>
                             <span className="px-2 whitespace-pre-wrap break-words overflow-x-auto">{line.content}</span>
                         </div>
                     ))
                 ) : (
-                    <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words p-2 text-[#1e1e1e] dark:text-[#cccccc]">
+                    <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words p-2 text-ink dark:text-ink-dark">
                         <code>{result}</code>
                     </pre>
                 )}
@@ -312,8 +312,8 @@ export function ToolCallDetailSections({ model, errorClassName, onImageClick, on
         <>
             {isShellLike && bashDescription && (
                 <div>
-                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.description')}</div>
-                    <div className="text-[11px] whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
+                    <div className="text-[10px] uppercase text-ink-faint mb-0.5">{tr('chat.description')}</div>
+                    <div className="text-[11px] whitespace-pre-wrap break-words text-ink dark:text-ink-dark">
                         {bashDescription}
                     </div>
                 </div>
@@ -321,54 +321,54 @@ export function ToolCallDetailSections({ model, errorClassName, onImageClick, on
             {isShellLike && bashCommand && (
                 <div>
                     <div className="relative group/cmd flex items-center">
-                        <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.command')}</div>
+                        <div className="text-[10px] uppercase text-ink-faint mb-0.5">{tr('chat.command')}</div>
                         <CopyCommandBtn command={bashCommand} />
                     </div>
-                    <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
+                    <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-ink dark:text-ink-dark">
                         <code>{`$ ${bashCommand}`}</code>
                     </pre>
                 </div>
             )}
             {isShellLike && bashOptionsText && (
                 <div>
-                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.options')}</div>
-                    <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
+                    <div className="text-[10px] uppercase text-ink-faint mb-0.5">{tr('chat.options')}</div>
+                    <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-ink dark:text-ink-dark">
                         <code>{bashOptionsText}</code>
                     </pre>
                 </div>
             )}
             {isShellLike && onShowShellOutput && (
-                <button type="button" className="text-[#5b4bdb] dark:text-[#8577f5] underline"
+                <button type="button" className="text-accent dark:text-accent-dark underline"
                     onClick={onShowShellOutput}>{tr('chat.showAvailableCommandOutput')}</button>
             )}
             {isSql && sqlDescription && (
                 <div>
-                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.description')}</div>
-                    <div className="text-[11px] whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
+                    <div className="text-[10px] uppercase text-ink-faint mb-0.5">{tr('chat.description')}</div>
+                    <div className="text-[11px] whitespace-pre-wrap break-words text-ink dark:text-ink-dark">
                         {sqlDescription}
                     </div>
                 </div>
             )}
             {isSql && sqlQuery && (
                 <div>
-                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.query')}</div>
-                    <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
+                    <div className="text-[10px] uppercase text-ink-faint mb-0.5">{tr('chat.query')}</div>
+                    <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-ink dark:text-ink-dark">
                         <code>{sqlQuery}</code>
                     </pre>
                 </div>
             )}
             {isSql && sqlOptionsText && (
                 <div>
-                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.options')}</div>
-                    <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
+                    <div className="text-[10px] uppercase text-ink-faint mb-0.5">{tr('chat.options')}</div>
+                    <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-ink dark:text-ink-dark">
                         <code>{sqlOptionsText}</code>
                     </pre>
                 </div>
             )}
             {scriptCode && (
                 <div>
-                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.script')}</div>
-                    <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]" data-testid="tool-script-code">
+                    <div className="text-[10px] uppercase text-ink-faint mb-0.5">{tr('chat.script')}</div>
+                    <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-ink dark:text-ink-dark" data-testid="tool-script-code">
                         <code className="language-javascript">{scriptCode}</code>
                     </pre>
                 </div>
@@ -380,8 +380,8 @@ export function ToolCallDetailSections({ model, errorClassName, onImageClick, on
             {name === 'apply_patch' && !applyPatchText && codexFileChanges.length > 0 && argsObj && <CodexFileChangeView args={argsObj} />}
             {showGenericArgs && (
                 <div>
-                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.arguments')}</div>
-                    <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
+                    <div className="text-[10px] uppercase text-ink-faint mb-0.5">{tr('chat.arguments')}</div>
+                    <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-ink dark:text-ink-dark">
                         <code>{argsText}</code>
                     </pre>
                 </div>
@@ -390,17 +390,17 @@ export function ToolCallDetailSections({ model, errorClassName, onImageClick, on
             {model.resultImages.length > 0 && <ToolResultThumbnails images={model.resultImages} onImageClick={onImageClick} />}
             {name !== 'view' && !isTaskComplete && resultText && (
                 <div>
-                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.result')}</div>
+                    <div className="text-[10px] uppercase text-ink-faint mb-0.5">{tr('chat.result')}</div>
                     {isImageDataUrl(resultText) ? (
                         <img
                             src={resultText}
                             alt={tr('chat.toolResultImage')}
-                            className={'max-w-full max-h-64 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] ' + (onImageClick ? 'cursor-zoom-in' : 'cursor-pointer')}
+                            className={'max-w-full max-h-64 rounded border border-line dark:border-line-dark ' + (onImageClick ? 'cursor-zoom-in' : 'cursor-pointer')}
                             data-testid="tool-result-image"
                             onClick={onImageClick ? (e) => { e.stopPropagation(); onImageClick(resultText, tr('chat.toolResultImage')); } : undefined}
                         />
                     ) : (
-                        <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
+                        <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-ink dark:text-ink-dark">
                             <code>{visibleResult}</code>
                         </pre>
                     )}
@@ -415,7 +415,7 @@ export function ToolCallDetailSections({ model, errorClassName, onImageClick, on
                 </div>
             )}
             {startTimeDetailLabel && (
-                <div className="text-[10px] text-[#848484]" data-testid="tool-call-timing">
+                <div className="text-[10px] text-ink-faint" data-testid="tool-call-timing">
                     {tr('chat.startedStartTimeDetailLabel', { startTimeDetailLabel })}
                     {duration && ` · ${duration}`}
                 </div>

@@ -19,9 +19,9 @@ export function CommitExpandedFiles({ commit, files, isFilesLoading, viewMode, s
     repoRoot?: string;
 }) {
     return (
-        <div className="pl-8 pr-3 py-1 bg-[#f8f8f8] dark:bg-[#1e1e1e] border-b border-[#e0e0e0] dark:border-[#3c3c3c]" data-testid={`commit-files-${commit.shortHash}`}>
+        <div className="pl-8 pr-3 py-1 bg-[#f8f8f8] dark:bg-page-dark border-b border-line dark:border-line-dark" data-testid={`commit-files-${commit.shortHash}`}>
             {isFilesLoading ? (
-                <div className="text-[11px] text-[#848484] py-1" data-testid="commit-files-loading">{tr('git.loadingFiles')}</div>
+                <div className="text-[11px] text-ink-faint py-1" data-testid="commit-files-loading">{tr('git.loadingFiles')}</div>
             ) : files && files.length > 0 ? (
                 <>
                     {viewMode === 'tree' ? (
@@ -46,7 +46,7 @@ export function CommitExpandedFiles({ commit, files, isFilesLoading, viewMode, s
                     )}
                 </>
             ) : files ? (
-                <div className="text-[11px] text-[#848484] py-1">{tr('git.noFilesChanged')}</div>
+                <div className="text-[11px] text-ink-faint py-1">{tr('git.noFilesChanged')}</div>
             ) : null}
         </div>
     );

@@ -17,7 +17,7 @@ use rayon::prelude::*;
 
 use crate::devtunnel::js::{utf16_len, utf16_prefix};
 use crate::forge_skills::node_path;
-use crate::forge_utils::{is_js_whitespace, js_trim};
+use crate::forge_utils::{is_js_space, js_trim};
 use crate::language_servers::runtimes::native_realpath;
 use crate::repo_groups::values::date_parse;
 use crate::transcripts::json::{field_str, Json};
@@ -120,7 +120,7 @@ pub fn is_folder_within(folder: &str, root: &str) -> bool {
 
 /// White space collapsed to single spaces, without any around the text.
 fn one_line(text: &str) -> String {
-    text.split(is_js_whitespace).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ")
+    text.split(is_js_space).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
 fn title_line(text: &str) -> String {

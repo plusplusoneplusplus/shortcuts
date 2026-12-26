@@ -807,21 +807,20 @@ async fn stream_once(
 ) -> Result<(), CallError> {
     let identity = &shared.options.identity;
     let (epoch, after_seq) = shared.store.inbox(peer).map_err(CallError::Transport)?;
-    let mut stream = shared
-        .client
-        .stream(
-            url,
-            &PeerServiceStreamRequest {
-                peer: identity.clone(),
-                after_seq,
-                epoch,
-                accepts_requests: true,
-                to: peer.to_owned(),
-            },
-        )
-        .await?;
+    let idle = shared.options.stream_idle;
+    let request = PeerServiceStreamRequest {
+        peer: identity.clone(),
+        after_seq,
+        epoch,
+        accepts_requests: true,
+        to: peer.to_owned(),
+    };
+    // A tunnel can take the call and never answer it, as when the peer behind it is down.
+    let mut stream = tokio::time::timeout(idle, shared.client.stream(url, &request))
+        .await
+        .map_err(|_| CallError::Transport("the peer did not open the stream".into()))??;
     loop {
-        let item = match tokio::time::timeout(shared.options.stream_idle, stream.next()).await {
+        let item = match tokio::time::timeout(idle, stream.next()).await {
             Err(_) => return Err(CallError::Transport("no heartbeat from the peer".into())),
             Ok(item) => item?,
         };

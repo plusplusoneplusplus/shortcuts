@@ -215,7 +215,7 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
             onDrop: (e: React.DragEvent) => handleDrop(e, idx),
         };
 
-        const dropIndicatorClass = 'h-0.5 bg-[#5b4bdb] dark:bg-[#8577f5] rounded mx-1 my-0.5';
+        const dropIndicatorClass = 'h-0.5 bg-accent dark:bg-accent-dark rounded mx-1 my-0.5';
 
         if (group.normalizedUrl) {
             return (
@@ -223,7 +223,7 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
                     {showAbove && <div className={dropIndicatorClass} />}
                     <div {...dragHandleProps}>
                         <button
-                            className="flex items-center gap-1.5 w-full text-left px-1 py-1 text-[11px] text-[#616161] dark:text-[#999] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] transition-colors group"
+                            className="flex items-center gap-1.5 w-full text-left px-1 py-1 text-[11px] text-ink-soft dark:text-ink-dark-faint hover:text-ink dark:hover:text-ink-dark transition-colors group"
                             onClick={() => toggleGroup(group.normalizedUrl!)}
                         >
                             <span
@@ -234,7 +234,7 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
                             <span>{group.expanded ? '▾' : '▸'}</span>
                             <span>📦</span>
                             <span className="font-medium truncate">{group.label}</span>
-                            <span className="ml-auto text-[10px] bg-[#e0e0e0] dark:bg-[#3c3c3c] px-1 py-px rounded">{group.repos.length}</span>
+                            <span className="ml-auto text-[10px] bg-line dark:bg-line-dark px-1 py-px rounded">{group.repos.length}</span>
                         </button>
                     </div>
                     {group.expanded && (
@@ -283,8 +283,8 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
     return (
         <div className="flex flex-col h-full">
             {/* Header with add button */}
-            <div className="flex items-center justify-between px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
-                <span className="text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{tr('repos.repositories')}</span>
+            <div className="flex items-center justify-between px-3 py-2 border-b border-line dark:border-line-dark">
+                <span className="text-xs font-semibold text-ink dark:text-ink-dark">{tr('repos.repositories')}</span>
                 <div className="flex items-center gap-1.5">
                     <Button
                         variant="ghost"
@@ -306,11 +306,11 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
                             {tr('repos.add')}
                         </Button>
                         {menuOpen && (
-                            <ul className="absolute right-0 top-full mt-1 z-50 min-w-[160px] bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c] rounded shadow-md text-xs py-1">
+                            <ul className="absolute right-0 top-full mt-1 z-50 min-w-[160px] bg-white dark:bg-panel-dark border border-line dark:border-line-dark rounded shadow-md text-xs py-1">
                                 <li>
                                     <button
                                         type="button"
-                                        className="w-full text-left px-3 py-1.5 hover:bg-[#e8e8e8] dark:hover:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#cccccc]"
+                                        className="w-full text-left px-3 py-1.5 hover:bg-hover dark:hover:bg-hover-dark-soft text-ink dark:text-ink-dark"
                                         data-testid="add-single-repo-item"
                                         onClick={() => { setMenuOpen(false); setAddOpen(true); }}
                                     >
@@ -320,7 +320,7 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
                                 <li>
                                     <button
                                         type="button"
-                                        className="w-full text-left px-3 py-1.5 hover:bg-[#e8e8e8] dark:hover:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#cccccc]"
+                                        className="w-full text-left px-3 py-1.5 hover:bg-hover dark:hover:bg-hover-dark-soft text-ink dark:text-ink-dark"
                                         data-testid="add-workspace-folder-item"
                                         onClick={() => { setMenuOpen(false); setAddFolderOpen(true); }}
                                     >
@@ -330,7 +330,7 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
                                 <li>
                                     <button
                                         type="button"
-                                        className="w-full text-left px-3 py-1.5 hover:bg-[#e8e8e8] dark:hover:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#cccccc]"
+                                        className="w-full text-left px-3 py-1.5 hover:bg-hover dark:hover:bg-hover-dark-soft text-ink dark:text-ink-dark"
                                         data-testid="clone-repository-item"
                                         onClick={() => { setMenuOpen(false); setCloneOpen(true); }}
                                     >
@@ -358,7 +358,7 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
 
             {/* Footer */}
             {repos.length > 0 && (
-                <div className="px-3 py-1.5 text-[10px] text-[#848484] border-t border-[#e0e0e0] dark:border-[#3c3c3c]">
+                <div className="px-3 py-1.5 text-[10px] text-ink-faint border-t border-line dark:border-line-dark">
                     {footerText}
                 </div>
             )}

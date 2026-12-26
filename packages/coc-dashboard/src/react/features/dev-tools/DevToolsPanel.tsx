@@ -32,10 +32,10 @@ export function DevToolsPanel() {
                 placeholder={tr('devTools.filterTools')}
                 aria-label={tr('devTools.filterTools2')}
                 data-testid="dev-tools-filter"
-                className="w-full h-8 px-2 rounded border border-[#d0d7de] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#848484] focus:outline-none focus:border-[#5b4bdb]"
+                className="w-full h-8 px-2 rounded border border-gh-line dark:border-line-dark bg-white dark:bg-page-dark text-sm text-ink dark:text-ink-dark placeholder:text-ink-faint focus:outline-none focus:border-accent"
             />
             {visible.length === 0 ? (
-                <p className="text-xs text-[#656d76] dark:text-[#999]" data-testid="dev-tools-empty">
+                <p className="text-xs text-gh-ink-soft dark:text-ink-dark-faint" data-testid="dev-tools-empty">
                     {tr('devTools.noToolsMatch')}
                 </p>
             ) : (

@@ -10,6 +10,9 @@ export async function tcpHop(target: string | (() => string)): Promise<{ url: st
             const upstream = net.connect(Number(new URL(typeof target === 'string' ? target : target()).port), '127.0.0.1');
             for (const s of [client, upstream]) { sockets.add(s); s.on('close', () => sockets.delete(s)); s.on('error', () => {}); }
             client.pipe(upstream).pipe(client);
+            // A pipe passes on an end, not a lost or refused connection.
+            client.on('close', () => upstream.destroy());
+            upstream.on('close', () => client.destroy());
         });
         await new Promise<void>(resolve => server!.listen(port, '127.0.0.1', resolve));
         port = (server!.address() as net.AddressInfo).port;

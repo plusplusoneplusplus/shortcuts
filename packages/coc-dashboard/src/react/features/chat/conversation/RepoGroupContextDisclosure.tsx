@@ -26,7 +26,7 @@ export function RepoGroupContextDisclosure({ context }: RepoGroupContextDisclosu
                 type="button"
                 className={cn(
                     'inline-flex items-center gap-1 bg-transparent border-none p-0 cursor-pointer',
-                    'text-[12px] text-[#6b7280] dark:text-[#9aa0a6] hover:text-[#1f2328] dark:hover:text-[#cccccc]',
+                    'text-[12px] text-[#6b7280] dark:text-[#9aa0a6] hover:text-gh-ink dark:hover:text-ink-dark',
                 )}
                 data-testid="repo-group-context-toggle"
                 aria-expanded={expanded}
@@ -38,9 +38,9 @@ export function RepoGroupContextDisclosure({ context }: RepoGroupContextDisclosu
             {expanded && (
                 <pre
                     className={cn(
-                        'mt-1.5 rounded border border-[#e0e0e0] dark:border-[#3c3c3c]',
-                        'bg-[#ffffff] dark:bg-[#1e1e1e] px-3 py-2 overflow-auto max-h-[360px]',
-                        'text-[#1e1e1e] dark:text-[#cccccc]',
+                        'mt-1.5 rounded border border-line dark:border-line-dark',
+                        'bg-[#ffffff] dark:bg-page-dark px-3 py-2 overflow-auto max-h-[360px]',
+                        'text-ink dark:text-ink-dark',
                         'text-[12px] leading-[1.5] whitespace-pre-wrap break-all font-mono',
                     )}
                     data-testid="repo-group-context-body"

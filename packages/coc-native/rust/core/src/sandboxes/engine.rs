@@ -40,11 +40,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use coc_api_core::sandbox_capacity::{release_slot, take_slot, try_take_slot, PrepareSlots};
-use coc_base::paths::get_wsl_unc_root;
 use tokio::sync::{oneshot, watch, OwnedMutexGuard};
 use tokio::task::{spawn_blocking, JoinSet};
 
-use super::{local_files, network_options, worktrees};
+use super::{local_files, network_options, worktrees, wsl};
 use crate::canvas::location::follow_project;
 use crate::forge_git::repo::{submodule_update_args, worktree_add_args};
 use crate::forge_skills::node_fs::{exists, node_error};
@@ -438,22 +437,11 @@ async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) 
 
 async fn remove_tree(path: &str) -> Done<()> {
     let path = path.to_owned();
-    Ok(blocking(move || rules::remove_tree(&path)).await??)
+    Ok(blocking(move || wsl::remove_tree(&path)).await??)
 }
 
 fn make_dirs(path: &str) -> Done<()> {
     Ok(fs::create_dir_all(path).map_err(|e| node_error(&e, "mkdir", Some(path), None))?)
-}
-
-/// coc-server does not reach into WSL yet, so it never half does it.
-fn not_in_wsl(path: &str) -> Done<()> {
-    if get_wsl_unc_root(path).is_none() {
-        return Ok(());
-    }
-    Err(refuse(
-        503,
-        "coc-server cannot manage sandboxes in WSL yet. Set COC_STORE_OWNER_SANDBOXES=node and restart CoC to use them.",
-    ))
 }
 
 struct Settings {
@@ -975,7 +963,6 @@ impl<H: Host + Send + Sync + 'static> Engine<H> {
         let record = inner.record(id).await?.filter(|record| status(record) != "removed");
         let record = record.ok_or_else(|| not_found(id))?;
         let (was, root) = (status(&record), text(&record, "rootPath"));
-        not_in_wsl(&root)?;
         if inner.pending.has(id) {
             return Err(refuse(409, "The sandbox is still being prepared"));
         }
@@ -1320,11 +1307,7 @@ impl<H: Host + Send + Sync + 'static> Engine<H> {
             if status(&record) != "preparing" || inner.pending.has(&text(&record, "id")) {
                 continue;
             }
-            let root = text(&record, "rootPath");
-            if not_in_wsl(&root).is_err() {
-                continue;
-            }
-            let _ = remove_tree(&root).await;
+            let _ = remove_tree(&text(&record, "rootPath")).await;
             let failed = record.spread(vec![
                 ("status", Js::str("failed")),
                 ("error", Js::str("Preparing was interrupted by a server restart")),
@@ -1458,7 +1441,6 @@ impl<H: Host + Send + Sync> Inner<H> {
             .await
             .map_err(|error| refuse(503, error.message))?;
         let settings = self.settings().await?;
-        not_in_wsl(&settings.location)?;
         Ok(settings)
     }
 
@@ -1475,7 +1457,6 @@ impl<H: Host + Send + Sync> Inner<H> {
                 locations.push(dirname(&text(&record, "rootPath")));
             }
         }
-        locations.retain(|location| not_in_wsl(location).is_ok());
         Ok(unique(locations))
     }
 
@@ -1562,7 +1543,7 @@ impl<H: Host + Send + Sync> Inner<H> {
     }
 
     async fn git_with(&self, args: &[&str], cwd: &str, options: Js) -> Done<String> {
-        let args = Js::Arr(args.iter().copied().map(Js::str).collect());
+        let args = Js::Arr(wsl::git_args(args, cwd)?.into_iter().map(Js::Str).collect());
         Ok(self.ask_host("git", vec![args, Js::str(cwd), options]).await?.js_string())
     }
 
@@ -1593,6 +1574,33 @@ impl<H: Host + Send + Sync> Inner<H> {
             Ok(Js::Num(free)) => Some(free),
             _ => None,
         }
+    }
+
+    /// The options of git commands at `cwd` that reach the remote of `repo`.
+    async fn network(&self, repo: &ParsedRepoUrl, cwd: &str) -> Result<Js, ToolError> {
+        let options = network_options(repo, &self.host).await?;
+        let git = wsl::Distro::of(cwd).and_then(|_| wsl::host_git());
+        Ok(git.map_or(options.clone(), |git| wsl::with_credential_helper(&options, &git)))
+    }
+
+    /// Set up a new shared clone in WSL, for every sandbox made from it: this
+    /// computer's sign-ins, and its commit author when the distribution has none.
+    async fn configure_wsl_clone(&self, clone: &str) -> Done<()> {
+        let git = wsl::Distro::of(clone).and_then(|_| wsl::host_git());
+        let Some(git) = git else { return Ok(()) };
+        let helper = wsl::credential_helper(&git);
+        self.git(&["config", "credential.helper", &helper], clone).await?;
+        for key in ["user.name", "user.email"] {
+            let known = self.git(&["config", "--get", key], clone).await;
+            if known.is_ok_and(|value| !js_trim(&value).is_empty()) {
+                continue;
+            }
+            let git = git.clone();
+            if let Some(value) = blocking(move || wsl::host_git_config(&git, key)).await? {
+                self.git(&["config", key, &value], clone).await?;
+            }
+        }
+        Ok(())
     }
 
     /// Limits and disk state; the server adds whether hosting is on.
@@ -1695,7 +1703,7 @@ impl<H: Host + Send + Sync> Inner<H> {
     async fn ensure_clone(&self, location: &str, parsed: &ParsedRepoUrl) -> Done<String> {
         let clone = rules::clone_path(location, &parsed.url)?;
         let _lock = self.clone_locks.lock(&clone).await;
-        let network = network_options(parsed, &self.host).await?;
+        let network = self.network(parsed, location).await?;
         let fetch = ["fetch", "--quiet", "origin"];
         if !exists(&join(&clone, &["HEAD"])) {
             remove_tree(&clone).await?;
@@ -1712,6 +1720,7 @@ impl<H: Host + Send + Sync> Inner<H> {
             // remote-tracking refs instead so fetches never touch sandbox branches.
             let tracked = "+refs/heads/*:refs/remotes/origin/*";
             self.git(&["config", "remote.origin.fetch", tracked], &clone).await?;
+            self.configure_wsl_clone(&clone).await?;
             let key = join(&clone, &[rules::CLONE_KEY_FILE]);
             fs::write(&key, format!("{}\n", rules::key_of(parsed)))
                 .map_err(|e| node_error(&e, "open", Some(&key), None))?;
@@ -1882,7 +1891,7 @@ impl<H: Host + Send + Sync> Inner<H> {
         parsed: &ParsedRepoUrl,
     ) -> Done<()> {
         let Some(args) = submodule_update_args(checkout) else { return Ok(()) };
-        let mut options = match network_options(parsed, &self.host).await {
+        let mut options = match self.network(parsed, checkout).await {
             Ok(options) => options,
             Err(_) => Js::obj(vec![("network", Js::Bool(true))]),
         };
@@ -1915,7 +1924,7 @@ impl<H: Host + Send + Sync> Inner<H> {
                     continue;
                 }
                 make_dirs(&dirname(&to))?;
-                crate::skills::mirror::copy_entry(&join(&source.from, &[&name]), &to)?;
+                wsl::copy_entry(&join(&source.from, &[&name]), &to)?;
                 copied.push(name);
                 if copied.len() >= rules::MAX_COPIED {
                     break;
@@ -1954,7 +1963,6 @@ impl<H: Host + Send + Sync> Inner<H> {
             return Err(refuse(409, "The sandbox is not ready"));
         }
         let root = text(&record, "rootPath");
-        not_in_wsl(&root)?;
         let available = record.prop("available");
         let Some(entry) = items(&available).iter().find(matches) else {
             let names: Vec<String> =
@@ -2071,7 +2079,6 @@ impl<H: Host + Send + Sync> Inner<H> {
             return Err(refuse(409, "Only a parked sandbox can be restored"));
         }
         let root = text(&record, "rootPath");
-        not_in_wsl(&root)?;
         let placed = repos(&record).into_iter().map(|repo| {
             let path = join(&root, &[&text(&repo, "name")]);
             repo.spread(vec![("path", Js::Str(path))])
@@ -2186,7 +2193,6 @@ impl<H: Host + Send + Sync> Inner<H> {
             return Err(refuse(409, "Only a removed sandbox can be brought back"));
         }
         let root = text(&record, "rootPath");
-        not_in_wsl(&root)?;
         let location = dirname(&root);
         let branch = text(&record, "branch");
         let (local, remote) =

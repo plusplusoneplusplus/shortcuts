@@ -22,11 +22,11 @@ export function RemoteSectionError({ error, onRetry, className }: {
     };
     return (
         <div role="alert" data-testid="projects-section-error" data-outdated={error.outdated ? 'true' : undefined}
-            className={`flex items-start gap-2 text-[12px] text-[#a1260d] dark:text-[#f48771] ${className ?? ''}`}>
+            className={`flex items-start gap-2 text-[12px] text-[#a1260d] dark:text-danger-dark ${className ?? ''}`}>
             <span className="min-w-0 flex-1 break-words">{error.message}</span>
             {onRetry && (
                 <button type="button" onClick={() => { void retry(); }} disabled={retrying} data-testid="projects-section-retry"
-                    className="shrink-0 rounded px-1.5 text-[#5b4bdb] hover:underline disabled:opacity-60 dark:text-[#8577f5]">
+                    className="shrink-0 rounded px-1.5 text-accent hover:underline disabled:opacity-60 dark:text-accent-dark">
                     {retrying ? tr('projects.retrying') : tr('common.retry')}
                 </button>
             )}

@@ -1,6 +1,7 @@
 //! The deterministic candidate prefilter (`prefilterDreamCandidate`), source
 //! range validation and the dedup fingerprint.
 
+pub(crate) use coc_base::js_text::is_js_space;
 use sha2::{Digest, Sha256};
 use unicode_normalization::UnicodeNormalization;
 
@@ -24,26 +25,6 @@ pub fn is_dream_category(value: Option<&Json>) -> bool {
 
 pub fn is_dream_status(value: &str) -> bool {
     DREAM_CARD_STATUSES.contains(&value)
-}
-
-/// JavaScript `\s`.
-pub(crate) fn is_js_space(c: char) -> bool {
-    matches!(
-        c,
-        '\t' | '\n'
-            | '\u{0B}'
-            | '\u{0C}'
-            | '\r'
-            | ' '
-            | '\u{A0}'
-            | '\u{1680}'
-            | '\u{2028}'
-            | '\u{2029}'
-            | '\u{202F}'
-            | '\u{205F}'
-            | '\u{3000}'
-            | '\u{FEFF}'
-    ) || ('\u{2000}'..='\u{200A}').contains(&c)
 }
 
 /// `normalizeSourceRanges`: valid ranges as `{ processId, startTurnIndex,

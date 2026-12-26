@@ -235,7 +235,7 @@ export function NoteChatPanel({ workspaceId, notePath, noteTitle, onClose, onBef
             : tr('notes.askAboutYourNotesOneChat');
 
     return (
-        <div className="flex flex-col bg-[#f8f8f8] dark:bg-[#1e1e1e] overflow-hidden h-full w-full"
+        <div className="flex flex-col bg-[#f8f8f8] dark:bg-page-dark overflow-hidden h-full w-full"
              data-testid="note-chat-panel">
 
             {/* Single compact header — shown in both empty and active conversation states */}
@@ -260,7 +260,7 @@ export function NoteChatPanel({ workspaceId, notePath, noteTitle, onClose, onBef
             {!taskId && (
                 noNoteSelected ? (
                     <div className="flex-1 flex items-center justify-center">
-                        <div className="text-center text-[#848484]">
+                        <div className="text-center text-ink-faint">
                             <div className="text-3xl mb-2">📝</div>
                             <div className="text-sm font-medium mb-1">{tr('notes.noNoteSelected')}</div>
                             <div className="text-xs">{tr('notes.selectANoteToStartChatting')}</div>
@@ -312,15 +312,15 @@ export function NoteChatPanel({ workspaceId, notePath, noteTitle, onClose, onBef
                     )}
                     {pendingSwitchNotePath && (
                         <div
-                            className="border-b border-[#e0e0e0] bg-[#f3f3f3] px-3 py-1 dark:border-[#3c3c3c] dark:bg-[#252526]"
+                            className="border-b border-line bg-panel px-3 py-1 dark:border-line-dark dark:bg-panel-dark"
                             data-testid="note-switch-divider"
                         >
-                            <div className="truncate text-[10px] text-[#848484]" title={pendingSwitchNotePath}>
-                                <Tr k="notes.nowViewingPopIncludedWithYour" vars={{ pop: pendingSwitchNotePath.split('/').pop()?.replace(/\.md$/, '') ?? pendingSwitchNotePath }} tags={{ span: <span aria-hidden="true" />, span2: <span className="font-medium text-[#1e1e1e] dark:text-[#cccccc]" /> }} /></div>
+                            <div className="truncate text-[10px] text-ink-faint" title={pendingSwitchNotePath}>
+                                <Tr k="notes.nowViewingPopIncludedWithYour" vars={{ pop: pendingSwitchNotePath.split('/').pop()?.replace(/\.md$/, '') ?? pendingSwitchNotePath }} tags={{ span: <span aria-hidden="true" />, span2: <span className="font-medium text-ink dark:text-ink-dark" /> }} /></div>
                         </div>
                     )}
                     {references && references.length > 0 && (
-                        <div className="px-3 pt-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
+                        <div className="px-3 pt-2 border-b border-line dark:border-line-dark">
                             <NoteReferenceChips
                                 references={references}
                                 onRemove={onRemoveReference ?? (() => {})}

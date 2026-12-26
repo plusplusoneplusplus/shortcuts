@@ -85,40 +85,40 @@ export function TasksSettingsSection({ workspaceId }: TasksSettingsSectionProps)
     const canAdd = newInput.trim().length > 0 && !folderPaths.includes(newInput.trim());
 
     if (loading) {
-        return <div className="text-xs text-[#848484]" data-testid="tasks-settings-loading">{tr('common.loading')}</div>;
+        return <div className="text-xs text-ink-faint" data-testid="tasks-settings-loading">{tr('common.loading')}</div>;
     }
 
     return (
         <div data-testid="tasks-settings-section">
             {/* Primary folder (read-only) */}
             <div className="mb-4">
-                <div className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc] mb-1.5">{tr('repoSettings.primaryFolder')}</div>
+                <div className="text-xs font-medium text-ink dark:text-ink-dark mb-1.5">{tr('repoSettings.primaryFolder')}</div>
                 <div
-                    className="flex items-center gap-2 px-2 py-1.5 text-xs font-mono text-[#1e1e1e] dark:text-[#cccccc] opacity-60 border border-[#e0e0e0] dark:border-[#3c3c3c] rounded bg-[#f5f5f5] dark:bg-[#252526]"
+                    className="flex items-center gap-2 px-2 py-1.5 text-xs font-mono text-ink dark:text-ink-dark opacity-60 border border-line dark:border-line-dark rounded bg-[#f5f5f5] dark:bg-panel-dark"
                     data-testid="primary-folder"
                 >
                     <span>📁</span>
                     <span className="flex-1 truncate">{primaryPath}</span>
-                    <span className="text-[10px] bg-[#f0f0f0] dark:bg-[#3c3c3c] text-[#848484] rounded px-1 ml-1">{tr('repoSettings.default')}</span>
+                    <span className="text-[10px] bg-hover-soft dark:bg-line-dark text-ink-faint rounded px-1 ml-1">{tr('repoSettings.default')}</span>
                 </div>
             </div>
 
             <div className="mb-4">
-                <div className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc] mb-1.5">{tr('repoSettings.additionalFolders')}</div>
+                <div className="text-xs font-medium text-ink dark:text-ink-dark mb-1.5">{tr('repoSettings.additionalFolders')}</div>
                 {folderPaths.length === 0 ? (
-                    <div className="text-xs text-[#848484] mb-2" data-testid="no-extra-folders">{tr('repoSettings.noAdditionalFoldersConfigured')}</div>
+                    <div className="text-xs text-ink-faint mb-2" data-testid="no-extra-folders">{tr('repoSettings.noAdditionalFoldersConfigured')}</div>
                 ) : (
                     <div className="flex flex-col gap-1.5 mb-2">
                         {folderPaths.map(fp => (
                             <div
                                 key={fp}
-                                className="flex items-center gap-2 px-2 py-1.5 text-xs font-mono text-[#1e1e1e] dark:text-[#cccccc] border border-[#e0e0e0] dark:border-[#3c3c3c] rounded bg-white dark:bg-[#1e1e1e]"
+                                className="flex items-center gap-2 px-2 py-1.5 text-xs font-mono text-ink dark:text-ink-dark border border-line dark:border-line-dark rounded bg-white dark:bg-page-dark"
                                 data-testid="extra-folder"
                             >
                                 <span>📁</span>
                                 <span className="flex-1 truncate">{fp}</span>
                                 {defaultPaths.includes(fp) && (
-                                    <span className="text-[10px] bg-[#f0f0f0] dark:bg-[#3c3c3c] text-[#848484] rounded px-1" data-testid="default-badge">{tr('repoSettings.default')}</span>
+                                    <span className="text-[10px] bg-hover-soft dark:bg-line-dark text-ink-faint rounded px-1" data-testid="default-badge">{tr('repoSettings.default')}</span>
                                 )}
                                 <button
                                     className="text-[#cc3333] hover:text-red-700 text-xs px-1"
@@ -141,15 +141,15 @@ export function TasksSettingsSection({ workspaceId }: TasksSettingsSectionProps)
                     onChange={e => setNewInput(e.target.value)}
                     onKeyDown={handleKeyDown}
                     placeholder="/enter/a/path"
-                    className="flex-1 text-xs font-mono border border-[#e0e0e0] dark:border-[#3c3c3c] rounded px-2 py-1 bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] placeholder-[#999]"
+                    className="flex-1 text-xs font-mono border border-line dark:border-line-dark rounded px-2 py-1 bg-white dark:bg-page-dark text-ink dark:text-ink-dark placeholder-[#999]"
                     disabled={saving}
                     data-testid="new-folder-input"
                 />
                 <button
                     className={`text-xs px-2 py-1 rounded border ${
                         canAdd && !saving
-                            ? 'border-[#5b4bdb] text-[#5b4bdb] hover:bg-[#5b4bdb] hover:text-white cursor-pointer'
-                            : 'border-[#e0e0e0] text-[#999] cursor-not-allowed'
+                            ? 'border-accent text-accent hover:bg-accent hover:text-white cursor-pointer'
+                            : 'border-line text-[#999] cursor-not-allowed'
                     }`}
                     disabled={!canAdd || saving}
                     onClick={handleAdd}
@@ -158,7 +158,7 @@ export function TasksSettingsSection({ workspaceId }: TasksSettingsSectionProps)
             </div>
 
             {/* Inline help text */}
-            <div className="text-[10px] text-[#848484] mt-2">
+            <div className="text-[10px] text-ink-faint mt-2">
                 {tr('repoSettings.changesSaveAutomaticallyWhenYouClick')}
             </div>
 

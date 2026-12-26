@@ -92,7 +92,7 @@ export function RowMenuButton({ items, onSelect, name, placement = 'row', button
         <>
             <button ref={buttonRef} type="button" onClick={toggle} aria-label={trigger?.label ?? tr('projects.moreActionsForName', { name })} aria-haspopup="menu" aria-expanded={open}
                 title={trigger ? trigger.label : tr('common.more')} data-testid={buttonTestId}
-                className={trigger ? cn(trigger.className, open && 'bg-[#dcdcdc] dark:bg-[#3a3a3a]') : cn('pointer-events-auto flex items-center justify-center rounded text-[#616161] hover:bg-[#dcdcdc] dark:text-[#a0a0a0] dark:hover:bg-[#3a3a3a]',
+                className={trigger ? cn(trigger.className, open && 'bg-[#dcdcdc] dark:bg-[#3a3a3a]') : cn('pointer-events-auto flex items-center justify-center rounded text-ink-soft hover:bg-[#dcdcdc] dark:text-ink-dark-soft dark:hover:bg-[#3a3a3a]',
                     placement === 'header' ? 'h-7 w-7 flex-none' : cn('absolute right-1 top-1/2 h-6 w-6 -translate-y-1/2 focus-visible:pointer-events-auto focus-visible:opacity-100 [@media(hover:none)]:h-9 [@media(hover:none)]:w-9 [@media(pointer:coarse)]:h-9 [@media(pointer:coarse)]:w-9', revealClassName),
                     open ? 'pointer-events-auto bg-[#dcdcdc] opacity-100 dark:bg-[#3a3a3a]' : placement === 'row' && '[@media(hover:hover)_and_(pointer:fine)]:pointer-events-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0')}>
                 {trigger ? trigger.content : <svg aria-hidden="true" width={placement === 'header' ? 16 : 14} height={placement === 'header' ? 16 : 14} viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="12.5" cy="8" r="1.3" /></svg>}
@@ -100,14 +100,14 @@ export function RowMenuButton({ items, onSelect, name, placement = 'row', button
             {open && (
                 <div ref={menuRef} role="menu" aria-label={tr('projects.nameActions', { name })} data-testid={menuTestId}
                     style={{ position: 'fixed', top: pos.top, left: pos.left, width: MENU_WIDTH }}
-                    className="pointer-events-auto z-[1002] rounded-[10px] border border-[#d0d0d0] bg-white p-1 shadow-xl dark:border-[#3c3c3c] dark:bg-[#252526]">
+                    className="pointer-events-auto z-[1002] rounded-[10px] border border-line-strong bg-white p-1 shadow-xl dark:border-line-dark dark:bg-panel-dark">
                     {items.map(item => (
                         <div key={item.id}>
-                            {item.separatorBefore && <div className="mx-1.5 my-1 h-px bg-[#e0e0e0] dark:bg-[#3c3c3c]" />}
+                            {item.separatorBefore && <div className="mx-1.5 my-1 h-px bg-line dark:bg-line-dark" />}
                             <button type="button" role="menuitem" onClick={event => { event.stopPropagation(); run(item.id); }} data-testid={`${itemTestIdPrefix}${item.id}`}
-                                className={cn('flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[13px] outline-none hover:bg-[#e8e8e8] focus:bg-[#e8e8e8] dark:hover:bg-[#37373d] dark:focus:bg-[#37373d]',
-                                    item.danger ? 'text-[#dc2626] dark:text-[#f08080]' : 'text-[#1e1e1e] dark:text-[#cccccc]')}>
-                                <span className="flex min-w-0 items-center gap-2">{item.icon && <span aria-hidden="true" className="flex-none text-[#616161] dark:text-[#a0a0a0]">{item.icon}</span>}<span className="truncate">{item.label}</span></span>
+                                className={cn('flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[13px] outline-none hover:bg-hover focus:bg-hover dark:hover:bg-[#37373d] dark:focus:bg-[#37373d]',
+                                    item.danger ? 'text-[#dc2626] dark:text-[#f08080]' : 'text-ink dark:text-ink-dark')}>
+                                <span className="flex min-w-0 items-center gap-2">{item.icon && <span aria-hidden="true" className="flex-none text-ink-soft dark:text-ink-dark-soft">{item.icon}</span>}<span className="truncate">{item.label}</span></span>
                                 {item.key && <span aria-hidden="true" className="text-[11.5px] text-[#8a8a8a]">{item.key === 'Backspace' ? '⌫' : item.key.toUpperCase()}</span>}
                             </button>
                         </div>

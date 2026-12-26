@@ -82,8 +82,8 @@ const NO_REPO_ATTRIBUTION: ReadonlyMap<string, string> = new Map();
 const NO_REPO_CANDIDATES: readonly ResolvableWorkspace[] = [];
 
 const headerBtnClass =
-    'shrink-0 flex items-center justify-center w-7 h-7 rounded text-[#848484] ' +
-    'hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]';
+    'shrink-0 flex items-center justify-center w-7 h-7 rounded text-ink-faint ' +
+    'hover:text-ink dark:hover:text-ink-dark hover:bg-black/[0.06] dark:hover:bg-white/[0.08]';
 
 function CopyIcon() {
     return (
@@ -209,7 +209,7 @@ function SourceCanvasFileSwitcher({
             <button
                 ref={triggerRef}
                 type="button"
-                className="min-w-0 max-w-full flex items-baseline gap-1.5 rounded px-1 -mx-1 text-left select-text hover:bg-black/[0.06] dark:hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50"
+                className="min-w-0 max-w-full flex items-baseline gap-1.5 rounded px-1 -mx-1 text-left select-text hover:bg-black/[0.06] dark:hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
                 data-testid="source-canvas-file-switcher-trigger"
                 aria-haspopup="listbox"
                 aria-expanded={open}
@@ -223,26 +223,26 @@ function SourceCanvasFileSwitcher({
                 onKeyDown={handleTriggerKeyDown}
             >
                 <span
-                    className="text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc] shrink-0 select-text"
+                    className="text-xs font-semibold text-ink dark:text-ink-dark shrink-0 select-text"
                     data-testid="source-canvas-filename"
                 >
                     {activeName}
                 </span>
                 <span
-                    className="text-[11px] text-[#848484] truncate min-w-0 text-left select-text"
+                    className="text-[11px] text-ink-faint truncate min-w-0 text-left select-text"
                     dir="rtl"
                     title={fileRef.fullPath}
                     data-testid="source-canvas-path"
                 >
                     <bdi>{activePath}</bdi>
                 </span>
-                <span className="text-[10px] text-[#848484] shrink-0" aria-hidden="true">
+                <span className="text-[10px] text-ink-faint shrink-0" aria-hidden="true">
                     {open ? '▴' : '▾'}
                 </span>
             </button>
             {open && (
                 <div
-                    className="absolute left-0 top-full mt-1 z-50 min-w-[220px] max-w-[min(420px,calc(100vw-2rem))] rounded border border-[#e0e0e0] dark:border-[#474749] bg-white dark:bg-[#252526] shadow-lg py-1"
+                    className="absolute left-0 top-full mt-1 z-50 min-w-[220px] max-w-[min(420px,calc(100vw-2rem))] rounded border border-line dark:border-[#474749] bg-white dark:bg-panel-dark shadow-lg py-1"
                     role="listbox"
                     aria-label={tr('chat.conversationSourceFiles')}
                     data-testid="source-canvas-file-switcher-menu"
@@ -251,7 +251,7 @@ function SourceCanvasFileSwitcher({
                         <div key={group.wsId ?? '__unresolved__'} role="presentation">
                             {showRepoHeaders && (
                                 <div
-                                    className="flex items-center gap-1.5 px-2 pt-2 pb-1 text-[10px] uppercase tracking-wide text-[#848484] border-t border-[#e0e0e0] dark:border-[#3c3c3c] first:border-t-0"
+                                    className="flex items-center gap-1.5 px-2 pt-2 pb-1 text-[10px] uppercase tracking-wide text-ink-faint border-t border-line dark:border-line-dark first:border-t-0"
                                     data-testid={`source-canvas-file-group-${group.wsId ?? 'unresolved'}`}
                                     data-repo-color={group.color}
                                 >
@@ -282,8 +282,8 @@ function SourceCanvasFileSwitcher({
                                         aria-selected={selected}
                                         className={`w-full flex items-center gap-2 px-2 py-1.5 text-left text-xs select-text ${
                                             selected
-                                                ? 'bg-[#f3f3f3] dark:bg-[#2a2d2e] text-[#1e1e1e] dark:text-[#cccccc]'
-                                                : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e]'
+                                                ? 'bg-panel dark:bg-hover-dark text-ink dark:text-ink-dark'
+                                                : 'text-ink dark:text-ink-dark hover:bg-panel dark:hover:bg-hover-dark'
                                         }`}
                                         style={selected && showRepoHeaders
                                             ? { boxShadow: `inset 2px 0 0 ${group.color}` }
@@ -301,10 +301,10 @@ function SourceCanvasFileSwitcher({
                                     >
                                         <span className="min-w-0 flex-1 select-text">
                                             <span className="block font-medium truncate">{basename(sourcePath)}</span>
-                                            <span className="block text-[11px] text-[#848484] truncate">{sourcePath}</span>
+                                            <span className="block text-[11px] text-ink-faint truncate">{sourcePath}</span>
                                         </span>
                                         {selected && (
-                                            <span className="shrink-0 text-[#5b4bdb] dark:text-[#8577f5]" aria-label={tr('chat.activeFile')}>
+                                            <span className="shrink-0 text-accent dark:text-accent-dark" aria-label={tr('chat.activeFile')}>
                                                 ✓
                                             </span>
                                         )}
@@ -418,16 +418,16 @@ export function SourceCanvasPanel({
 
     return (
         <div
-            className="flex flex-col h-full min-h-0 overflow-hidden bg-white dark:bg-[#1e1e1e]"
+            className="flex flex-col h-full min-h-0 overflow-hidden bg-white dark:bg-page-dark"
             data-testid="source-canvas-panel"
             data-ws-id={wsId ?? fileRef.wsId}
             data-source-file={content?.resolvedPath || fileRef.fullPath}
         >
-            <div className="px-3 py-1 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f8f8f8] dark:bg-[#252526] flex items-center justify-between gap-2">
+            <div className="px-3 py-1 border-b border-line dark:border-line-dark bg-[#f8f8f8] dark:bg-panel-dark flex items-center justify-between gap-2">
                 <div className="min-w-0 flex items-center gap-1.5">
                 {repoChip && (
                     <span
-                        className="shrink-0 max-w-[45%] flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-[#616161] dark:text-[#a6a6a6] bg-black/[0.05] dark:bg-white/[0.08]"
+                        className="shrink-0 max-w-[45%] flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-ink-soft dark:text-[#a6a6a6] bg-black/[0.05] dark:bg-white/[0.08]"
                         data-testid="source-canvas-repo-chip"
                         data-repo-ws-id={repoChip.wsId}
                         data-repo-color={repoChip.color}
@@ -458,7 +458,7 @@ export function SourceCanvasPanel({
                         data-testid="source-canvas-header-titles"
                     >
                         <span
-                            className="text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc] shrink-0"
+                            className="text-xs font-semibold text-ink dark:text-ink-dark shrink-0"
                             data-testid="source-canvas-filename"
                         >
                             {fileName}
@@ -466,7 +466,7 @@ export function SourceCanvasPanel({
                         {/* Truncate from the FRONT (dir=rtl) so the low-signal `packages/coc/src/...` prefix is
                             dropped and the meaningful tail (parent folders + file) stays visible. */}
                         <span
-                            className="text-[11px] text-[#848484] truncate min-w-0 text-left"
+                            className="text-[11px] text-ink-faint truncate min-w-0 text-left"
                             dir="rtl"
                             title={effectiveFullPath}
                             data-testid="source-canvas-path"
@@ -544,7 +544,7 @@ export function SourceCanvasPanel({
                         success rendering (markdown vs the Monaco viewer). */}
                     {(!content || content.status === 'loading') && (
                         <div
-                            className="flex items-center gap-2 p-4 text-xs text-[#848484]"
+                            className="flex items-center gap-2 p-4 text-xs text-ink-faint"
                             data-testid="source-canvas-loading"
                         >
                             <Spinner size="sm" />{' '}{tr('chat.loadingFileName', { fileName })}
@@ -553,13 +553,13 @@ export function SourceCanvasPanel({
                     {content && content.status === 'error' && (
                         <div className="p-4 text-xs" data-testid="source-canvas-error">
                             <div
-                                className="font-medium text-[#cc4444] dark:text-[#f48771]"
+                                className="font-medium text-[#cc4444] dark:text-danger-dark"
                                 data-testid="source-canvas-error-msg"
                             >
                                 {tr('chat.couldntLoadResolvedPath', { resolvedPath: content.resolvedPath || path })}
                             </div>
                             {content.error && (
-                                <div className="mt-1 text-[#848484]">{content.error}</div>
+                                <div className="mt-1 text-ink-faint">{content.error}</div>
                             )}
                         </div>
                     )}

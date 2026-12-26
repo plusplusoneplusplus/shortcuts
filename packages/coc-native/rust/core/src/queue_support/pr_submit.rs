@@ -2,6 +2,8 @@
 //! submit the exact commit range, and the parser for the
 //! `PR_SUBMIT_RESULT` JSON block it must end with.
 
+use coc_base::js_text::is_js_space;
+
 use super::js_trim;
 use crate::transcripts::json::Json;
 
@@ -133,10 +135,6 @@ pub fn extract(response: &str) -> Extracted {
         Some(raw) => Extracted::Raw(raw),
         None => Extracted::NoJson,
     }
-}
-
-fn is_js_space(c: char) -> bool {
-    js_trim(c.encode_utf8(&mut [0; 4])).is_empty()
 }
 
 /// `/```json\s*\n([\s\S]*?)\n```/m.exec(text)` group 1, trimmed.
