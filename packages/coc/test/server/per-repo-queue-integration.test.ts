@@ -254,29 +254,26 @@ describe('Per-Repo Queue Integration', () => {
             // Register workspaces
             await postJSON(`${baseUrl}/api/workspaces`, { id: 'ws-clear-a', name: 'ws-clear-a', rootPath: '/repo-clear-a' });
             await postJSON(`${baseUrl}/api/workspaces`, { id: 'ws-clear-b', name: 'ws-clear-b', rootPath: '/repo-clear-b' });
-            // Or a task can end before its repo is asked for.
+
+            // Paused, so that every task is still queued when counted: a task
+            // that ran and finished first was not there to count (Windows).
             await postJSON(`${baseUrl}/api/queue/pause`, {});
+            try {
+                await postJSON(`${baseUrl}/api/queue`, makeTask('/repo-clear-a'));
+                await postJSON(`${baseUrl}/api/queue`, makeTask('/repo-clear-a'));
+                await postJSON(`${baseUrl}/api/queue`, makeTask('/repo-clear-b'));
 
-            await postJSON(`${baseUrl}/api/queue`, makeTask('/repo-clear-a'));
-            await postJSON(`${baseUrl}/api/queue`, makeTask('/repo-clear-a'));
-            await postJSON(`${baseUrl}/api/queue`, makeTask('/repo-clear-b'));
+                const queued = async (repoId: string) => JSON.parse((await request(`${baseUrl}/api/queue?repoId=${repoId}`)).body).queued.length;
+                expect([await queued('ws-clear-a'), await queued('ws-clear-b')]).toEqual([2, 1]);
 
-            // Verify tasks exist per repo
-            const beforeA = await request(`${baseUrl}/api/queue?repoId=ws-clear-a`);
-            const beforeB = await request(`${baseUrl}/api/queue?repoId=ws-clear-b`);
-            const beforeABody = JSON.parse(beforeA.body);
-            const beforeBBody = JSON.parse(beforeB.body);
-            expect(beforeABody.queued.length + beforeABody.running.length + beforeBBody.queued.length + beforeBBody.running.length).toBeGreaterThanOrEqual(2);
+                // Clear all queued tasks
+                const clearRes = await request(`${baseUrl}/api/queue`, { method: 'DELETE' });
+                expect(clearRes.status).toBe(200);
 
-            // Clear all queued tasks
-            const clearRes = await request(`${baseUrl}/api/queue`, { method: 'DELETE' });
-            expect(clearRes.status).toBe(200);
-
-            // Verify queue is empty (running tasks may still be there)
-            const afterA = await request(`${baseUrl}/api/queue?repoId=ws-clear-a`);
-            const afterBody = JSON.parse(afterA.body);
-            expect(afterBody.queued.length).toBe(0);
-            await postJSON(`${baseUrl}/api/queue/resume`, {});
+                expect([await queued('ws-clear-a'), await queued('ws-clear-b')]).toEqual([0, 0]);
+            } finally {
+                await postJSON(`${baseUrl}/api/queue/resume`, {});
+            }
         });
 
         it('should cancel a specific task without affecting other repos', async () => {

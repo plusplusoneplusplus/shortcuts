@@ -241,21 +241,13 @@ impl OwnCanvases {
             };
             let canvas = crate::kusto::to_js(&canvas);
             let Js::Str(chat) = canvas.prop("processId") else { return };
-            let mut update = vec![
+            let update = Js::obj(vec![
                 ("canvasId", canvas.prop("id")),
                 ("canvasType", canvas.prop("type")),
                 ("title", canvas.prop("title")),
                 ("revision", canvas.prop("revision")),
-                ("editor", Js::str(editor)),
-            ];
-            if refresh {
-                update.push(("refreshOnly", Js::Bool(true)));
-            }
-            let event = Js::obj(vec![
-                ("type", Js::str("canvas-updated")),
-                ("canvasUpdate", Js::obj(update)),
             ]);
-            this.0.chats.live_turns().tell(&chat, event);
+            this.0.chats.live_turns().canvas_updated(&chat, &update, editor, refresh);
         });
     }
 

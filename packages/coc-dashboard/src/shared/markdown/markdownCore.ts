@@ -10,7 +10,7 @@
  *  - `renderSafeMarkdown` (text CoC did not write: Ask User questions, PR descriptions) — every URL sanitized, plain
  *    code; raw HTML escaped, or reduced to the safe subset for PR descriptions.
  */
-import { Marked, type Token, type Tokens } from 'marked';
+import { Marked, type Lexer, type MarkedExtension, type Token, type Tokens } from 'marked';
 import { mathMarkedExtension } from '@plusplusoneplusplus/tiptap-kit/math';
 import { escapeHtmlText as escapeHtml } from '@plusplusoneplusplus/tiptap-kit/html';
 import { htmlLineBreakMarkedExtension } from '../htmlLineBreaks';
@@ -184,6 +184,58 @@ function htmlOptions(flavor: MarkdownFlavor): SanitizeHtmlOptions {
     return { urlPolicy: (url, kind) => safeUrl(flavor, url, kind) };
 }
 
+/** Cache delimiter searches within one inline source, never across nested sources or parses. */
+function cachedMathExtension(): MarkedExtension {
+    type Search = { end?: number };
+    const searches = new WeakMap<Lexer, () => Search>();
+    function searchFor(lexer: Lexer): Search {
+        let current = searches.get(lexer);
+        if (!current) {
+            let search: Search = {};
+            current = () => search;
+            searches.set(lexer, current);
+            const inlineTokens = lexer.inlineTokens;
+            // Marked consumes suffixes inside inlineTokens, but recursively calls it with
+            // unrelated strings for emphasis and links. Give each call its own cache.
+            lexer.inlineTokens = function (...args) {
+                const parent = search;
+                search = {};
+                try {
+                    return inlineTokens.apply(this, args);
+                } finally {
+                    search = parent;
+                }
+            };
+        }
+        return current();
+    }
+    return {
+        ...mathMarkedExtension,
+        extensions: mathMarkedExtension.extensions?.map(extension => {
+            if (!('level' in extension) || extension.level !== 'inline' || !extension.start) return extension;
+            return {
+                ...extension,
+                tokenizer(this: { lexer: Lexer }, source: string, tokens: Token[]) {
+                    // Initialize before built-in tokenizers can recurse into bold or links,
+                    // even when the first start hint is requested inside that nested text.
+                    searchFor(this.lexer);
+                    return extension.tokenizer?.call(this, source, tokens);
+                },
+                start(this: { lexer: Lexer }, source: string) {
+                    const search = searchFor(this.lexer);
+                    if (search.end === undefined || source.length < search.end) {
+                        // A conservative start hint: the unchanged tokenizer decides whether a
+                        // delimiter is escaped, a price, or a real formula. Zero means none left.
+                        const index = source.search(/\$|\\[([]/);
+                        search.end = index < 0 ? 0 : source.length - index;
+                    }
+                    return search.end === 0 ? undefined : source.length - search.end;
+                },
+            };
+        }),
+    };
+}
+
 /** A `marked` instance for one flavor. */
 export function createMarkdown(flavor: MarkdownFlavor): Marked {
     const inert = flavor.inert === true;
@@ -297,7 +349,7 @@ export function createMarkdown(flavor: MarkdownFlavor): Marked {
                 return `<img data-local-path="${escapeAttr(url)}" alt="${alt}"${titleAttr} class="chat-inline-image">`;
             },
         },
-    }).use(mathMarkedExtension, htmlLineBreakMarkedExtension);
+    }).use(cachedMathExtension(), htmlLineBreakMarkedExtension);
 
     if (flavor.safeHtml && !inert) marked.use({ walkTokens: dropHiddenInlineContent });
 

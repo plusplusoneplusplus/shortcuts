@@ -83,6 +83,7 @@ describe('CanvasPanel on a remote workspace', () => {
     const originalRangeRects = Object.getOwnPropertyDescriptor(Range.prototype, 'getClientRects');
     beforeEach(() => {
         vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () {
+            if (this.hasAttribute('data-narrow')) return new DOMRect(0, 0, 800, 40); // the header sees a wide panel
             return this.getAttribute('role') === 'group' ? new DOMRect(0, 0, 230, 28) : new DOMRect(0, 0, 300, 240);
         });
         Object.defineProperty(Range.prototype, 'getClientRects', { configurable: true, value: () => [new DOMRect(40, 50, 35, 16)] });
