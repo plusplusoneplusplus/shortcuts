@@ -151,7 +151,7 @@ pub fn member_candidates(
 }
 
 fn is_within(target: &str, base: &str) -> bool {
-    Host::current().is_within_directory(target, base)
+    super::is_within(target, base)
 }
 
 fn realpath(path: &str) -> io::Result<String> {
