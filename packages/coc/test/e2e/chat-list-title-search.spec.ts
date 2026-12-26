@@ -89,11 +89,12 @@ test.describe('Chat list search — titles and messages', () => {
         await expect(page.locator('[data-testid="queue-search-count"]')).toHaveText('1');
 
         // Both: the title match first and once, though its message matches too; then the other chat's message.
+        // The count is every match: one title and two messages.
         await searchFor(page, 'pelicanport');
         await expect(results(page)).toHaveCount(2, { timeout: 10_000 });
         await expect(results(page).nth(0)).toHaveAttribute('data-task-id', 'ts-both-title');
         await expect(results(page).nth(1)).toHaveAttribute('data-task-id', 'ts-both-message');
-        await expect(page.locator('[data-testid="queue-search-count"]')).toHaveText('2');
+        await expect(page.locator('[data-testid="queue-search-count"]')).toHaveText('3');
 
         // Nothing.
         await searchFor(page, 'nonexistentword');

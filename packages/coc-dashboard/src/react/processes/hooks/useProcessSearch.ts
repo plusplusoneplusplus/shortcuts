@@ -2,7 +2,8 @@
  * useProcessSearch — server-side FTS5 search with debouncing and AbortController.
  * Only triggers when query >= 2 characters; cancels in-flight requests on query change.
  * The full-text search finds only messages, so the first page also asks for the chats whose title has the query
- * and puts them first.
+ * and puts them first. The count is every match: each title match plus each message match. "Load more" pages the
+ * messages only; the title matches all come with the first page.
  */
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
@@ -70,12 +71,6 @@ export function mergeTitleMatches(titles: ProcessSearchResult[], messages: Proce
     return [...titles, ...messages.filter(m => !ids.has(m.processId))];
 }
 
-/** Title matches the messages' count leaves out: those of chats with no message on the first page. */
-export function extraTitleMatches(titles: ProcessSearchResult[], firstPage: ProcessSearchResult[]): number {
-    const ids = new Set(firstPage.map(m => m.processId));
-    return titles.filter(t => !ids.has(t.processId)).length;
-}
-
 export function useProcessSearch(
     query: string,
     options: UseProcessSearchOptions = {},
@@ -92,7 +87,6 @@ export function useProcessSearch(
     const [titles, setTitles] = useState<ProcessSearchResult[]>([]);
     const [messages, setMessages] = useState<ProcessSearchResult[]>([]);
     const [messagesTotal, setMessagesTotal] = useState(0);
-    const [titlesExtra, setTitlesExtra] = useState(0);
     const [loading, setLoading] = useState(false);
     const [loadingMore, setLoadingMore] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -119,13 +113,11 @@ export function useProcessSearch(
     }, [client, workspace, statusFilter, typeFilter, limit]);
 
     // A title search has no status or type filter, so a filtered search finds messages only. A failed title search
-    // leaves the message matches.
+    // fails the search, like a failed message search.
     const findTitles = useCallback(async (q: string, signal: AbortSignal): Promise<ProcessSearchResult[]> => {
         if ((statusFilter && statusFilter !== '__all') || typeFilter) return [];
-        return chatReads(client).searchTitles({
-            q, ...(workspace && workspace !== '__all' ? { workspace } : {}), limit,
-        }, { signal }).catch(() => []);
-    }, [client, workspace, statusFilter, typeFilter, limit]);
+        return chatReads(client).searchTitles({ q, ...(workspace && workspace !== '__all' ? { workspace } : {}) }, { signal });
+    }, [client, workspace, statusFilter, typeFilter]);
 
     useEffect(() => {
         // Clear debounce on every query/filter change
@@ -141,7 +133,6 @@ export function useProcessSearch(
             setTitles([]);
             setMessages([]);
             setMessagesTotal(0);
-            setTitlesExtra(0);
             setLoading(false);
             setError(null);
             return;
@@ -161,7 +152,6 @@ export function useProcessSearch(
                         setTitles(found);
                         setMessages(data.results);
                         setMessagesTotal(data.total);
-                        setTitlesExtra(extraTitleMatches(found, data.results));
                         setError(null);
                         setLoading(false);
                     }
@@ -171,7 +161,6 @@ export function useProcessSearch(
                         setTitles([]);
                         setMessages([]);
                         setMessagesTotal(0);
-                        setTitlesExtra(0);
                         setError(getSearchErrorMessage(err));
                         setLoading(false);
                     }
@@ -212,7 +201,7 @@ export function useProcessSearch(
     }, []);
 
     const results = useMemo(() => mergeTitleMatches(titles, messages), [titles, messages]);
-    const total = messagesTotal + titlesExtra;
+    const total = messagesTotal + titles.length;
     const hasMore = messages.length < messagesTotal;
 
     return { results, total, loading, error, hasMore, loadMore, loadingMore };

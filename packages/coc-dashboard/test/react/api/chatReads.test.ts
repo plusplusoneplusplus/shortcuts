@@ -110,7 +110,8 @@ describe('chatReads on ChatService', () => {
             : json({}, 501)));
         const found = await reads().searchTitles({ q: 'Unique3', workspace: 'ws' });
         const asked = calls('SearchChats')[0];
-        expect(asked).toMatchObject({ query: 'Unique3', projectId: 'ws', limit: 50 });
+        // The per-chat search's most: it has no offset to page the rest.
+        expect(asked).toMatchObject({ query: 'Unique3', projectId: 'ws', limit: 100 });
         expect(asked.messagesOnly).toBeUndefined();
         expect(found).toEqual([{
             processId: 't', role: '', snippet: '', rank: 0, processTitle: 'Fix Unique3 export', promptPreview: '',
