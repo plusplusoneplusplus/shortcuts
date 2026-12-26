@@ -822,9 +822,7 @@ async fn network_operations_use_the_repos_account_or_fail() {
     let script = format!(
         "#!/bin/sh\ngit config --get http.https://github.com/.extraheader >> '{log}' || echo none >> '{log}'\nprintf 'protocol=https\\nhost=github.com\\n\\n' | git credential fill >/dev/null 2>&1\nexit 0\n"
     );
-    std::fs::write(&hook, script).unwrap();
-    #[cfg(unix)]
-    std::fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    coc_base::programs::write_program(&hook, script).unwrap();
     let pair = base64::Engine::encode(
         &base64::engine::general_purpose::STANDARD,
         "x-access-token:ghp_mine",

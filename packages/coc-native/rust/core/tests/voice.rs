@@ -347,10 +347,8 @@ fn install_reports_missing_homebrew_and_unsupported_platforms() {
 
 #[cfg(unix)]
 fn script(dir: &Path, name: &str, body: &str) -> String {
-    use std::os::unix::fs::PermissionsExt;
     let path = dir.join(name);
-    fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    coc_base::programs::write_program(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
     path.to_string_lossy().into_owned()
 }
 
@@ -659,12 +657,11 @@ fn fake_program(dir: &Path, name: &str, script: &str) -> String {
     if cfg!(windows) {
         fs::write(&path, format!("@node \"{script}\" %*\r\n")).unwrap();
     } else {
-        fs::write(&path, format!("#!/bin/sh\nexec node '{script}' \"$@\"\n")).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
-        }
+        coc_base::programs::write_program(
+            &path,
+            format!("#!/bin/sh\nexec node '{script}' \"$@\"\n"),
+        )
+        .unwrap();
     }
     path.to_string_lossy().into_owned()
 }

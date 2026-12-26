@@ -575,12 +575,7 @@ mod tests {
     fn install(dir: &Path, file: &str, text: &str) -> PathBuf {
         let file = dir.join("node_modules").join(file);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        std::fs::write(&file, text).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
+        coc_base::programs::write_program(&file, text).unwrap();
         file
     }
 

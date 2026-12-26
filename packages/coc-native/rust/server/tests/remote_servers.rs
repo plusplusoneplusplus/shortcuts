@@ -7,7 +7,6 @@
 mod common;
 
 use std::convert::Infallible;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -36,8 +35,7 @@ impl Setup {
         let program = |name: &str, body: &str| {
             let file = dir.path().join(name);
             let text = format!("#!/bin/sh\ncd '{}'\n{body}\n", dir.path().display());
-            std::fs::write(&file, text).unwrap();
-            std::fs::set_permissions(&file, PermissionsExt::from_mode(0o755)).unwrap();
+            coc_base::programs::write_program(&file, text).unwrap();
             file.to_str().unwrap().to_owned()
         };
         let options = Options {

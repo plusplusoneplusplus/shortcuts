@@ -58,11 +58,10 @@ async fn refuses_a_clip_as_node_does() {
 #[cfg(unix)]
 #[tokio::test]
 async fn transcribes_with_the_learned_fixes_and_the_terms_around() {
-    use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
     let cli = dir.path().join("whisper-cli");
-    std::fs::write(&cli, "#!/bin/sh\necho 'push the cock app to get hub'\n").unwrap();
-    std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
+    coc_base::programs::write_program(&cli, "#!/bin/sh\necho 'push the cock app to get hub'\n")
+        .unwrap();
     let model = whisper_model_path(&dir.path().to_string_lossy(), "tiny.en");
     std::fs::create_dir_all(std::path::Path::new(&model).parent().unwrap()).unwrap();
     std::fs::write(&model, "model").unwrap();

@@ -295,15 +295,12 @@ async fn copilots_cli_lists_the_tools_with_its_sign_in() {
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn copilots_cli_in_wsl_lists_the_tools_of_a_sandbox_there() {
-    use std::os::unix::fs::PermissionsExt;
-
     let Some(node) = node() else { return eprintln!("skipped: node not found") };
     let dir = tempfile::tempdir().unwrap();
     let path = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
     let program = |name: &str, text: String| {
         std::fs::create_dir_all(dir.path().join(name).parent().unwrap()).unwrap();
-        std::fs::write(path(name), text).unwrap();
-        std::fs::set_permissions(path(name), std::fs::Permissions::from_mode(0o755)).unwrap();
+        coc_base::programs::write_program(std::path::Path::new(&path(name)), text).unwrap();
     };
     program("wsl.exe", include_str!("../../tests/common/wsl.sh").replace("<root>", &path("")));
     let cli =
