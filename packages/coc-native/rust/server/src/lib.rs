@@ -165,6 +165,7 @@ pub mod teams_replies;
 pub mod teams_sign_in;
 pub mod terminals;
 pub mod thread_results;
+pub mod thread_runs;
 pub mod timer_lane;
 pub mod tool_scripts;
 pub mod transforms;
@@ -919,6 +920,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     }
                     if let Some(starts) = &stores.thread_starts {
                         starts.start(&node);
+                        tokio::spawn(thread_runs::start(stores.clone(), startup_stop.clone()));
                     }
                     if let Some(plans) = stores.linked_plans.clone() {
                         tokio::spawn(plans.start(node.clone()));

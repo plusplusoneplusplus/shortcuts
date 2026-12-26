@@ -85,7 +85,7 @@ use coc_native_core::sqlite::process_writes::{self, StreamingTurnInput};
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::{conversation, domain, process_ops};
 use serde_json::{json, Value};
-use tokio::sync::{broadcast, mpsc, watch};
+use tokio::sync::{broadcast, mpsc, watch, Notify};
 use tokio::time::Instant;
 
 use crate::chat_database::ChatDatabase;
@@ -125,17 +125,29 @@ pub enum Line {
 pub struct LiveTurns {
     turns: Arc<Mutex<HashMap<String, Arc<LiveTurn>>>>,
     begun: Arc<watch::Sender<()>>,
+    /// Wakes the run sender only after a reply's transaction committed.
+    thread_runs: Arc<Notify>,
     /// Events of chats that had no running turn ([`Self::tell`]).
     idle: broadcast::Sender<(String, Js)>,
 }
 
 impl Default for LiveTurns {
     fn default() -> Self {
-        Self { turns: Arc::default(), begun: Arc::default(), idle: broadcast::channel(256).0 }
+        Self {
+            turns: Arc::default(),
+            begun: Arc::default(),
+            thread_runs: Arc::default(),
+            idle: broadcast::channel(256).0,
+        }
     }
 }
 
 impl LiveTurns {
+    /// Coalesced wake-ups for successfully captured runs, after commit.
+    pub fn thread_runs(&self) -> Arc<Notify> {
+        self.thread_runs.clone()
+    }
+
     /// `process`'s live turn, if its turn is written here.
     pub fn get(&self, process: &str) -> Option<Arc<LiveTurn>> {
         self.lock().get(process).cloned()
@@ -182,7 +194,7 @@ impl LiveTurns {
             }
             turn.close();
         }
-        let turn = Arc::new(LiveTurn::new(process));
+        let turn = Arc::new(LiveTurn::new(process, self.thread_runs.clone()));
         turn.set_waiting(waiting);
         turns.insert(process.to_owned(), Arc::clone(&turn));
         self.begun.send_replace(());
@@ -229,6 +241,7 @@ impl LiveTurns {
 /// One chat's turn as it streams.
 pub struct LiveTurn {
     process: String,
+    thread_runs: Arc<Notify>,
     state: Mutex<State>,
     /// Row writes in call order; a flush never lands after the final turn.
     writes: tokio::sync::Mutex<()>,
@@ -510,9 +523,10 @@ pub enum Finish {
 }
 
 impl LiveTurn {
-    fn new(process: &str) -> Self {
+    fn new(process: &str, thread_runs: Arc<Notify>) -> Self {
         Self {
             process: process.to_owned(),
+            thread_runs,
             state: Mutex::default(),
             writes: tokio::sync::Mutex::new(()),
         }
@@ -520,6 +534,10 @@ impl LiveTurn {
 
     pub fn process(&self) -> &str {
         &self.process
+    }
+
+    pub(crate) fn thread_run_saved(&self) {
+        self.thread_runs.notify_one();
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -1078,10 +1096,10 @@ impl LiveTurn {
             database.transaction(|| {
                 let Some(current) = process_ops::get_process_head_json(&database, &process, false)?
                 else {
-                    return Ok(Finish::Gone);
+                    return Ok((Finish::Gone, false));
                 };
                 if head.is_some_and(|head| head != current) {
-                    return Ok(Finish::HeadChanged(current));
+                    return Ok((Finish::HeadChanged(current), false));
                 }
                 let index = conversation::claim_turn_index(&database, &process, filter_streaming)?;
                 let mut turn = turn;
@@ -1096,18 +1114,24 @@ impl LiveTurn {
                 if let Some((updates, keys)) = &updates {
                     process_ops::update_process_json(&database, &process, updates, keys)?;
                 }
+                let captured = crate::thread_runs::capture_or_log(&database, &process);
                 let all_turns = process_ops::get_turns_json(&database, &process)?;
-                Ok(Finish::Stored(Finished { turn_index: index, all_turns }))
+                Ok((Finish::Stored(Finished { turn_index: index, all_turns }), captured))
             })
         })
         .await;
-        if !matches!(stored, Ok(Ok(Finish::HeadChanged(_)))) {
+        if !matches!(stored, Ok(Ok((Finish::HeadChanged(_), _)))) {
             let mut state = self.lock();
             state.finalized = true;
             state.send(Line::Finalized);
         }
         match stored {
-            Ok(Ok(finished)) => Ok(finished),
+            Ok(Ok((finished, captured))) => {
+                if captured {
+                    self.thread_run_saved();
+                }
+                Ok(finished)
+            }
             Ok(Err(error)) => Err(write_failed("store the final turn", error)),
             Err(error) => Err(write_failed("store the final turn", error)),
         }

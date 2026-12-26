@@ -81,6 +81,7 @@ struct Inner {
     /// Events being handled for `Deliver` (`sender\0id`).
     dialed_in: Mutex<HashSet<String>>,
     streams: Mutex<HashMap<String, Streams>>,
+    connections_changed: Arc<Notify>,
     wakes: Mutex<HashMap<String, Arc<Notify>>>,
     answers: Mutex<HashMap<String, Waiting>>,
     heartbeat: OnceLock<Duration>,
@@ -287,6 +288,21 @@ impl Drop for Open<'_> {
 }
 
 impl PeerLinks {
+    /// A live channel in either direction can take this peer's queued events.
+    pub(crate) fn can_send(&self, peer: &str) -> bool {
+        lock(&self.inner.streams).get(peer).is_some_and(|stream| stream.open > 0)
+            || self.channel().is_ok_and(|channel| {
+                channel
+                    .status()
+                    .iter()
+                    .any(|link| link.peer == peer && link.connected && link.supported)
+            })
+    }
+
+    pub(crate) fn connections_changed(&self) -> Arc<Notify> {
+        self.inner.connections_changed.clone()
+    }
+
     /// Opens the channel at `<data_dir>/peer-channel.db` as `identity`, once.
     pub fn open(&self, identity: &str, data_dir: &str) -> Result<(), String> {
         self.open_at(identity, Some(PathBuf::from(data_dir).join(DATABASE)), None)
@@ -606,6 +622,7 @@ impl PeerLinks {
             entry.answering += u32::from(answering);
         }
         let _open = Open { links: self, peer: peer.clone(), answering };
+        self.inner.connections_changed.notify_one();
         let heartbeat = *self.inner.heartbeat.get().unwrap_or(&HEARTBEAT);
         let beat = || PeerServiceStreamResponse { item: Some(StreamItem::Heartbeat(true)) };
         let (mut cursor, mut epoch) = (req.after_seq, req.epoch);
