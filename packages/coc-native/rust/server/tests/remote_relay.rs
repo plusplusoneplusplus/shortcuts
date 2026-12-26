@@ -235,6 +235,17 @@ async fn passes_calls_on_without_credentials() {
     assert_eq!(*setup.behind.lock().unwrap(), [""; 0]);
 }
 
+/// The other server's answer to a `HEAD` doesn't get a length it didn't say.
+#[tokio::test]
+async fn a_head_answer_says_only_what_the_other_server_said() {
+    let setup = Setup::new().await;
+    let target = setup.path("/rpc/coc.v1.EventService/Watch");
+    let mut stream = open(setup.port, "HEAD", &target, "", "").await;
+    let head = head(&mut stream).await;
+    assert!(head.starts_with("http/1.1 200"), "{head}");
+    assert!(!head.contains("content-length"), "{head}");
+}
+
 #[tokio::test]
 async fn says_that_a_phone_asks_only_when_one_does() {
     let setup = Setup::new().await;
@@ -378,7 +389,11 @@ async fn leaves_phones_to_node_without_the_gate() {
 #[tokio::test]
 async fn a_server_that_is_gone_is_an_error() {
     let setup = Setup::new().await;
-    let gone = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
+    // Bound but not listening: it refuses connections, and no other test can
+    // take the port while it is held (a dropped listener's port could be).
+    let gone = tokio::net::TcpSocket::new_v4().unwrap();
+    gone.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let gone = gone.local_addr().unwrap().port();
     let addresses = [format!("http://127.0.0.1:{gone}"), format!("https://{}", setup.remote)];
     *setup.known.lock().unwrap() = addresses.to_vec();
     for address in addresses {

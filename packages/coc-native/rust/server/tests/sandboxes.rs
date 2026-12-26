@@ -593,7 +593,11 @@ async fn a_low_disk_is_told_with_the_largest_sandboxes() {
     );
     assert!(low["sizeBytes"].as_f64().unwrap() >= 100_000.0, "{low}");
     let listed = front.rpc(LIST, json!({})).await;
-    assert_eq!(listed["sandboxes"][0]["measuredAt"], low["measuredAt"], "{listed}");
+    // Connect JSON leaves out milliseconds that are zero, so compare the times.
+    let instant =
+        |time: &Value| chrono::DateTime::parse_from_rfc3339(time.as_str().unwrap()).unwrap();
+    let measured = &listed["sandboxes"][0]["measuredAt"];
+    assert_eq!(instant(measured), instant(&low["measuredAt"]), "{listed}");
 }
 
 #[tokio::test]

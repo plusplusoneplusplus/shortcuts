@@ -52,6 +52,16 @@ pub fn relay_turn_index(
     Ok(row.and_then(|row| integer(&row, "turn_index")))
 }
 
+/// Whether a turn of the chat was started by the delivery `delivery_id`.
+pub fn has_delivery_turn(database: &Database, process_id: &str, delivery_id: &str) -> Result<bool> {
+    exists(
+        database,
+        "SELECT 1 FROM conversation_turns WHERE process_id = ? AND role = 'user' \
+         AND json_extract(turn_source, '$.deliveryId') = ? LIMIT 1",
+        vec![text(process_id), text(delivery_id)],
+    )
+}
+
 /// The chat's user turns, oldest first, as `{at, turnSource, relayRequestId,
 /// content}`: the text only of those that hold `marker`, since it can be long.
 pub fn user_turns(database: &Database, process_id: &str, marker: &str) -> Result<Vec<Js>> {

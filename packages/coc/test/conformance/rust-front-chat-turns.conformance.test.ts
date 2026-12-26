@@ -473,8 +473,12 @@ require(${JSON.stringify(COC_ENTRY)});
     }
 }
 
-describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`warm project chats with turns in %s`, owner => {
-    const host = new Host(owner, { COC_SERVICE_OWNER_CHAT_SERVICE: 'server' });
+describe.skipIf(why !== undefined).each([
+    ['in node', 'node', {}],
+    ['in server', 'server', {}],
+    ['without a Node server', 'server', { ...everythingInRust(true), COC_SERVER_WITHOUT_NODE: '1' }],
+] as const)(`warm project chats with turns %s`, (_, owner, env) => {
+    const host = new Host(owner, { COC_SERVICE_OWNER_CHAT_SERVICE: 'server', ...env });
     beforeAll(() => host.start(), 180_000);
     afterAll(() => host.close());
 
@@ -1659,14 +1663,17 @@ describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`messages a
     }, 240_000);
 });
 
-describe.skipIf(why !== undefined)(`pull request fixes${why ? ` [skipped: ${why}]` : ''}`, () => {
+describe.skipIf(why !== undefined).each([
+    ['a Node server', {}],
+    ['no Node server', { ...everythingInRust(true), COC_SERVER_WITHOUT_NODE: '1' }],
+])(`pull request fixes with %s${why ? ` [skipped: ${why}]` : ''}`, (_, env) => {
     /**
      * A chat whose pull request fails, watched by coc-server.
      * `kills`: after how many ms each run is cut off, or by which query once it finds a row.
      */
     async function fixed(kills: readonly (number | string)[]) {
         const github = await startFakeGitHub([{ number: 4, title: 'Change', head: '4'.repeat(40), base: 'f'.repeat(40), diff: '', createdAt: '2026-03-01T00:00:00Z', ci: 'broken' }]);
-        const host = new Host('server', { COC_STORE_OWNER_PR_WATCHES: 'server', COC_TEST_GITHUB_API: github.url });
+        const host = new Host('server', { COC_STORE_OWNER_PR_WATCHES: 'server', COC_TEST_GITHUB_API: github.url, ...env });
         try {
             await host.start();
             const id = await host.create('hello');

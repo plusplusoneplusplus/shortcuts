@@ -388,7 +388,7 @@ describe('QuickSwitcher', () => {
             expect(stale.querySelector('[data-testid="quick-switcher-activity"]')?.textContent).toBe('3h ago');
             expect(rows[0].querySelector('[data-testid="quick-switcher-activity"]')?.textContent).toBe('yesterday');
             // A chat outside the recent list says its time is when it started.
-            expect(rows[2].querySelector('[data-testid="quick-switcher-activity"]')?.textContent).toBe('started 2w ago');
+            expect(rows[2].querySelector('[data-testid="quick-switcher-activity"]')?.textContent).toBe(`started ${new Date(hoursAgo(24 * 20)).toLocaleDateString()}`);
         });
     });
 

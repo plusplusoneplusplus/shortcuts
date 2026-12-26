@@ -489,7 +489,7 @@ fn is_set(value: &Js) -> bool {
 
 /// Replace the asked effort tier by its model and effort. The tier's name
 /// stays, for the chat's later turns.
-pub(super) fn apply_tier(payload: &Js, config: &mut Js, settings: &Settings) -> Result<(), String> {
+pub fn apply_tier(payload: &Js, config: &mut Js, settings: &Settings) -> Result<(), String> {
     let tier = config.prop("effortTier");
     if matches!(tier, Js::Undef) {
         return Ok(());

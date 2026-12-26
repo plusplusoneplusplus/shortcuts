@@ -199,7 +199,7 @@ fn signals(name: &str, body: &Value) -> Vec<Signal> {
         "page-comments-changed" => of(&["comments"], one("processId")),
         "artifact-saved" | "canvas-extension-saved" => of(&["canvases"], one("artifactId")),
         // Of a chat it doesn't name.
-        "chat-timer-changed" => of(&["crons"], None),
+        "chat-timer-changed" | "pr-watch-changed" => of(&["crons"], None),
         "config-saved" => of(&["config"], None),
         "queue-changed" => of(&["queue"], None),
         "ralph-session-changed" => of(&["ralph"], one("sessionId")),

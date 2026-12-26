@@ -443,6 +443,41 @@ async fn a_plain_route_takes_only_its_own_requests() {
     assert!(tally.take().is_empty());
 }
 
+/// `/mcp` has every method, also `HEAD`, and no page may read it. The
+/// dashboard is at each address that no API has.
+#[tokio::test]
+async fn programs_and_pages_are_answered_in_their_own_way() {
+    let mut registry = Registry::default();
+    for method in [Method::GET, Method::HEAD] {
+        registry.serve_programs(
+            method,
+            "/mcp",
+            |method: Method| async move { method.to_string() },
+            (),
+        );
+    }
+    registry.serve_pages(|uri: hyper::Uri| async move { format!("page {}", uri.path()) }, ());
+    assert_eq!(registry.methods(), ["GET /*", "GET /mcp", "HEAD /mcp"]);
+    let (addr, seen) = front_with(registry).await;
+    let ask = |method: reqwest::Method, path: &'static str| async move {
+        let asked = reqwest::Client::new().request(method, format!("http://{addr}{path}"));
+        let res = asked.header("origin", "http://localhost:4000").send().await.unwrap();
+        let headers = res.headers().clone();
+        let length = headers["content-length"].to_str().unwrap().to_owned();
+        let for_pages = headers.contains_key("access-control-allow-origin");
+        (length, for_pages, res.text().await.unwrap())
+    };
+    let answer = |length: &str, for_pages, body: &str| (length.into(), for_pages, body.into());
+    assert_eq!(ask(reqwest::Method::GET, "/mcp").await, answer("3", false, "GET"));
+    assert_eq!(ask(reqwest::Method::HEAD, "/mcp").await, answer("4", false, ""));
+    assert_eq!(ask(reqwest::Method::GET, "/a/b").await, answer("9", true, "page /a/b"));
+    assert_eq!(ask(reqwest::Method::HEAD, "/a/b").await, answer("9", true, ""));
+    assert!(paths(&seen).is_empty());
+    ask(reqwest::Method::GET, "/api/other").await;
+    ask(reqwest::Method::POST, "/a/b").await;
+    assert_eq!(paths(&seen), ["/api/other", "/a/b"]);
+}
+
 #[test]
 fn the_registry_knows_its_plain_routes() {
     let mut registry = Registry::default();

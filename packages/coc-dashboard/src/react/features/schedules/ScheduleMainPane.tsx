@@ -21,6 +21,7 @@ import { ScheduleForm } from './ScheduleForm';
 import type { Schedule, RunRecord } from './scheduleTypes';
 import { schedulesApi } from '../../api/automations';
 import { tr } from '../../../i18n';
+import { errorMessage } from '../../utils/errorMessage';
 import { decodeSegment, hasInvalidHashPath } from '../../layout/routePath';
 
 /** Confirm text shown when navigating away from a form with unsaved edits. */
@@ -74,6 +75,8 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
     const { dispatch } = useApp();
     const [schedules, setSchedules] = useState<Schedule[]>([]);
     const [loaded, setLoaded] = useState(false);
+    // Reason the last list load failed; null after a successful load. A failed refresh keeps the last good list.
+    const [loadError, setLoadError] = useState<string | null>(null);
     const [history, setHistory] = useState<RunRecord[]>([]);
     const [editingId, setEditingId] = useState<string | null>(null);
     // Id of a schedule just created into the repo store — drives the
@@ -94,8 +97,10 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
     const fetchSchedules = useCallback(async () => {
         try {
             setSchedules(await schedulesApi(client).list(workspaceId));
-        } catch {
-            setSchedules([]);
+            setLoadError(null);
+        } catch (err) {
+            // Keep the schedules already shown so an open detail / edit form (and its unsaved edits) survives.
+            setLoadError(errorMessage(err) || tr('schedules.unknownError'));
         }
         setLoaded(true);
     }, [workspaceId, client]);
@@ -157,32 +162,70 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
         setEditingId(null);
     }, [formDirty]);
 
-    const handleRunNow = useCallback(async (scheduleId: string) => {
-        await schedulesApi(client).run(workspaceId, scheduleId);
-        fetchSchedules();
-        if (selectedId === scheduleId) await fetchHistory();
-    }, [client, workspaceId, fetchSchedules, fetchHistory, selectedId]);
+    // Last failed Run now / Pause / Resume / Delete: the reason shown on the page and a retry of the same action.
+    const [actionError, setActionError] = useState<{ message: string; retry: () => void } | null>(null);
 
-    const handlePauseResume = useCallback(async (schedule: Schedule) => {
-        if (schedule.status === 'active') {
-            await schedulesApi(client).disable(workspaceId, schedule.id);
-        } else {
-            await schedulesApi(client).enable(workspaceId, schedule.id);
+    // Drop a failed-action notice when the open schedule changes.
+    useEffect(() => { setActionError(null); }, [route.kind, selectedId]);
+
+    const actionFailed = useCallback((err: unknown, describe: (reason: string) => string, retry: () => void) => {
+        setActionError({ message: describe(errorMessage(err) || tr('schedules.unknownError')), retry });
+    }, []);
+
+    const scheduleName = useCallback((scheduleId: string) =>
+        schedules.find(s => s.id === scheduleId)?.name ?? scheduleId, [schedules]);
+
+    const handleRunNow = useCallback(async (scheduleId: string): Promise<void> => {
+        setActionError(null);
+        try {
+            await schedulesApi(client).run(workspaceId, scheduleId);
+        } catch (err) {
+            const name = scheduleName(scheduleId);
+            actionFailed(err, reason => tr('schedules.couldntRunScheduleReason', { name, reason }), () => { void handleRunNow(scheduleId); });
+            return;
         }
         fetchSchedules();
-    }, [client, workspaceId, fetchSchedules]);
+        if (selectedId === scheduleId) await fetchHistory();
+    }, [client, workspaceId, fetchSchedules, fetchHistory, selectedId, actionFailed, scheduleName]);
 
-    const handleDelete = useCallback(async (scheduleId: string) => {
+    const handlePauseResume = useCallback(async (schedule: Schedule): Promise<void> => {
+        setActionError(null);
+        const pausing = schedule.status === 'active';
+        try {
+            if (pausing) {
+                await schedulesApi(client).disable(workspaceId, schedule.id);
+            } else {
+                await schedulesApi(client).enable(workspaceId, schedule.id);
+            }
+        } catch (err) {
+            const name = schedule.name;
+            actionFailed(err, reason => pausing
+                ? tr('schedules.couldntPauseScheduleReason', { name, reason })
+                : tr('schedules.couldntResumeScheduleReason', { name, reason }), () => { void handlePauseResume(schedule); });
+            return;
+        }
+        fetchSchedules();
+    }, [client, workspaceId, fetchSchedules, actionFailed]);
+
+    const handleDelete = useCallback(async (scheduleId: string): Promise<void> => {
         const schedule = schedules.find(s => s.id === scheduleId);
         const slug = scheduleId.replace(/^repo:/, '');
         const message = schedule?.source === 'repo'
             ? tr('schedules.thisWillPermanentlyDeleteGithubSchedules', { slug })
             : tr('schedules.deleteThisSchedule');
         if (!confirm(message)) return;
-        await schedulesApi(client).delete(workspaceId, scheduleId);
+        setActionError(null);
+        try {
+            await schedulesApi(client).delete(workspaceId, scheduleId);
+        } catch (err) {
+            // Keep the schedule open so the user can read the reason and retry.
+            const name = schedule?.name ?? scheduleId;
+            actionFailed(err, reason => tr('schedules.couldntDeleteScheduleReason', { name, reason }), () => { void handleDelete(scheduleId); });
+            return;
+        }
         fetchSchedules();
         doCloseToSlide();
-    }, [schedules, client, workspaceId, fetchSchedules, doCloseToSlide]);
+    }, [schedules, client, workspaceId, fetchSchedules, doCloseToSlide, actionFailed]);
 
     // Esc closes an open form (create → back to slide; edit → back to read
     // view), routed through the same dirty guard.
@@ -285,6 +328,23 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
                         </button>
                     </div>
                 )}
+                {actionError != null && selectedSchedule != null && (
+                    <div
+                        role="alert"
+                        className="mx-5 mt-3 px-3 py-2 rounded text-xs bg-[#fef2f2] dark:bg-red-900/30 text-[#b91c1c] dark:text-red-300 border border-[#fecaca] dark:border-red-800 flex items-start gap-2"
+                        data-testid="schedule-main-pane-action-error"
+                    >
+                        <span className="flex-1">{actionError.message}</span>
+                        <button
+                            type="button"
+                            className="font-semibold hover:underline flex-shrink-0"
+                            onClick={actionError.retry}
+                            data-testid="schedule-main-pane-action-retry"
+                        >
+                            {tr('schedules.retry')}
+                        </button>
+                    </div>
+                )}
                 {selectedSchedule ? (
                     <ScheduleDetail
                         schedule={selectedSchedule}
@@ -304,6 +364,27 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
                 ) : !loaded ? (
                     <div className="p-6 text-sm text-gh-ink-soft dark:text-ink-faint" data-testid="schedule-main-pane-loading">
                         {tr('schedules.loadingSchedule')}
+                    </div>
+                ) : loadError != null ? (
+                    <div className="p-6 text-sm text-gh-ink-soft dark:text-ink-faint" data-testid="schedule-main-pane-load-error">
+                        {tr('schedules.couldntLoadScheduleReason', { reason: loadError })}{' '}
+                        <button
+                            type="button"
+                            className="text-accent dark:text-[#4fc3f7] hover:underline"
+                            onClick={() => { fetchSchedules(); }}
+                            data-testid="schedule-main-pane-retry"
+                        >
+                            {tr('schedules.retry')}
+                        </button>
+                        {' '}
+                        <button
+                            type="button"
+                            className="text-accent dark:text-[#4fc3f7] hover:underline"
+                            onClick={closeToSlide}
+                            data-testid="schedule-main-pane-back"
+                        >
+                            {tr('schedules.backToSchedules')}
+                        </button>
                     </div>
                 ) : (
                     <div className="p-6 text-sm text-gh-ink-soft dark:text-ink-faint" data-testid="schedule-main-pane-not-found">

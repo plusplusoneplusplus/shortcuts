@@ -1,11 +1,7 @@
 /** PrChatPanel — AI chat panel for pull request review in the pop-out window. */
 
 import { usePrChatBinding } from '../hooks/usePrChatBinding';
-import { ChatDetail } from '../../chat/ChatDetail';
-import { ChatPreferencesProvider } from '../../../contexts/ChatPreferencesContext';
-import { InitialChatComposer } from '../../chat/NewChatArea';
-import type { InitialChatComposerSubmission } from '../../chat/NewChatArea';
-import { getReviewChatTargetStorageId } from './commitChatPlacement';
+import { ReviewChatPanel } from '../reviewChat/ReviewChatPanel';
 import { tr } from '../../../../i18n';
 
 export interface PrChatPanelProps {
@@ -23,99 +19,34 @@ export interface PrChatPanelProps {
     hideEmptyHeader?: boolean;
 }
 
-export function PrChatPanel({ workspaceId, sourceSelectionId, newChatSeedDestinationId, prId, filePath, repoId, prTitle, onClose, hideEmptyHeader = false }: PrChatPanelProps) {
-    const { taskId, loading, error, createChat } = usePrChatBinding({ workspaceId, prId, filePath, repoId, prTitle });
-
-    const draftKey = `review-chat:${getReviewChatTargetStorageId({
-        type: 'pr',
-        workspaceId,
-        repoId,
-        prId,
-    })}`;
-
-    const handleComposerSubmit = async (submission: InitialChatComposerSubmission) => createChat(submission.prompt, {
-        mode: submission.mode,
-        context: submission.context,
-        attachments: submission.attachments,
-        provider: submission.provider,
-        model: submission.model,
-        reasoningEffort: submission.reasoningEffort,
-        chatStyle: submission.chatStyle,
-        config: submission.config,
-        workingDirectory: submission.workingDirectory,
-    });
-
+export function PrChatPanel({ workspaceId, sourceSelectionId, newChatSeedDestinationId, prId, filePath, repoId, prTitle, onClose, hideEmptyHeader }: PrChatPanelProps) {
+    const binding = usePrChatBinding({ workspaceId, prId, filePath, repoId, prTitle });
     return (
-        <div className="flex flex-col bg-[#f8f8f8] dark:bg-page-dark overflow-hidden h-full w-full"
-             data-testid="pr-chat-panel">
-
-            {!hideEmptyHeader && !taskId && (
-                <div className="flex items-center justify-between px-3 py-2 border-b border-line dark:border-line-dark">
-                    <div className="flex items-center gap-2">
-                        <span className="text-xs font-semibold text-ink dark:text-ink-dark">{tr('git.prChat')}</span>
-                        <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-hover dark:bg-[#333] text-blue-600 dark:text-blue-400">
-                            #{prId}
-                        </span>
-                        {filePath && (
-                            <span className="text-[10px] text-ink-faint truncate max-w-[200px]" title={filePath}>
-                                · {filePath.split('/').pop()}
-                            </span>
-                        )}
-                    </div>
-                    <button onClick={onClose} className="text-xs px-1 text-ink-faint hover:text-ink dark:hover:text-white"
-                            data-testid="pr-chat-close-btn" title={tr('common.close')}>✕</button>
-                </div>
-            )}
-
-            {/* Loading state */}
-            {loading && (
-                <div className="flex-1 flex items-center justify-center">
-                    <div className="text-sm text-ink-faint">{tr('common.loadingDots')}</div>
-                </div>
-            )}
-
-            {/* Error state */}
-            {error && !loading && (
-                <div className="flex-1 flex items-center justify-center">
-                    <div className="text-sm text-danger-bright">{error}</div>
-                </div>
-            )}
-
-            {/* Empty state — no chat yet */}
-            {!taskId && !loading && !error && (
-                <div className="min-h-0 flex-1">
-                    <InitialChatComposer
-                        sourceSelectionId={sourceSelectionId}
-                        newChatSeedDestinationId={newChatSeedDestinationId}
-                        workspaceId={workspaceId}
-                        onSubmit={handleComposerSubmit}
-                        heroTitle={tr('git.chatAboutThisPr')}
-                        heroDescription={tr('git.askQuestionsAboutTheChanges')}
-                        placeholder={tr('git.askAboutThisPrOrType')}
-                        testIdPrefix="pr-chat"
-                        draftKey={draftKey}
-                        sourceLabel={tr('git.prReviewChatComposer')}
-                        enableRalphDirectGoal={false}
-                        settingsLayout="compact"
-                    />
-                </div>
-            )}
-
-            {/* Active chat */}
-            {taskId && !loading && (
-                <ChatPreferencesProvider workspaceId={workspaceId}>
-                    <ChatDetail
-                        sourceSelectionId={sourceSelectionId}
-                        taskId={taskId}
-                        workspaceId={workspaceId}
-                        variant="floating"
-                        standalone
-                        title={tr('git.prChatPrId', { prId })}
-                        hideModeSelector
-                        onBack={onClose}
-                    />
-                </ChatPreferencesProvider>
-            )}
-        </div>
+        <ReviewChatPanel
+            workspaceId={workspaceId}
+            sourceSelectionId={sourceSelectionId}
+            newChatSeedDestinationId={newChatSeedDestinationId}
+            target={{ type: 'pr', workspaceId, repoId, prId }}
+            binding={binding}
+            header={{
+                title: tr('git.prChat'),
+                badge: `#${prId}`,
+                extra: filePath && (
+                    <span className="text-[10px] text-ink-faint truncate max-w-[200px]" title={filePath}>
+                        · {filePath.split('/').pop()}
+                    </span>
+                ),
+            }}
+            hideEmptyHeader={hideEmptyHeader}
+            composer={{
+                heroTitle: tr('git.chatAboutThisPr'),
+                heroDescription: tr('git.askQuestionsAboutTheChanges'),
+                placeholder: tr('git.askAboutThisPrOrType'),
+                sourceLabel: tr('git.prReviewChatComposer'),
+            }}
+            chatTitle={tr('git.prChatPrId', { prId })}
+            testIdPrefix="pr-chat"
+            onClose={onClose}
+        />
     );
 }

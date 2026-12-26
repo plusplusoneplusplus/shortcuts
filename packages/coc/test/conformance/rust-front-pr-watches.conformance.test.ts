@@ -21,7 +21,10 @@ import { rustFrontUnavailable, startRustFront, type RustFront } from './targets'
 
 const why = rustFrontUnavailable();
 const REPO = 'ws-watches';
-const WATCHES = { COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_PR_WATCHES: 'server' };
+const SETUPS = [
+    ['a Node server', { COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_PR_WATCHES: 'server' }],
+    ['no Node server', { ...everythingInRust(true), COC_SERVER_WITHOUT_NODE: '1' }],
+] as const;
 const at = (ms: number) => new Date(Date.now() + ms).toISOString();
 const watch = (id: string, due: number, over: Partial<Trigger> = {}): Trigger => ({
     id, workspaceId: REPO, processId: `chat-${id}`, status: 'active', inFlight: false, createdAt: at(0), expiresAt: at(86_400_000), lastTickAt: null, nextTickAt: at(due), revision: 1,
@@ -29,9 +32,9 @@ const watch = (id: string, due: number, over: Partial<Trigger> = {}): Trigger =>
     action: { type: 'send-message', processId: `chat-${id}`, prompt: 'Fix it', mode: 'autopilot' }, ...over,
 });
 
-describe.skipIf(why !== undefined)(`Rust front pull request watches${why ? ` [skipped: ${why}]` : ''}`, () => {
+describe.skipIf(why !== undefined).each(SETUPS)(`Rust front pull request watches with %s${why ? ` [skipped: ${why}]` : ''}`, (_, watches) => {
     describe('after a restart', () => {
-        const start = (dataDir?: string) => startRustFront('127.0.0.1', WATCHES, false, dataDir);
+        const start = (dataDir?: string) => startRustFront('127.0.0.1', watches, false, dataDir);
         let front: RustFront;
 
         function rows<T>(use: (watches: TriggerStore) => T): T {
@@ -86,7 +89,7 @@ describe.skipIf(why !== undefined)(`Rust front pull request watches${why ? ` [sk
             const github = await startFakeGitHub([
                 pull(1), pull(2, { state: 'closed', merged: true }), pull(3, { mergeable: false }), pull(4, { ci: 'broken' }), pull(5, { ci: 'network' }), pull(6, { mergeable: false }),
             ], {});
-            const env = { ...WATCHES, COC_TEST_GITHUB_API: github.url };
+            const env = { ...watches, COC_TEST_GITHUB_API: github.url };
             let front = await startRustFront('127.0.0.1', env);
             const { dataDir } = front;
             const use = <T>(work: (watches: TriggerStore) => T): T => {

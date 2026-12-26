@@ -578,6 +578,78 @@ describe('ScheduleMainPane — cross-route / browser-back dirty guard', () => {
     });
 });
 
+describe('ScheduleMainPane — schedule list load failures', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        location.hash = '';
+    });
+
+    it('keeps the shown schedule when a refresh fails', async () => {
+        await renderPane({ kind: 'detail', scheduleId: 'sched-my-prompt' });
+        await waitFor(() => expect(screen.getByTestId('schedule-detail')).toBeTruthy());
+
+        mockSchedulesClient.list.mockRejectedValue(new Error('server offline'));
+        await act(async () => {
+            emitServerChange('schedules');
+        });
+
+        await waitFor(() => expect(mockSchedulesClient.list).toHaveBeenCalledTimes(2));
+        expect(screen.getByTestId('schedule-detail')).toBeTruthy();
+        expect(screen.getByTestId('schedule-name').textContent).toContain('Daily standup');
+        expect(screen.queryByTestId('schedule-main-pane-not-found')).toBeNull();
+    });
+
+    it('keeps the open edit form and its unsaved changes when a refresh fails', async () => {
+        await renderPane({ kind: 'detail', scheduleId: 'sched-my-prompt' });
+        await waitFor(() => expect(screen.getByTestId('schedule-detail')).toBeTruthy());
+
+        fireEvent.click(screen.getByTestId('edit-btn'));
+        await waitFor(() => expect(screen.getByTestId('prompt-schedule-form')).toBeTruthy());
+        fireEvent.change(screen.getByTestId('prompt-name-input'), { target: { value: 'wip edit' } });
+
+        mockSchedulesClient.list.mockRejectedValue(new Error('server offline'));
+        await act(async () => {
+            emitServerChange('schedules');
+        });
+
+        await waitFor(() => expect(mockSchedulesClient.list).toHaveBeenCalledTimes(2));
+        expect(screen.getByTestId('prompt-schedule-form')).toBeTruthy();
+        expect((screen.getByTestId('prompt-name-input') as HTMLInputElement).value).toBe('wip edit');
+    });
+
+    it('shows the failure reason, not "Schedule not found", when the first load fails', async () => {
+        mockSchedulesClient.list.mockRejectedValue(new Error('server offline'));
+        mockSchedulesClient.history.mockResolvedValue([]);
+        render(
+            <Wrap>
+                <ScheduleMainPane workspaceId="ws-1" route={{ kind: 'detail', scheduleId: 'sched-my-prompt' }} />
+            </Wrap>,
+        );
+
+        const error = await screen.findByTestId('schedule-main-pane-load-error');
+        expect(error.textContent).toContain("Couldn't load schedule: server offline");
+        expect(screen.queryByTestId('schedule-main-pane-not-found')).toBeNull();
+        expect(screen.queryByText(/Schedule not found/)).toBeNull();
+    });
+
+    it('retrying after a first-load failure shows the schedule', async () => {
+        mockSchedulesClient.list.mockRejectedValueOnce(new Error('server offline'));
+        mockSchedulesClient.list.mockResolvedValue([MY_PROMPT]);
+        mockSchedulesClient.history.mockResolvedValue([]);
+        render(
+            <Wrap>
+                <ScheduleMainPane workspaceId="ws-1" route={{ kind: 'detail', scheduleId: 'sched-my-prompt' }} />
+            </Wrap>,
+        );
+
+        await screen.findByTestId('schedule-main-pane-load-error');
+        fireEvent.click(screen.getByTestId('schedule-main-pane-retry'));
+
+        await waitFor(() => expect(screen.getByTestId('schedule-detail')).toBeTruthy());
+        expect(screen.queryByTestId('schedule-main-pane-load-error')).toBeNull();
+    });
+});
+
 describe('ScheduleMainPane — cron hint panel', () => {
     beforeEach(() => {
         vi.clearAllMocks();
@@ -595,5 +667,75 @@ describe('ScheduleMainPane — cron hint panel', () => {
 
         const input = screen.getByPlaceholderText('0 9 * * *') as HTMLInputElement;
         expect(input.value).toBe('*/5 * * * *');
+    });
+});
+
+describe('ScheduleMainPane — action failures', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        location.hash = '';
+    });
+
+    async function openDetail() {
+        location.hash = '#repos/ws-1/schedules/sched-my-prompt';
+        await renderPane({ kind: 'detail', scheduleId: 'sched-my-prompt' });
+        await waitFor(() => expect(screen.getByTestId('schedule-detail')).toBeTruthy());
+    }
+
+    it('shows why "Run now" failed and retries the run', async () => {
+        mockSchedulesClient.run.mockRejectedValueOnce(new Error('runner busy'));
+        mockSchedulesClient.run.mockResolvedValue({ run: {} });
+        await openDetail();
+
+        fireEvent.click(screen.getByLabelText('Run schedule now'));
+        const error = await screen.findByTestId('schedule-main-pane-action-error');
+        expect(error.textContent).toContain('Couldn\'t run "Daily standup": runner busy');
+
+        fireEvent.click(screen.getByTestId('schedule-main-pane-action-retry'));
+        await waitFor(() => expect(mockSchedulesClient.run).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(screen.queryByTestId('schedule-main-pane-action-error')).toBeNull());
+    });
+
+    it('shows why "Pause" failed and retries the pause', async () => {
+        mockSchedulesClient.disable.mockRejectedValueOnce(new Error('store locked'));
+        mockSchedulesClient.disable.mockResolvedValue({ schedule: {} });
+        await openDetail();
+
+        fireEvent.click(screen.getByLabelText('Pause schedule'));
+        const error = await screen.findByTestId('schedule-main-pane-action-error');
+        expect(error.textContent).toContain('Couldn\'t pause "Daily standup": store locked');
+
+        fireEvent.click(screen.getByTestId('schedule-main-pane-action-retry'));
+        await waitFor(() => expect(mockSchedulesClient.disable).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(screen.queryByTestId('schedule-main-pane-action-error')).toBeNull());
+    });
+
+    it('shows why "Resume" failed', async () => {
+        mockSchedulesClient.enable.mockRejectedValueOnce(new Error('store locked'));
+        location.hash = '#repos/ws-1/schedules/sched-my-prompt';
+        await renderPane({ kind: 'detail', scheduleId: 'sched-my-prompt' }, [{ ...MY_PROMPT, status: 'paused' }]);
+        await waitFor(() => expect(screen.getByTestId('schedule-detail')).toBeTruthy());
+
+        fireEvent.click(screen.getByLabelText('Resume schedule'));
+        const error = await screen.findByTestId('schedule-main-pane-action-error');
+        expect(error.textContent).toContain('Couldn\'t resume "Daily standup": store locked');
+    });
+
+    it('a failed delete keeps the schedule open, shows why, and can retry', async () => {
+        const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+        mockSchedulesClient.delete.mockRejectedValueOnce(new Error('permission denied'));
+        mockSchedulesClient.delete.mockResolvedValue({ deleted: true });
+        await openDetail();
+
+        fireEvent.click(screen.getByLabelText('Delete schedule'));
+        const error = await screen.findByTestId('schedule-main-pane-action-error');
+        expect(error.textContent).toContain('Couldn\'t delete "Daily standup": permission denied');
+        expect(location.hash).toBe('#repos/ws-1/schedules/sched-my-prompt');
+        expect(screen.getByTestId('schedule-detail')).toBeTruthy();
+
+        fireEvent.click(screen.getByTestId('schedule-main-pane-action-retry'));
+        await waitFor(() => expect(mockSchedulesClient.delete).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(location.hash).toBe('#repos/ws-1/schedules'));
+        confirmSpy.mockRestore();
     });
 });

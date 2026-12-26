@@ -7,6 +7,7 @@ import { cn } from '../../ui/cn';
 import type { CronEntry } from '@plusplusoneplusplus/coc-shared/coc';
 import { CronIcon } from './icons/CronIcon';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { formatRelativeTime } from '../../utils/format';
 import { locale, tr } from '../../../i18n';
 
 export interface CronManagementPanelProps {
@@ -22,15 +23,6 @@ function formatInterval(ms: number): string {
     if (ms < 60_000) return `${Math.round(ms / 1000)}s`;
     if (ms < 3_600_000) return `${Math.round(ms / 60_000)}m`;
     return `${(ms / 3_600_000).toFixed(1)}h`;
-}
-
-function formatRelativeTime(isoDate: string | null): string {
-    if (!isoDate) return tr('chat.neverLower');
-    const diff = Date.now() - new Date(isoDate).getTime();
-    if (diff < 60_000) return tr('chat.justNow');
-    if (diff < 3_600_000) return tr('chat.diffMAgo', { diff: Math.round(diff / 60_000) });
-    if (diff < 86_400_000) return tr('chat.diffHAgo', { diff: Math.round(diff / 3_600_000) });
-    return tr('chat.diffDAgo', { diff: Math.round(diff / 86_400_000) });
 }
 
 function formatFutureTime(isoDate: string | null): string {
@@ -100,7 +92,7 @@ export function CronManagementPanel({ crons, isOpen, onClose, onPause, onResume,
                     <div className="flex items-center gap-2 mt-0.5 text-[9px] text-ink-faint">
                         <span>{tr('chat.ticksTickCount', { tickCount: cron.tickCount })}</span>
                         <span>·</span>
-                        <span>{tr('chat.lastLastTickAt', { lastTickAt: formatRelativeTime(cron.lastTickAt) })}</span>
+                        <span>{tr('chat.lastLastTickAt', { lastTickAt: formatRelativeTime(cron.lastTickAt) || tr('chat.neverLower') })}</span>
                         {cron.status === 'active' && cron.nextTickAt && (
                             <>
                                 <span>·</span>

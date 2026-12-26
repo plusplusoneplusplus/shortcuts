@@ -118,7 +118,8 @@ vi.mock('../../src/react/utils/config', () => ({
     getActiveProvider: () => 'copilot',
 }));
 
-vi.mock('../../src/react/utils/format', () => ({
+vi.mock('../../src/react/utils/format', async (importOriginal) => ({
+    ...await importOriginal<object>(),
     formatRelativeTime: (d: string) => `rel:${d}`,
 }));
 

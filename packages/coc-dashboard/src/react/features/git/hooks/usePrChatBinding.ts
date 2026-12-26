@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback } from 'react';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { useRequestScope } from '../../../hooks/useRequestScope';
 import { enqueueReviewChat, type ReviewChatComposerSendOptions } from '../../../shared/reviewChatRequest';
-export type { ReviewChatComposerSendOptions } from '../../../shared/reviewChatRequest';
 import { getReviewChatTargetStorageId } from '../commits/commitChatPlacement';
 import { tr } from '../../../../i18n';
 
@@ -72,7 +71,7 @@ export function usePrChatBinding(opts: UsePrChatBindingOptions): UsePrChatBindin
         setLoading(true);
         setError(null);
         try {
-            const newTaskId = await enqueueReviewChat(client, workspaceId, prompt, { prId, repoId, prTitle }, options);
+            const newTaskId = await enqueueReviewChat(client, workspaceId, prompt, { pullRequestChat: { prId, repoId, prTitle } }, options);
             if (!newTaskId) throw new Error(tr('git.failedToCreatePrChatTask'));
 
             storeBinding({ workspaceId, repoId, prId }, newTaskId);

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { formatRelativeTime } from './pr-utils';
+import { formatTimestamp } from './pr-utils';
 import type { CommentThread } from './pr-utils';
 import { tr } from '../../../i18n';
 
@@ -69,7 +69,7 @@ export function ThreadList({ threads }: ThreadListProps) {
                                 <span className="text-xs text-gray-500">— &ldquo;{preview}&rdquo;</span>
                             </div>
                             <span className="text-xs text-gray-400 shrink-0">
-                                {formatRelativeTime(first.createdAt)}
+                                {formatTimestamp(first.createdAt)}
                             </span>
                         </button>
                         {(isExpanded || !isMulti) && (
@@ -89,7 +89,7 @@ export function ThreadList({ threads }: ThreadListProps) {
                                                     @{comment.author?.displayName ?? comment.author?.email ?? tr('common.unknown')}
                                                 </span>
                                                 <span className="text-xs text-gray-400">
-                                                    {formatRelativeTime(comment.createdAt)}
+                                                    {formatTimestamp(comment.createdAt)}
                                                 </span>
                                             </div>
                                             <p className="text-sm text-gray-600 dark:text-gray-400 mt-0.5 whitespace-pre-wrap">

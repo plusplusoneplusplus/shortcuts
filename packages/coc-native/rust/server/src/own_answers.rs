@@ -21,6 +21,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
+use axum::extract::State;
+use axum::response::IntoResponse;
 use bytes::Bytes;
 use chrono::{SecondsFormat, Utc};
 use coc_api::v1::{
@@ -35,7 +37,6 @@ use coc_native_core::sqlite::Database;
 use coc_native_core::store::process::{count_processes, get_process_ids};
 use coc_native_core::store::process_ops::get_process_head_json;
 use futures_util::future::{BoxFuture, FutureExt};
-use http_body_util::BodyExt;
 use hyper::{Method, StatusCode};
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, Notify};
@@ -208,7 +209,13 @@ impl OwnAnswers {
             git_roots: (stores.chats.clone())
                 .map(|chats| GitRoots::new(chats, data_dir.clone().into())),
             histories: ChatHistories::new(&stores, queues.clone(), providers.clone()),
-            dreams: OwnDreams::new(&stores, queues.clone(), changes.clone(), &data_dir),
+            dreams: OwnDreams::new(
+                &stores,
+                queues.clone(),
+                providers.clone(),
+                changes.clone(),
+                &data_dir,
+            ),
             edits: ChatEdits::new(&stores, queues.clone(), providers.clone(), &data_dir),
             questions: ChatQuestions::new(&stores, queues.clone(), served.clone()),
             queues,
@@ -422,6 +429,15 @@ impl OwnAnswers {
             "project-usage-threads" | "thread-archive-settings" | "active-chats" => {
                 return self.care.answer(name, body).await;
             }
+            "pr-watch-settled" => {
+                let trigger = Js::parse(body["trigger"].as_str()?)?;
+                let settled = Js::parse(body["settled"].as_str()?)?;
+                let chat = trigger.prop("action").prop("processId").js_string();
+                let (status, number) = (settled.prop("status"), settled.prop("prNumber"));
+                let timers = self.stores.chat_timers.as_ref()?;
+                let (status, number) = (status.js_string(), number.js_string());
+                timers.pull_request_settled(chat, status, number).await.map(|()| json!({}))
+            }
             "schedule-ralph" => return self.schedule_ralph(body).await,
             "auto-pull-repos" => self.repos(Vec::new()).await.map(|repos| {
                 let repo = |repo: &Repo| json!({ "id": repo.id, "rootPath": repo.root_path });
@@ -453,7 +469,8 @@ impl OwnAnswers {
             "chat-act" => return self.act(body).await,
             // The queue's own signal has ended the work around the turn too.
             "queue-stop-work" => Ok(json!({})),
-            "dreams-enabled" | "dreams-idle" | "dreams-enqueue" | "dream-run-changed" => {
+            "dreams-enabled" | "dreams-idle" | "dreams-enqueue" | "queue-new-dream"
+            | "dream-run-changed" => {
                 return self.dreams.as_ref()?.answer(name, body).await;
             }
             "repo-directory" => Ok(self.turn_tools.directory().await),
@@ -856,6 +873,7 @@ impl OwnAnswers {
         if let ("chat-deleted", Some(chat)) = (name, body["chat"].as_str()) {
             self.browser.deleted(chat).await;
         }
+        self.end_warm(name, body).await;
         if let Some(canvases) = &self.canvases {
             canvases.hear(name, body);
         }
@@ -905,6 +923,49 @@ impl OwnAnswers {
         let told = self.changes.tell(name, body);
         let canvas = name == "canvas-extension-saved" && self.canvases.is_some();
         accounts || canvas || told
+    }
+
+    /// End what the providers keep ready for chats that are deleted, or for a
+    /// project's chat that is archived. Ending
+    /// them can take a while, so nobody waits for it.
+    async fn end_warm(&self, name: &str, body: &Value) {
+        let Some(turns) = self.ends.as_ref().and_then(|ends| ends.turns.get().cloned()) else {
+            return;
+        };
+        let json = |key: &str| {
+            serde_json::from_str::<Value>(body[key].as_str().unwrap_or_default())
+                .unwrap_or_default()
+        };
+        let chats: Vec<String> = match name {
+            "chat-deleted" => json("chat")["id"].as_str().map(str::to_owned).into_iter().collect(),
+            "chats-deleted" => serde_json::from_value(json("ids")).unwrap_or_default(),
+            "chat-changed" => {
+                let chat = body["chatId"].as_str().unwrap_or_default().to_owned();
+                let id = chat.clone();
+                let archived = self.read(move |database| {
+                    let head = get_process_head_json(database, &id, true);
+                    let head = head.map_err(|error| error.to_string())?;
+                    Ok(head.and_then(|head| Js::parse(&head)).is_some_and(|head| {
+                        head.prop("archived").truthy()
+                            && head.prop("metadata").prop("orchestrator") == Js::Bool(true)
+                    }))
+                });
+                match archived.await {
+                    Ok(true) => vec![chat],
+                    Ok(false) => return,
+                    Err(error) => {
+                        eprintln!("[chats] cannot read a changed chat: {error}");
+                        return;
+                    }
+                }
+            }
+            _ => return,
+        };
+        tokio::spawn(async move {
+            for chat in chats {
+                turns.close(&chat).await;
+            }
+        });
     }
 
     /// A repo's Git, its fields (`action`) or its place in the list changed.
@@ -1035,21 +1096,17 @@ impl OwnAnswers {
 
     /// Serve `/api/health` (coc's `builtinRoutes` in `server/router.ts`).
     pub fn serve_health(self: &Arc<Self>, registry: &mut Registry) {
-        let answers = Arc::clone(self);
-        registry.register_http(Method::GET, "/api/health", move |_| {
-            let answers = Arc::clone(&answers);
-            async move {
-                let (status, body) = match answers.health().await {
-                    Ok(health) => (StatusCode::OK, health),
-                    Err(error) => {
-                        eprintln!("[coc-server] answering /api/health failed: {error}");
-                        (StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": error }))
-                    }
-                };
-                json_answer(status, body.to_string())
-                    .map(|body| body.map_err(|never| match never {}).boxed())
-            }
-        });
+        async fn health(State(answers): State<Arc<OwnAnswers>>) -> impl IntoResponse {
+            let (status, body) = match answers.health().await {
+                Ok(health) => (StatusCode::OK, health),
+                Err(error) => {
+                    eprintln!("[coc-server] answering /api/health failed: {error}");
+                    (StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": error }))
+                }
+            };
+            json_answer(status, body.to_string())
+        }
+        registry.serve(Method::GET, "/api/health", health, Arc::clone(self));
     }
 
     async fn health(&self) -> Result<Value, String> {

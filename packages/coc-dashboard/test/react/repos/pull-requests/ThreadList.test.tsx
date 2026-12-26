@@ -3,7 +3,7 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 
 vi.mock('../../../../src/react/features/pull-requests/pr-utils', async (importOriginal) => {
     const actual = await importOriginal<any>();
-    return { ...actual, formatRelativeTime: (d: string) => d ?? '' };
+    return { ...actual, formatTimestamp: (d: string) => d ?? '' };
 });
 
 const makeSingleThread = (overrides: Partial<any> = {}) => ({

@@ -9,6 +9,7 @@ import { AttentionGroup, classifyPr } from './pr-attention-groups';
 import type { PullRequestCommit, CommentThread, QueueRiskBadge } from './pr-utils';
 import type { PullRequest, PullRequestCheck, PullRequestCheckStatus, Reviewer } from './pr-utils';
 import type { PrCommitRow } from './PrCommitTable';
+import { formatDuration } from '../../utils/format';
 import { tr } from '../../../i18n';
 
 export type FindingTag = 'good' | 'risk' | 'note';
@@ -182,15 +183,6 @@ export function buildCommitRowsFromPrCommits(commits: PullRequestCommit[]): PrCo
     });
 }
 
-function formatDurationMs(ms: number | undefined): string {
-    if (!ms || ms < 0 || !Number.isFinite(ms)) return '';
-    const totalSeconds = Math.round(ms / 1000);
-    if (totalSeconds < 60) return `${totalSeconds}s`;
-    const minutes = Math.floor(totalSeconds / 60);
-    const seconds = totalSeconds % 60;
-    return `${minutes}m ${String(seconds).padStart(2, '0')}s`;
-}
-
 function interpretCheckStatus(status: CheckStatus, description?: string): string {
     if (description && description.trim()) return description.trim();
     switch (status) {
@@ -217,7 +209,7 @@ export function buildCheckRowsFromChecks(checks: PullRequestCheck[]): PrCheckRow
             id: check.id,
             name,
             status: check.status,
-            duration: formatDurationMs(check.durationMs),
+            duration: check.durationMs ? formatDuration(check.durationMs) : '',
             interpretation: interpretCheckStatus(check.status, check.description),
             group: check.group,
             source: check.source,

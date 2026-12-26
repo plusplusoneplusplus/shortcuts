@@ -263,14 +263,6 @@ export function formatTimestamp(iso: string | null | undefined): string {
     });
 }
 
-/**
- * @deprecated Use formatTimestamp instead.
- * Kept for backward compatibility — now returns the same exact timestamp.
- */
-export function formatRelativeTime(iso: string | null | undefined): string {
-    return formatTimestamp(iso);
-}
-
 /** Deterministic queue risk heuristic from real PR diff stats. */
 export function deriveQueueRisk(
     diffStats: PullRequestDiffStats | null | undefined,

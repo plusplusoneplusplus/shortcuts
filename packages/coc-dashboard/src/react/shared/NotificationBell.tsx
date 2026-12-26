@@ -8,6 +8,7 @@ import { useFloatingChats } from '../contexts/FloatingChatsContext';
 import { cn } from '../ui/cn';
 import { useAnchoredPanelPosition } from './useAnchoredPanelPosition';
 import { useDismiss } from '../hooks/ui/useDismiss';
+import { formatRelativeTime } from '../utils/format';
 import { tr } from '../../i18n';
 
 const TYPE_ICONS: Record<NotificationEntry['type'], string> = {
@@ -16,16 +17,6 @@ const TYPE_ICONS: Record<NotificationEntry['type'], string> = {
     warning: '⚠️',
     info: 'ℹ️',
 };
-
-function formatTimeAgo(timestamp: number): string {
-    const diff = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
-    if (diff < 60) return tr('shared.diffSAgo', { diff });
-    const mins = Math.floor(diff / 60);
-    if (mins < 60) return tr('shared.minsMAgo', { mins });
-    const hours = Math.floor(mins / 60);
-    if (hours < 24) return tr('shared.hoursHAgo', { hours });
-    return tr('shared.hoursDAgo', { hours: Math.floor(hours / 24) });
-}
 
 /** Extract `[Tag]` prefix from a notification title, if present. */
 function parseRepoTag(title: string): { tag: string; rest: string } | null {
@@ -170,7 +161,7 @@ export function NotificationBell({ placement = 'down' }: NotificationBellProps =
                                                 })()}
                                             </span>
                                             <span className="text-[10px] text-[#6e6e6e] dark:text-ink-dark-faint whitespace-nowrap ml-auto">
-                                                {formatTimeAgo(entry.timestamp)}
+                                                {formatRelativeTime(new Date(entry.timestamp).toISOString())}
                                             </span>
                                         </div>
                                         {entry.detail && (

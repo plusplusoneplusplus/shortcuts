@@ -16,8 +16,9 @@ import { leadToFirstHit, onePerChat, snippetParts } from './searchSnippets';
 import { OPEN_QUICK_SWITCHER_EVENT } from './quickSwitcherEvents';
 import { LOCAL_SANDBOX_SERVER_ID, type ProcessSearchResult } from '@plusplusoneplusplus/coc-shared/coc';
 import type { SandboxThread } from '@plusplusoneplusplus/coc-api';
+import { formatRelativeTime } from '../../utils/format';
 import { getHostname } from '../../utils/config';
-import { formatLastUsed, loadQuickSwitcherRecents, recordQuickSwitcherVisit } from './quickSwitcherRecents';
+import { loadQuickSwitcherRecents, recordQuickSwitcherVisit } from './quickSwitcherRecents';
 import { getRepoGroup, listSandboxThreads, type ProjectThreadsState } from '../../repos/repoGroupService';
 import { panelThreads } from '../../features/projects-shell/ProjectView';
 import type { ShellProject } from '../../features/projects-shell/projectsModel';
@@ -322,8 +323,8 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
                                 </span>
                                 <span className="hidden shrink-0 text-[11px] text-ink-faint sm:inline">{item.kindLabel ?? KIND_LABEL[item.kind]}</span>
                                 {item.kind === 'chat' && item.recency !== undefined
-                                    ? <span data-testid="quick-switcher-activity" title={item.recencyIsStart ? tr('layout.started') : tr('layout.lastActivity')} className="shrink-0 text-[11px] text-ink-faint">{item.recencyIsStart ? `${tr('layout.started2')} ` : ''}{formatLastUsed(item.recency, now)}</span>
-                                    : item.lastUsed !== undefined && <span data-testid="quick-switcher-last-used" className="shrink-0 text-[11px] text-ink-faint">{formatLastUsed(item.lastUsed, now)}</span>}
+                                    ? <span data-testid="quick-switcher-activity" title={item.recencyIsStart ? tr('layout.started') : tr('layout.lastActivity')} className="shrink-0 text-[11px] text-ink-faint">{item.recencyIsStart ? `${tr('layout.started2')} ` : ''}{formatRelativeTime(new Date(item.recency).toISOString(), now)}</span>
+                                    : item.lastUsed !== undefined && <span data-testid="quick-switcher-last-used" className="shrink-0 text-[11px] text-ink-faint">{formatRelativeTime(new Date(item.lastUsed).toISOString(), now)}</span>}
                             </li>
                         </Fragment>
                     ))}
