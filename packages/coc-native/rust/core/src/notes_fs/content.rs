@@ -17,12 +17,12 @@ use std::path::{Path, PathBuf};
 
 use super::index_sync;
 use super::path_safety::{
-    is_absolute_request, is_same_or_within_directory, lexical_relative, normalize_lexically,
-    normalize_relative_notes_path, resolve_lexically, resolve_safe_notes_path, PathSafetyError,
-    SafePathOptions, PATH_SAFETY_STATUS_CODE,
+    is_absolute_request, is_same_or_within_directory, lexical_relative, resolve_lexically,
+    resolve_safe_notes_path, spelled_notes_path, PathSafetyError, SafePathOptions,
+    PATH_SAFETY_STATUS_CODE,
 };
 use super::timestamp::{js_round, unix_millis_f64};
-use super::write_lock::{lock_note_paths, move_revision_past, note_temp_path};
+use super::write_lock::{lock_note_paths, move_revision_past, note_temp_path, NoteWriteGuard};
 
 /// Which regime the request runs under, and what the default root is allowed to
 /// reach.
@@ -92,14 +92,9 @@ pub enum WriteOutcome {
 /// prefix that failed, and that wording is what the SPA matches on.
 const OUTSIDE_WORKSPACE: &str = "Access denied: path is outside workspace data directory";
 
-/// Resolve a client-supplied content path to the file to touch.
-///
-/// Shared by both routes deliberately: a path that reads must be the same path
-/// that writes, or the conflict check would guard a different file than the one
-/// the rename lands on.
 /// Where a request's note is, by its spelling alone, as
-/// [`resolve_content_path`] gives it once the checks pass: what saves of the
-/// note lock before they look at the disk.
+/// [`resolve_content_path`] gives it once the checks pass: what saves and reads
+/// of the note lock before they look at the disk.
 fn content_path(
     notes_root: &Path,
     requested_path: &str,
@@ -108,13 +103,40 @@ fn content_path(
     Ok(if options.is_default_root && is_absolute_request(requested_path) {
         resolve_lexically(Path::new(requested_path))
     } else if !options.is_default_root {
-        let normalized = normalize_relative_notes_path(requested_path)?;
-        normalize_lexically(&resolve_lexically(notes_root).join(normalized))
+        spelled_notes_path(notes_root, requested_path)?
     } else {
         resolve_lexically(&resolve_lexically(notes_root).join(requested_path))
     })
 }
 
+/// The note's lock, and its path checked under it. The check follows the
+/// note's links, so it must not overlap a save of the note: on Windows a check
+/// that opens the note while a save renames its text over it sees the replaced
+/// file, which Windows has moved out of the folder, and refuses it as a link
+/// out of the collection.
+fn locked_content_path(
+    notes_root: &Path,
+    requested_path: &str,
+    options: ContentOptions<'_>,
+) -> Result<(NoteWriteGuard, PathBuf), ContentError> {
+    let path = content_path(notes_root, requested_path, options)?;
+    let lock = lock_note_paths(&[path.as_path()]);
+    let resolved = resolve_content_path(notes_root, requested_path, options)?;
+    if resolved != path {
+        return Err(ContentError::Io(io::Error::other(format!(
+            "note path {} resolved to {}",
+            path.display(),
+            resolved.display()
+        ))));
+    }
+    Ok((lock, resolved))
+}
+
+/// Resolve a client-supplied content path to the file to touch.
+///
+/// Shared by both routes deliberately: a path that reads must be the same path
+/// that writes, or the conflict check would guard a different file than the one
+/// the rename lands on.
 pub fn resolve_content_path(
     notes_root: &Path,
     requested_path: &str,
@@ -147,7 +169,8 @@ pub fn read_note(
     requested_path: &str,
     options: ContentOptions<'_>,
 ) -> Result<NoteContent, ContentError> {
-    let resolved = resolve_content_path(notes_root, requested_path, options)?;
+    // Under the note's lock, like a save: see `write_note`.
+    let (_lock, resolved) = locked_content_path(notes_root, requested_path, options)?;
 
     let bytes = fs::read(&resolved).map_err(read_error)?;
     let metadata = fs::metadata(&resolved).map_err(read_error)?;
@@ -178,20 +201,7 @@ pub fn write_note(
     expected_mtime: Option<f64>,
     options: ContentOptions<'_>,
 ) -> Result<WriteOutcome, ContentError> {
-    // The check follows the note's links, so it runs under the lock: on
-    // Windows, a check that opens the note while another save renames its text
-    // over it sees the replaced file, which Windows has moved out of the
-    // folder, and refused the save as a link out of the collection.
-    let path = content_path(notes_root, requested_path, options)?;
-    let _lock = lock_note_paths(&[path.as_path()]);
-    let resolved = resolve_content_path(notes_root, requested_path, options)?;
-    if resolved != path {
-        return Err(ContentError::Io(io::Error::other(format!(
-            "note path {} resolved to {}",
-            path.display(),
-            resolved.display()
-        ))));
-    }
+    let (_lock, resolved) = locked_content_path(notes_root, requested_path, options)?;
 
     // The note's time before this write: the write must not keep its revision.
     let previous = match fs::metadata(&resolved) {

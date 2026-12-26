@@ -570,3 +570,62 @@ fn a_note_with_a_250_byte_name_saves() {
     assert_eq!(read.mtime_ms, mtime_ms);
     assert_eq!(entries(root.path()), [name]);
 }
+
+/// Starts `act` while the lock of `root/<note>` is held and the note is a link
+/// out of the collection, then makes the note a plain file and lets the lock
+/// go. A path check that runs under the note's lock sees only the plain file;
+/// one that ran before taking the lock would have refused the link. `None`
+/// where this system can't make links.
+fn checked_under_the_lock<T: Send>(
+    root: &Path,
+    note: &str,
+    act: impl FnOnce() -> T + Send,
+) -> Option<T> {
+    let outside = root.with_extension("outside.md");
+    fs::write(&outside, "outside\n").unwrap();
+    let path = root.join(note);
+    #[cfg(unix)]
+    let linked = std::os::unix::fs::symlink(&outside, &path);
+    #[cfg(windows)]
+    let linked = std::os::windows::fs::symlink_file(&outside, &path);
+    if linked.is_err() {
+        let _ = fs::remove_file(&outside);
+        return None;
+    }
+    let lock = coc_native_core::notes_fs::lock_note_paths(&[path.as_path()]);
+    let answer = std::thread::scope(|scope| {
+        let running = scope.spawn(act);
+        // Time for a check that doesn't wait for the lock to run and refuse.
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        assert!(!running.is_finished(), "it did not wait for the note's lock");
+        fs::remove_file(&path).unwrap();
+        fs::write(&path, "inside\n").unwrap();
+        drop(lock);
+        running.join().unwrap()
+    });
+    let _ = fs::remove_file(&outside);
+    Some(answer)
+}
+
+#[test]
+fn a_read_checks_the_note_under_its_lock() {
+    let root = TempDir::new("read-under-lock");
+    let read = checked_under_the_lock(root.path(), "note.md", || {
+        read_note(root.path(), "note.md", selected_root())
+    });
+    if let Some(read) = read {
+        assert_eq!(read.map(|note| note.content).ok().as_deref(), Some("inside\n"));
+    }
+}
+
+#[test]
+fn a_save_checks_the_note_under_its_lock() {
+    let root = TempDir::new("save-under-lock");
+    let saved = checked_under_the_lock(root.path(), "note.md", || {
+        write_note(root.path(), "note.md", "saved\n", None, selected_root())
+    });
+    if let Some(saved) = saved {
+        assert!(matches!(saved, Ok(WriteOutcome::Written { .. })), "{saved:?}");
+        assert_eq!(fs::read_to_string(root.path().join("note.md")).unwrap(), "saved\n");
+    }
+}

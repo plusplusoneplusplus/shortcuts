@@ -16,7 +16,9 @@ use std::path::Path;
 use super::{is_within, with_host_path, Failure, Refusal, RootRequest};
 use crate::comments::{is_str, str_of, trim_units, JsJson};
 use crate::forge_skills::node_fs::node_error;
-use crate::notes_fs::{resolve_safe_notes_path, SafePathOptions};
+use crate::notes_fs::{
+    lock_note_paths, resolve_safe_notes_path, spelled_notes_path, SafePathOptions,
+};
 use crate::notes_roots::encode_root_path;
 use crate::repo_files::locale_compare;
 use crate::storage_snapshot::fs::{atomic_write_text, lock_file};
@@ -61,11 +63,13 @@ pub fn comments_file(
     });
 
     if !root.is_default {
-        let safe = resolve_safe_notes_path(
-            Path::new(&root.absolute_path),
-            note_path,
-            SafePathOptions::default(),
-        )?;
+        let notes_root = Path::new(&root.absolute_path);
+        // The check follows the note's links, so it runs under the note's
+        // lock: a save renaming the note's text over it meanwhile would make
+        // Windows name the replaced file outside the collection.
+        let spelled = spelled_notes_path(notes_root, note_path)?;
+        let _lock = lock_note_paths(&[spelled.as_path()]);
+        let safe = resolve_safe_notes_path(notes_root, note_path, SafePathOptions::default())?;
         return managed_sidecar(&ws_data_dir, &root.root_id, &safe.relative_path);
     }
     if is_within(&note, &ws_data_dir) || is_within(&note, &copilot_dir) {
