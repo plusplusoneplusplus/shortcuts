@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::forge_git::branch_service::BranchService;
+use crate::forge_git::check_commit;
 use crate::forge_git::repo::{ExecOptions, RepoGit};
 use crate::forge_git::services::GitServices;
 use crate::forge_git::transport::ProcessSpawner;
@@ -330,6 +331,15 @@ impl GitReads<'_> {
     /// Runs one read (`op` is its name in `src/git-reads.ts`).
     pub fn run(&self, op: &str, input: &Json) -> Answer {
         self.check_aborted()?;
+        if matches!(
+            op,
+            "getCommit" | "commitFiles" | "commitDiff" | "commitFileDiff" | "commitFileDiffContent"
+        ) {
+            let hash = js_trim(text(input, "hash"));
+            if !hash.is_empty() {
+                check_commit(hash).map_err(|e| ReadError::from(bad_request(e)))?;
+            }
+        }
         match op {
             "listCommits" => self.list_commits(input),
             "fileHistory" => {
