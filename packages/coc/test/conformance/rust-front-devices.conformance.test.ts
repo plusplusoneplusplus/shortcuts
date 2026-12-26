@@ -202,7 +202,7 @@ describe.skipIf(why !== undefined)(`Rust front phone pairing${why ? ` [skipped: 
         const door = (port: number, headers?: Record<string, string>, host = '127.0.0.1') => client(`http://${host}:${port}`, headers);
         const start = () => startRustFront('127.0.0.1', { ...env, ...owners }, false, dataDir);
         const phone = (id: string, mode: string, name: string) => {
-            const secret = `secret of ${id}`;
+            const secret = `secret-of-${id}`;
             const hash = crypto.createHash('sha256').update(secret).digest('hex');
             return { id, secret, headers: { 'X-Coc-Device': `${id} ${secret}` }, stored: { id, lastSeenAt: '2026-12-26T14:07:23.689Z', mode, name, pairedAt: '2026-12-26T14:07:23.689Z', secretHash: hash } };
         };
