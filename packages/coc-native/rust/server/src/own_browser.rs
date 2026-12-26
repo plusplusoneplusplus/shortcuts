@@ -12,7 +12,7 @@ use std::sync::Arc;
 use coc_native_core::comments::page_store::PageCommentStore;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::store::chat_pads::ChatPads;
-use coc_native_core::store::process_ops::get_process_json;
+use coc_native_core::store::process_ops::get_process_head_json;
 use serde_json::{json, Value};
 use tokio::sync::{broadcast, mpsc};
 
@@ -221,7 +221,8 @@ fn place(workspace: &str, chat: &str) -> Value {
 
 async fn record(chats: &ChatDatabase, chat: String) -> Result<Option<Js>, String> {
     let database = chats.get().ok_or("the chat database is not open")?;
-    let read = move || get_process_json(&database, &chat).map_err(|error| error.to_string());
+    let read =
+        move || get_process_head_json(&database, &chat, true).map_err(|error| error.to_string());
     let text = tokio::task::spawn_blocking(read).await.map_err(|error| error.to_string())??;
     Ok(text.and_then(|text| Js::parse(&text)))
 }

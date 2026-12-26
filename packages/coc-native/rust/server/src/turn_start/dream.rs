@@ -83,7 +83,7 @@ impl Inner {
         let (chat, id) = (started.chat.clone(), started.id.clone());
         blocking(&database, "the start of a dream", move |database| {
             database.transaction(|| {
-                if get_process_json(database, &chat)?.is_some() {
+                if get_process_head_json(database, &chat, true)?.is_some() {
                     return register(database, &chat, &id, plan).map(drop);
                 }
                 // With its turns, as coc's `addProcess`: a task's message is no preview.
