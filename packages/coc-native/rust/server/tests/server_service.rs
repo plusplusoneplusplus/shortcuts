@@ -28,6 +28,8 @@ use coc_server::services::{self, Answer, Code, Codec, Registry};
 use coc_server::stores::Stores;
 use hyper::header::HeaderValue;
 use serde_json::{json, Value};
+use std::net::Ipv4Addr;
+use std::sync::Arc;
 use tokio::sync::watch;
 
 const USAGE: &str = "coc.v1.ServerService/ListTokenUsage";
