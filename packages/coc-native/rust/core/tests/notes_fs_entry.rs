@@ -601,3 +601,63 @@ fn mutations_refuse_a_path_that_escapes_through_a_symlink() {
     }
     assert!(outside.join("secret.md").is_file());
 }
+
+/// Starts `act` while the lock of `root/<note>` is held and the note is a link
+/// out of the collection, then makes the note a plain file and lets the lock
+/// go. A path check that runs under the note's lock sees only the plain file;
+/// one that ran before taking the lock would have refused the link. `None`
+/// where this system can't make links.
+fn checked_under_the_lock<T: Send>(
+    root: &Path,
+    note: &str,
+    act: impl FnOnce() -> T + Send,
+) -> Option<T> {
+    let outside = root.with_extension("outside.md");
+    fs::write(&outside, "outside\n").unwrap();
+    let path = root.join(note);
+    #[cfg(unix)]
+    let linked = std::os::unix::fs::symlink(&outside, &path);
+    #[cfg(windows)]
+    let linked = std::os::windows::fs::symlink_file(&outside, &path);
+    if linked.is_err() {
+        let _ = fs::remove_file(&outside);
+        return None;
+    }
+    let lock = coc_native_core::notes_fs::lock_note_paths(&[path.as_path()]);
+    let answer = std::thread::scope(|scope| {
+        let running = scope.spawn(act);
+        // Time for a check that doesn't wait for the lock to run and refuse.
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        assert!(!running.is_finished(), "it did not wait for the note's lock");
+        fs::remove_file(&path).unwrap();
+        fs::write(&path, "inside\n").unwrap();
+        drop(lock);
+        running.join().unwrap()
+    });
+    let _ = fs::remove_file(&outside);
+    Some(answer)
+}
+
+#[test]
+fn a_rename_checks_the_note_under_its_lock() {
+    let root = TempDir::new("rename-under-lock");
+    let renamed = checked_under_the_lock(root.path(), "note.md", || {
+        rename_entry(root.path(), "note.md", "moved.md", selected_root())
+    });
+    if let Some(renamed) = renamed {
+        assert!(renamed.is_ok(), "{:?}", renamed.err());
+        assert_eq!(fs::read_to_string(root.path().join("moved.md")).unwrap(), "inside\n");
+    }
+}
+
+#[test]
+fn a_delete_checks_the_note_under_its_lock() {
+    let root = TempDir::new("delete-under-lock");
+    let deleted = checked_under_the_lock(root.path(), "note.md", || {
+        delete_entry(root.path(), "note.md", selected_root())
+    });
+    if let Some(deleted) = deleted {
+        assert!(deleted.is_ok(), "{:?}", deleted.err());
+        assert!(!root.path().join("note.md").exists());
+    }
+}

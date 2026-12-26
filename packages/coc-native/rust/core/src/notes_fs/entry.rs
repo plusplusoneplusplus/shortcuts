@@ -19,7 +19,7 @@ use super::index_sync;
 use super::order::{order_file_path, remove_from_order, update_order_on_rename, write_order_file};
 use super::path_safety::{
     is_same_or_within_directory, lexical_relative, resolve_lexically, resolve_safe_notes_path,
-    PathSafetyError, SafePathOptions, PATH_SAFETY_STATUS_CODE,
+    spelled_notes_path, PathSafetyError, SafePathOptions, PATH_SAFETY_STATUS_CODE,
 };
 use super::write_lock::lock_note_paths;
 
@@ -216,6 +216,43 @@ fn resolve_entry_path(
     Ok(resolved)
 }
 
+/// Where [`resolve_entry_path`] puts a client path once its checks pass, by
+/// the path's spelling alone: what a rename or delete locks before it runs
+/// those checks, which follow links and so must not overlap a save of the
+/// entry (see `notes_fs::spelled_notes_path`).
+fn spelled_entry_path(
+    notes_root: &Path,
+    requested_path: &str,
+    options: EntryOptions<'_>,
+) -> Result<PathBuf, EntryError> {
+    if !options.is_default_root {
+        return Ok(spelled_notes_path(notes_root, requested_path)?);
+    }
+    Ok(resolve_lexically(&resolve_lexically(notes_root).join(requested_path)))
+}
+
+/// The entry's path checked by [`resolve_entry_path`], which must be the
+/// path that was locked.
+fn checked_entry_path(
+    notes_root: &Path,
+    requested_path: &str,
+    locked: &Path,
+    options: EntryOptions<'_>,
+) -> Result<PathBuf, EntryError> {
+    let resolved = resolve_entry_path(notes_root, requested_path, options)?;
+    if resolved != locked {
+        return Err(EntryError::Io(
+            IoStage::CheckDestination,
+            io::Error::other(format!(
+                "entry path {} resolved to {}",
+                locked.display(),
+                resolved.display()
+            )),
+        ));
+    }
+    Ok(resolved)
+}
+
 /// On a selected root every `.order.json` we are about to touch is itself run
 /// through the resolver, so a symlinked directory cannot redirect the write.
 fn guard_order_file(
@@ -336,7 +373,23 @@ pub fn rename_entry(
     new_path: &str,
     options: EntryOptions<'_>,
 ) -> Result<RenameOutcome, EntryError> {
-    let resolved_old = resolve_entry_path(notes_root, old_path, options)?;
+    let spelled_old = spelled_entry_path(notes_root, old_path, options)?;
+    // A file's new name gets `.md`, a folder's not; which one, the source's
+    // type tells once it is checked, so both are locked.
+    let markdown_new_path = ensure_markdown_extension(new_path);
+    let spelled_news = [
+        spelled_entry_path(notes_root, new_path, options)?,
+        spelled_entry_path(notes_root, &markdown_new_path, options)?,
+    ];
+
+    // From the path checks to the move, no save lands on either end (or, for
+    // a folder, on a note inside it).
+    let _lock = lock_note_paths(&[
+        spelled_old.as_path(),
+        spelled_news[0].as_path(),
+        spelled_news[1].as_path(),
+    ]);
+    let resolved_old = checked_entry_path(notes_root, old_path, &spelled_old, options)?;
     if is_system_folder(notes_root, &resolved_old, options) {
         return Err(EntryError::denied("Cannot rename a system folder"));
     }
@@ -344,19 +397,16 @@ pub fn rename_entry(
     let old_metadata = fs::metadata(&resolved_old)
         .map_err(|_| EntryError::NotFound("Source path not found".to_string()))?;
 
-    let effective_new_path = if old_metadata.is_file() {
-        ensure_markdown_extension(new_path)
+    let (effective_new_path, spelled_new) = if old_metadata.is_file() {
+        (markdown_new_path, &spelled_news[1])
     } else {
-        new_path.to_string()
+        (new_path.to_string(), &spelled_news[0])
     };
-    let resolved_new = resolve_entry_path(notes_root, &effective_new_path, options)?;
+    let resolved_new = checked_entry_path(notes_root, &effective_new_path, spelled_new, options)?;
 
     if resolved_old == resolved_new {
         return Err(EntryError::Conflict("Destination path already exists".to_string()));
     }
-    // From the destination check to the move, no save lands on either end
-    // (or, for a folder, on a note inside it).
-    let _lock = lock_note_paths(&[resolved_old.as_path(), resolved_new.as_path()]);
 
     // On a case-insensitive filesystem a case-only rename makes the destination
     // look occupied, because it resolves to the source itself. Allow that alias
@@ -488,15 +538,17 @@ pub fn delete_entry(
     requested_path: &str,
     options: EntryOptions<'_>,
 ) -> Result<DeleteOutcome, EntryError> {
-    let resolved = resolve_entry_path(notes_root, requested_path, options)?;
+    let spelled = spelled_entry_path(notes_root, requested_path, options)?;
+    // No save of this note, or of a note in this folder, runs from the path
+    // check until it is gone.
+    let _lock = lock_note_paths(&[spelled.as_path()]);
+    let resolved = checked_entry_path(notes_root, requested_path, &spelled, options)?;
     if is_system_folder(notes_root, &resolved, options) {
         return Err(EntryError::denied("Cannot delete a system folder"));
     }
 
     let parent = parent_of(&resolved);
     guard_order_file(notes_root, &parent, options)?;
-    // No save of this note, or of a note in this folder, runs while it goes.
-    let _lock = lock_note_paths(&[resolved.as_path()]);
 
     let metadata =
         fs::metadata(&resolved).map_err(|_| EntryError::NotFound("Path not found".to_string()))?;
