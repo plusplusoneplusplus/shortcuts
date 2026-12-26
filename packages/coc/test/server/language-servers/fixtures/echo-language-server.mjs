@@ -73,6 +73,8 @@ let buffer = Buffer.alloc(0);
 let nextServerRequestId = 1;
 let lastInitializeParams = null;
 const cancellable = new Map();
+// How often each `busy` key was asked.
+const askedFor = new Map();
 const clientReplies = new Map();
 const openDocuments = new Map();
 const fileChanges = [];
@@ -212,6 +214,21 @@ function handle(message) {
                 send({ jsonrpc: '2.0', method: '$/progress', params: { token, value: { kind: 'end' } } });
                 send({ jsonrpc: '2.0', id, result: { indexed: true } });
             }, delayMs);
+            return;
+        }
+        // Gives up (`params.code`, ContentModified by default) the first
+        // `params.times` times it is asked about `params.key`, as
+        // rust-analyzer does while it loads a workspace, then answers how often
+        // it was asked. Also under a method that is not a document request.
+        case 'textDocument/hover':
+        case 'busy': {
+            const asked = (askedFor.get(params?.key) ?? 0) + 1;
+            askedFor.set(params?.key, asked);
+            if (asked <= (params?.times ?? 0)) {
+                send({ jsonrpc: '2.0', id, error: { code: params?.code ?? -32801, message: 'content modified' } });
+                return;
+            }
+            send({ jsonrpc: '2.0', id, result: { asked } });
             return;
         }
         case 'fail':

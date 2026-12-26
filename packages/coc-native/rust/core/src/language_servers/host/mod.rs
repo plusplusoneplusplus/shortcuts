@@ -338,6 +338,8 @@ enum Timer {
     Kill(u32),
     /// The grace after `SIGKILL` passed.
     GiveUp(u32),
+    /// A browser's request to send again, by host id.
+    AskAgain(u64),
 }
 
 type TimerKey = (Instant, u64);
@@ -427,6 +429,7 @@ impl Host {
                 Some(Timer::Idle(serial)) => self.idle_due(serial),
                 Some(Timer::Kill(serial)) => self.kill_due(serial),
                 Some(Timer::GiveUp(serial)) => self.give_up_due(serial),
+                Some(Timer::AskAgain(id)) => self.ask_again_due(id),
                 None => {}
             }
         }
