@@ -59,13 +59,13 @@ export interface ContentSearchToolbarProps {
 
 const BUTTON_CLASS = cn(
     'px-1 leading-none text-xs bg-transparent border-none cursor-pointer transition-colors',
-    'text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',
-    'disabled:opacity-40 disabled:cursor-default disabled:hover:text-[#848484]',
+    'text-ink-faint hover:text-ink dark:hover:text-ink-dark',
+    'disabled:opacity-40 disabled:cursor-default disabled:hover:text-ink-faint',
 );
 
 const MENU_ITEM_CLASS = cn(
     'flex w-full items-center gap-2 px-2 py-1 text-left text-xs bg-transparent border-none cursor-pointer',
-    'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#37373d]',
+    'text-ink dark:text-ink-dark hover:bg-hover dark:hover:bg-[#37373d]',
     'disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent',
 );
 
@@ -176,7 +176,7 @@ export function ContentSearchToolbar({
                             role="menu"
                             className={cn(
                                 'absolute right-0 top-full z-20 mt-1 min-w-[10rem] py-1 rounded shadow-lg',
-                                'border border-[#e0e0e0] bg-white dark:border-[#3c3c3c] dark:bg-[#252526]',
+                                'border border-line bg-white dark:border-line-dark dark:bg-panel-dark',
                             )}
                             data-testid={`${testIdPrefix}-more-menu`}
                         >

@@ -59,7 +59,7 @@ export function WavyDivider({ label, title, tone = 'date', testId }: { label: st
     return (
         <div role="separator" aria-label={label} data-testid={testId}
             className={tone === 'new'
-                ? 'my-4 flex items-center gap-3.5 text-[13px] text-[#5b4bdb] dark:text-[#8577f5]'
+                ? 'my-4 flex items-center gap-3.5 text-[13px] text-accent dark:text-accent-dark'
                 : 'my-4 flex items-center gap-3.5 text-[13px] text-[#737373] dark:text-[#9a9a9a]'}>
             {rule}
             <span className="whitespace-nowrap" title={title}>{label}</span>

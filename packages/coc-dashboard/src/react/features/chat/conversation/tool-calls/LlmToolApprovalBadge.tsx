@@ -18,11 +18,11 @@ const BADGES: Record<ToolCallApprovalOutcome, { label: string; className: string
     },
     deny: {
         label: tr('chat.denied'),
-        className: 'bg-[#ffebe9] text-[#cf222e] dark:bg-[#3d1f22] dark:text-[#f97583]',
+        className: 'bg-[#ffebe9] text-gh-danger dark:bg-[#3d1f22] dark:text-[#f97583]',
     },
     'auto-allowed': {
         label: tr('chat.autoAllowedNoUserPresent'),
-        className: 'bg-[#f5f5f4] text-[#6b7280] dark:bg-[#3c3c3c] dark:text-[#9aa0a6]',
+        className: 'bg-[#f5f5f4] text-[#6b7280] dark:bg-line-dark dark:text-[#9aa0a6]',
     },
 };
 

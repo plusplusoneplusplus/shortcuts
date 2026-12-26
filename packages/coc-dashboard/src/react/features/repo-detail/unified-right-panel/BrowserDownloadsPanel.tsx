@@ -3,7 +3,7 @@ import { browserEngineName, type BrowserDownloadAction, type BrowserDownloadsRes
 import { Dialog } from '../../../ui/Dialog';
 import { locale, tr } from '../../../../i18n';
 
-const button = 'rounded-full px-3 py-1.5 text-xs font-medium hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb] disabled:opacity-40 disabled:cursor-not-allowed dark:hover:bg-white/10';
+const button = 'rounded-full px-3 py-1.5 text-xs font-medium hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 disabled:cursor-not-allowed dark:hover:bg-white/10';
 function bytes(value: number): string {
     if (value < 1024) { return `${value} B`; }
     if (value < 1024 * 1024) { return `${(value / 1024).toFixed(1)} KB`; }
@@ -53,7 +53,7 @@ export function BrowserDownloadsPanel({ downloads, engine, desktop, onClose }: {
     const entries = result?.ok ? result.entries : [];
     return <Dialog open title={tr('repoDetail.downloads')} onClose={onClose} trapFocus dense className="max-w-[640px] rounded-2xl">
         <div data-native-view-overlay className="flex min-h-0 flex-col gap-3">
-            <p className="text-xs text-[#616161] dark:text-[#aaa]">{tr('repoDetail.downloadsOnThisDeviceSharedBy')}</p>
+            <p className="text-xs text-ink-soft dark:text-[#aaa]">{tr('repoDetail.downloadsOnThisDeviceSharedBy')}</p>
             {!downloads ? <p role="status">{desktop ? tr('repoDetail.thisDesktopVersionDoesNotSupport') : tr('repoDetail.downloadManagementIsAvailableInThe')}</p> : <>
                 {(engine === 'webview2' || engine === 'wkwebview') && <p role="status" className="rounded-xl bg-black/5 p-3 text-xs dark:bg-white/5">{result?.ok && result.engines[engine] ? result.engines[engine].message : tr('repoDetail.loadingEngineDownloadCapabilities', { engine: browserEngineName(engine) })}</p>}
                 <div className="flex flex-wrap justify-end gap-1">
@@ -64,11 +64,11 @@ export function BrowserDownloadsPanel({ downloads, engine, desktop, onClose }: {
                 {result?.ok && result.storageError && <p role="alert">{result.storageError}</p>}
                 {loading && <p role="status">{tr('repoDetail.loadingDownloads')}</p>}
                 {result && !result.ok && <p role="alert">{result.message ?? tr('repoDetail.couldNotLoadDownloads')}</p>}
-                {result?.ok && entries.length === 0 && <p role="status" className="py-8 text-center text-[#616161] dark:text-[#aaa]">{tr('repoDetail.noDownloadsYet')}</p>}
+                {result?.ok && entries.length === 0 && <p role="status" className="py-8 text-center text-ink-soft dark:text-[#aaa]">{tr('repoDetail.noDownloadsYet')}</p>}
                 {entries.length > 0 && <ul aria-label={tr('repoDetail.downloads')} className="max-h-[60vh] space-y-2 overflow-y-auto">
                     {entries.map(entry => <li key={entry.id} className="min-w-0 rounded-xl border border-black/10 bg-[#fafafa] p-3 dark:border-white/10 dark:bg-[#202020]">
                         <div className="break-words text-sm font-medium" dir="auto">{entry.filename}</div>
-                        <div className="mt-1 flex flex-wrap gap-x-2 text-xs text-[#616161] dark:text-[#aaa]">
+                        <div className="mt-1 flex flex-wrap gap-x-2 text-xs text-ink-soft dark:text-[#aaa]">
                             <span className="break-all">{entry.source}</span>
                             <span>{browserEngineName(entry.engine)}</span>
                             <time dateTime={new Date(entry.started).toISOString()}>{new Date(entry.started).toLocaleString(locale)}</time>
@@ -78,8 +78,8 @@ export function BrowserDownloadsPanel({ downloads, engine, desktop, onClose }: {
                             <span>{bytes(entry.received)}{entry.total > 0 ? ` ${tr('repoDetail.ofTotal', { total: bytes(entry.total) })}` : ` ${tr('repoDetail.sizeUnknown')}`}</span>
                         </div>
                         {entry.active && <progress aria-label={tr('repoDetail.downloadProgressForFilename', { filename: entry.filename })} className="mt-2 h-1.5 w-full accent-[#777]" max={entry.total || undefined} value={entry.total > 0 ? Math.min(entry.received, entry.total) : undefined} />}
-                        {entry.state === 'interrupted' && <p className="mt-1 text-xs text-[#616161] dark:text-[#aaa]">{tr('repoDetail.transferStoppedReturnToTheSource')}</p>}
-                        {entry.state === 'completed' && !entry.fileAvailable && <p className="mt-1 text-xs text-[#616161] dark:text-[#aaa]">{tr('repoDetail.fileIsMissingOrHasChanged')}</p>}
+                        {entry.state === 'interrupted' && <p className="mt-1 text-xs text-ink-soft dark:text-[#aaa]">{tr('repoDetail.transferStoppedReturnToTheSource')}</p>}
+                        {entry.state === 'completed' && !entry.fileAvailable && <p className="mt-1 text-xs text-ink-soft dark:text-[#aaa]">{tr('repoDetail.fileIsMissingOrHasChanged')}</p>}
                         <div role="group" aria-label={tr('repoDetail.actionsForFilename', { filename: entry.filename })} className="mt-2 flex flex-wrap justify-end gap-1">
                             {entry.canPause && <button type="button" className={button} disabled={pending} onClick={() => void action(entry.id, 'pause')}>{tr('repoDetail.pause')}</button>}
                             {entry.canResume && <button type="button" className={button} disabled={pending} onClick={() => void action(entry.id, 'resume')}>{tr('repoDetail.resume')}</button>}

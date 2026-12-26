@@ -17,7 +17,7 @@ function UnitColumn({ title, rows, family }: { title: string; rows: ByteSizeRow[
             <span className={mutedClass}>{title}</span>
             {rows.map(row => (
                 <div key={row.unit} className="flex items-center gap-2">
-                    <span className="w-10 flex-shrink-0 text-[10px] text-[#656d76] dark:text-[#999]">
+                    <span className="w-10 flex-shrink-0 text-[10px] text-gh-ink-soft dark:text-ink-dark-faint">
                         {row.unit}
                     </span>
                     {/* The family prefix keeps the two "B" rows from colliding on one testid. */}

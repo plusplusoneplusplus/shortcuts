@@ -1411,7 +1411,7 @@ describe('EnqueueDialog default tab', () => {
         // Wait for templates to load and tab to auto-switch
         await waitFor(() => {
             const templatesBtn = screen.getByText(/^Templates/);
-            expect(templatesBtn.className).toContain('border-[#5b4bdb]');
+            expect(templatesBtn.className).toContain('border-accent');
         });
     });
 
@@ -1430,7 +1430,7 @@ describe('EnqueueDialog default tab', () => {
 
         await waitFor(() => {
             const templatesBtn = screen.getByText(/^Templates/);
-            expect(templatesBtn.className).toContain('border-[#5b4bdb]');
+            expect(templatesBtn.className).toContain('border-accent');
         });
     });
 
@@ -1451,7 +1451,7 @@ describe('EnqueueDialog default tab', () => {
         // Give templates time to load
         await waitFor(() => {
             const advancedBtn = screen.getByText('Advanced');
-            expect(advancedBtn.className).toContain('border-[#5b4bdb]');
+            expect(advancedBtn.className).toContain('border-accent');
         });
     });
 
@@ -1468,7 +1468,7 @@ describe('EnqueueDialog default tab', () => {
 
         await waitFor(() => {
             const advancedBtn = screen.getByText('Advanced');
-            expect(advancedBtn.className).toContain('border-[#5b4bdb]');
+            expect(advancedBtn.className).toContain('border-accent');
         });
     });
 
@@ -1499,7 +1499,7 @@ describe('EnqueueDialog default tab', () => {
         // First open: should auto-switch to Templates
         await waitFor(() => {
             const templatesBtn = screen.getByText(/^Templates/);
-            expect(templatesBtn.className).toContain('border-[#5b4bdb]');
+            expect(templatesBtn.className).toContain('border-accent');
         });
 
         // Close the dialog
@@ -1513,7 +1513,7 @@ describe('EnqueueDialog default tab', () => {
         // Should auto-switch to Templates again (regression: was stuck on Advanced)
         await waitFor(() => {
             const templatesBtn = screen.getByText(/^Templates/);
-            expect(templatesBtn.className).toContain('border-[#5b4bdb]');
+            expect(templatesBtn.className).toContain('border-accent');
         });
     });
 
@@ -1533,16 +1533,16 @@ describe('EnqueueDialog default tab', () => {
         // Wait for auto-switch to templates
         await waitFor(() => {
             const templatesBtn = screen.getByText(/^Templates/);
-            expect(templatesBtn.className).toContain('border-[#5b4bdb]');
+            expect(templatesBtn.className).toContain('border-accent');
         });
 
         // Manually switch to Advanced
         fireEvent.click(screen.getByText('Advanced'));
-        expect(screen.getByText('Advanced').className).toContain('border-[#5b4bdb]');
+        expect(screen.getByText('Advanced').className).toContain('border-accent');
 
         // Should stay on Advanced (no forced re-switch)
         await new Promise(r => setTimeout(r, 100));
-        expect(screen.getByText('Advanced').className).toContain('border-[#5b4bdb]');
+        expect(screen.getByText('Advanced').className).toContain('border-accent');
     });
 
     it('Templates tab count only includes templates matching the current mode', async () => {

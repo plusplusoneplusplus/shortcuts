@@ -114,7 +114,7 @@ function DiffBar({ insertions, deletions, isCreate, isDeleted }: DiffBarProps) {
     if (isDeleted) {
         return (
             <span
-                className="inline-flex shrink-0 h-[8px] w-[60px] rounded-sm overflow-hidden bg-[#e8e8e8] dark:bg-[#333]"
+                className="inline-flex shrink-0 h-[8px] w-[60px] rounded-sm overflow-hidden bg-hover dark:bg-[#333]"
                 data-testid="diff-bar"
                 title={tr('chat.removed')}
             >
@@ -127,7 +127,7 @@ function DiffBar({ insertions, deletions, isCreate, isDeleted }: DiffBarProps) {
 
     return (
         <span
-            className="inline-flex shrink-0 h-[8px] w-[60px] rounded-sm overflow-hidden bg-[#e8e8e8] dark:bg-[#333]"
+            className="inline-flex shrink-0 h-[8px] w-[60px] rounded-sm overflow-hidden bg-hover dark:bg-[#333]"
             data-testid="diff-bar"
             title={`+${insertions} −${deletions}`}
         >
@@ -174,10 +174,10 @@ function SkillPopoverRow({ name, onSelect }: SkillPopoverRowProps) {
             }}
         >
             <span className="shrink-0">🛠</span>
-            <span className="text-[#1e1e1e] dark:text-[#ccc] truncate min-w-0 flex-1">
+            <span className="text-ink dark:text-ink-dark truncate min-w-0 flex-1">
                 {name}
             </span>
-            <span className="shrink-0 text-[10px] text-[#848484]" aria-hidden="true">▶</span>
+            <span className="shrink-0 text-[10px] text-ink-faint" aria-hidden="true">▶</span>
         </div>
     );
 }
@@ -221,7 +221,7 @@ function SkillHoverPopover({
     return ReactDOM.createPortal(
         <div
             ref={popoverRef}
-            className="fixed z-50 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] shadow-lg overflow-hidden min-w-[200px] max-w-[400px]"
+            className="fixed z-50 rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark shadow-lg overflow-hidden min-w-[200px] max-w-[400px]"
             style={{ top: pos.top, left: pos.left }}
             data-testid="skill-hover-popover"
             onMouseEnter={onMouseEnter}
@@ -306,7 +306,7 @@ function SkillHoverSpan({ text, skillNames, workspaceId, testId }: SkillHoverSpa
             onFocus={showSkillPopover}
             onClick={event => event.stopPropagation()}
             onKeyDown={handleTriggerKeyDown}
-            className="underline decoration-dotted cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#5b4bdb] rounded-sm"
+            className="underline decoration-dotted cursor-pointer focus:outline-none focus:ring-1 focus:ring-accent rounded-sm"
             role="button"
             tabIndex={0}
             aria-haspopup="menu"
@@ -363,7 +363,7 @@ function AgentHoverPopover({ agents, anchorRef, popoverRef, onMouseEnter, onMous
     return ReactDOM.createPortal(
         <div
             ref={popoverRef}
-            className="fixed z-50 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] shadow-lg overflow-hidden min-w-[240px] max-w-[460px]"
+            className="fixed z-50 rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark shadow-lg overflow-hidden min-w-[240px] max-w-[460px]"
             style={{ top: pos.top, left: pos.left }}
             data-testid="agent-hover-popover"
             onMouseEnter={onMouseEnter}
@@ -376,13 +376,13 @@ function AgentHoverPopover({ agents, anchorRef, popoverRef, onMouseEnter, onMous
                     data-testid={agent.running ? 'agent-popover-row-running' : 'agent-popover-row-done'}
                     title={agent.label}
                 >
-                    <span className={cn('shrink-0', agent.running ? 'text-[#5b4bdb] animate-pulse' : 'text-[#22863a] dark:text-[#85e89d]')}>
+                    <span className={cn('shrink-0', agent.running ? 'text-accent animate-pulse' : 'text-[#22863a] dark:text-[#85e89d]')}>
                         {agent.running ? '●' : '✓'}
                     </span>
-                    <span className={cn('truncate min-w-0 flex-1', agent.running ? 'text-[#1e1e1e] dark:text-[#ccc]' : 'text-[#848484]')}>
+                    <span className={cn('truncate min-w-0 flex-1', agent.running ? 'text-ink dark:text-ink-dark' : 'text-ink-faint')}>
                         {agent.label}
                     </span>
-                    <span className="shrink-0 font-mono text-[#848484]">{formatAgentElapsed(agent, now)}</span>
+                    <span className="shrink-0 font-mono text-ink-faint">{formatAgentElapsed(agent, now)}</span>
                 </div>
             ))}
         </div>,
@@ -402,7 +402,7 @@ interface AgentHoverSpanProps {
 function AgentHoverSpan({ text, agents, running, testId }: AgentHoverSpanProps) {
     return (
         <HoverSummarySpan
-            text={running ? <><span className="text-[#5b4bdb] animate-pulse" aria-hidden="true">● </span>{text}</> : text}
+            text={running ? <><span className="text-accent animate-pulse" aria-hidden="true">● </span>{text}</> : text}
             testId={testId}
             hasContent={agents.length > 0}
             renderPopover={(anchor) => <AgentHoverPopover agents={agents} {...anchor} />}
@@ -455,16 +455,16 @@ function MemoryFullContentPopover({ id, content, anchorRef }: MemoryFullContentP
     return ReactDOM.createPortal(
         <div
             id={id}
-            className="fixed z-[60] rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] shadow-xl min-w-[280px] max-w-[560px] p-3"
+            className="fixed z-[60] rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark shadow-xl min-w-[280px] max-w-[560px] p-3"
             style={{ top: pos.top, left: pos.left }}
             data-testid="memory-full-content-popover"
             onClick={e => e.stopPropagation()}
         >
-            <div className="text-[10px] uppercase tracking-wide text-[#848484] mb-1">
+            <div className="text-[10px] uppercase tracking-wide text-ink-faint mb-1">
                 {tr('chat.fullMemoryContent')}
             </div>
             <pre
-                className="m-0 max-h-[320px] overflow-auto whitespace-pre-wrap break-words text-xs leading-5 text-[#1e1e1e] dark:text-[#cccccc] font-mono"
+                className="m-0 max-h-[320px] overflow-auto whitespace-pre-wrap break-words text-xs leading-5 text-ink dark:text-ink-dark font-mono"
                 data-testid="memory-full-content"
             >
                 {content}
@@ -509,13 +509,13 @@ function MemoryPopoverRow({ entry, index }: { entry: MemoryAction; index: number
             data-testid="memory-popover-row"
         >
             <span className="shrink-0">{MEMORY_ACTION_ICONS[entry.action] ?? '📝'}</span>
-            <span className="shrink-0 px-1 rounded bg-[#e8e8e8] dark:bg-[#333] text-[10px] font-medium">
+            <span className="shrink-0 px-1 rounded bg-hover dark:bg-[#333] text-[10px] font-medium">
                 {entry.target}
             </span>
             {entry.content && (
                 <span
                     ref={contentRef}
-                    className="text-[#1e1e1e] dark:text-[#ccc] truncate min-w-0 flex-1"
+                    className="text-ink dark:text-ink-dark truncate min-w-0 flex-1"
                     data-testid={`memory-popover-content-${index}`}
                     onMouseEnter={startLongHover}
                     onMouseLeave={stopLongHover}
@@ -543,7 +543,7 @@ function MemoryHoverPopover({ actions, anchorRef, popoverRef, onMouseEnter, onMo
     return ReactDOM.createPortal(
         <div
             ref={popoverRef}
-            className="fixed z-50 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] shadow-lg overflow-hidden min-w-[200px] max-w-[400px]"
+            className="fixed z-50 rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark shadow-lg overflow-hidden min-w-[200px] max-w-[400px]"
             style={{ top: pos.top, left: pos.left }}
             data-testid="memory-hover-popover"
             onMouseEnter={onMouseEnter}
@@ -613,7 +613,7 @@ function CommitHoverPopover({ commits, workspaceId, sourceSelectionId, sourceBas
     return ReactDOM.createPortal(
         <div
             ref={popoverRef}
-            className="fixed z-50 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] shadow-lg overflow-hidden min-w-[200px] max-w-[400px]"
+            className="fixed z-50 rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark shadow-lg overflow-hidden min-w-[200px] max-w-[400px]"
             style={{ top: pos.top, left: pos.left }}
             data-testid="commit-hover-popover"
             onMouseEnter={onMouseEnter}
@@ -648,7 +648,7 @@ function CommitHoverPopover({ commits, workspaceId, sourceSelectionId, sourceBas
                     <span className="font-mono shrink-0 text-[#f57c00] dark:text-[#ffb74d]">
                         {commit.shortHash}
                     </span>
-                    <span className="text-[#1e1e1e] dark:text-[#ccc] truncate min-w-0 flex-1">
+                    <span className="text-ink dark:text-ink-dark truncate min-w-0 flex-1">
                         {commit.subject}
                     </span>
                     {workspaceId && (
@@ -704,7 +704,7 @@ function FileHoverPopover({ files, anchorRef, popoverRef, onMouseEnter, onMouseL
     return ReactDOM.createPortal(
         <div
             ref={popoverRef}
-            className="fixed z-50 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] shadow-lg overflow-hidden min-w-[240px] max-w-[460px]"
+            className="fixed z-50 rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark shadow-lg overflow-hidden min-w-[240px] max-w-[460px]"
             style={{ top: pos.top, left: pos.left }}
             data-testid="file-hover-popover"
             onMouseEnter={onMouseEnter}
@@ -747,7 +747,7 @@ function FileHoverPopover({ files, anchorRef, popoverRef, onMouseEnter, onMouseL
                             'truncate min-w-0 flex-1',
                             file.isDeleted
                                 ? 'line-through text-[#999] dark:text-[#666]'
-                                : 'text-[#1e1e1e] dark:text-[#ccc]',
+                                : 'text-ink dark:text-ink-dark',
                         )}>
                             {display}
                         </span>
@@ -770,7 +770,7 @@ function FileHoverPopover({ files, anchorRef, popoverRef, onMouseEnter, onMouseL
             {files.length > 1 && (
                 <div
                     className={cn(
-                        'flex items-center gap-2 px-2.5 py-1.5 text-xs border-t border-[#e0e0e0] dark:border-[#3c3c3c] font-medium',
+                        'flex items-center gap-2 px-2.5 py-1.5 text-xs border-t border-line dark:border-line-dark font-medium',
                         // Becomes the "view all changes" control when a handler is wired.
                         onOpenCombined && 'cursor-pointer hover:bg-[#e5e2fb] dark:hover:bg-[#1f2d42]',
                     )}
@@ -787,7 +787,7 @@ function FileHoverPopover({ files, anchorRef, popoverRef, onMouseEnter, onMouseL
                         }
                     } : undefined}
                 >
-                    <span className="text-[#848484] flex-1">
+                    <span className="text-ink-faint flex-1">
                         {tr('chat.countFiles2', { count: files.length })}
                     </span>
                     {totals.totalInsertions > 0 && (
@@ -835,7 +835,7 @@ function FileHoverSpan({ text, files, testId, showInlineTotals = true, onFileCli
         >
             {text}
             {showInlineTotals && hasTotals && (
-                <span className="text-[#848484] ml-0.5 no-underline" data-testid="file-total-inline">
+                <span className="text-ink-faint ml-0.5 no-underline" data-testid="file-total-inline">
                     ({totals.totalInsertions > 0 && <span className="text-[#22863a] dark:text-[#85e89d]">+{totals.totalInsertions}</span>}
                     {totals.totalInsertions > 0 && totals.totalDeletions > 0 && ' '}
                     {totals.totalDeletions > 0 && <span className="text-[#cb2431] dark:text-[#f97583]">−{totals.totalDeletions}</span>})
@@ -906,7 +906,7 @@ function PullRequestHoverPopover({ pullRequests, anchorRef, popoverRef, onMouseE
     return ReactDOM.createPortal(
         <div
             ref={popoverRef}
-            className="fixed z-50 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] shadow-lg overflow-hidden min-w-[240px] max-w-[460px]"
+            className="fixed z-50 rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark shadow-lg overflow-hidden min-w-[240px] max-w-[460px]"
             style={{ top: pos.top, left: pos.left }}
             data-testid="pr-hover-popover"
             onMouseEnter={onMouseEnter}
@@ -925,13 +925,13 @@ function PullRequestHoverPopover({ pullRequests, anchorRef, popoverRef, onMouseE
                     aria-label={tr('chat.openPullRequestPr', { pr: formatPullRequestLabel(pr) })}
                 >
                     <span className="shrink-0">🔗</span>
-                    <span className="font-mono shrink-0 text-[#5b4bdb] dark:text-[#8577f5]">
+                    <span className="font-mono shrink-0 text-accent dark:text-accent-dark">
                         {formatPullRequestLabel(pr)}
                     </span>
-                    <span className="text-[#1e1e1e] dark:text-[#ccc] truncate min-w-0 flex-1">
+                    <span className="text-ink dark:text-ink-dark truncate min-w-0 flex-1">
                         {tr('chat.openPr')}
                     </span>
-                    <span className="shrink-0 text-[#848484]" aria-hidden="true">↗</span>
+                    <span className="shrink-0 text-ink-faint" aria-hidden="true">↗</span>
                 </a>
             ))}
         </div>,
@@ -982,7 +982,7 @@ function PushHoverPopover({ pushes, anchorRef, popoverRef, onMouseEnter, onMouse
     return ReactDOM.createPortal(
         <div
             ref={popoverRef}
-            className="fixed z-50 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] shadow-lg overflow-hidden min-w-[240px] max-w-[460px]"
+            className="fixed z-50 rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark shadow-lg overflow-hidden min-w-[240px] max-w-[460px]"
             style={{ top: pos.top, left: pos.left }}
             data-testid="push-hover-popover"
             onMouseEnter={onMouseEnter}
@@ -997,7 +997,7 @@ function PushHoverPopover({ pushes, anchorRef, popoverRef, onMouseEnter, onMouse
                         <span
                             className={cn(
                                 'font-mono shrink-0 truncate min-w-0 flex-1',
-                                push.url ? 'text-[#5b4bdb] dark:text-[#8577f5]' : 'text-[#1e1e1e] dark:text-[#ccc]',
+                                push.url ? 'text-accent dark:text-accent-dark' : 'text-ink dark:text-ink-dark',
                             )}
                         >
                             {label}
@@ -1007,7 +1007,7 @@ function PushHoverPopover({ pushes, anchorRef, popoverRef, onMouseEnter, onMouse
                                 {tr('chat.force')}
                             </span>
                         )}
-                        {push.url && <span className="shrink-0 text-[#848484]" aria-hidden="true">↗</span>}
+                        {push.url && <span className="shrink-0 text-ink-faint" aria-hidden="true">↗</span>}
                     </>
                 );
                 return push.url ? (
@@ -1186,14 +1186,14 @@ export function WhisperCollapsedGroup({
 
     return (
         <div
-            className="whisper-collapsed-group rounded border border-[#e0e0e0] dark:border-[#3c3c3c] overflow-hidden"
+            className="whisper-collapsed-group rounded border border-line dark:border-line-dark overflow-hidden"
             data-testid="whisper-collapsed-group"
         >
             <button
                 type="button"
                 className={cn(
                     'w-full flex items-center gap-2 px-2 py-1 md:px-3 md:py-1.5 text-xs text-left transition-colors',
-                    'bg-[#f5f5f5] dark:bg-[#2a2a2a] text-[#848484] hover:bg-[#ebebeb] dark:hover:bg-[#333]',
+                    'bg-[#f5f5f5] dark:bg-hover-dark-soft text-ink-faint hover:bg-[#ebebeb] dark:hover:bg-[#333]',
                     'opacity-70 hover:opacity-100',
                 )}
                 onClick={() => setExpanded(v => !v)}
@@ -1206,7 +1206,7 @@ export function WhisperCollapsedGroup({
             </button>
             {expanded && (
                 <ToolCallVariantProvider value="whisper-row">
-                <div className="px-2 py-1.5 space-y-1.5 md:px-3 md:py-2 md:space-y-2 border-t border-[#e0e0e0] dark:border-[#3c3c3c] opacity-80 bg-white dark:bg-[#252525]" data-testid="whisper-expanded-content">
+                <div className="px-2 py-1.5 space-y-1.5 md:px-3 md:py-2 md:space-y-2 border-t border-line dark:border-line-dark opacity-80 bg-white dark:bg-[#252525]" data-testid="whisper-expanded-content">
                     {(() => {
                         const nodes: React.ReactNode[] = [];
                         let accHtml = '';

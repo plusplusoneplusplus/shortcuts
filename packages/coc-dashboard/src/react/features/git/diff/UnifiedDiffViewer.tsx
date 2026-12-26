@@ -180,8 +180,8 @@ export interface SideBySideLine {
 const LINE_CLASSES: Record<LineType, string> = {
     added: 'bg-[#d1f7c4] dark:bg-[#1a4731]',
     removed: 'bg-[#fecaca] dark:bg-[#4c1d1d]',
-    'hunk-header': 'bg-[#dbedff] dark:bg-[#1d3251] text-[#4a3bcc] dark:text-[#79c0ff]',
-    meta: 'text-[#6e7681] dark:text-[#8b949e]',
+    'hunk-header': 'bg-[#dbedff] dark:bg-[#1d3251] text-accent-strong dark:text-[#79c0ff]',
+    meta: 'text-[#6e7681] dark:text-gh-ink-dark-soft',
     context: '',
 };
 
@@ -555,7 +555,7 @@ export function HunkNavButtons({ onPrev, onNext }: { onPrev: () => void; onNext:
             <button
                 onClick={onPrev}
                 title={tr('git.previousChange')}
-                className="w-6 h-6 flex items-center justify-center rounded text-xs text-[#616161] dark:text-[#999] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
+                className="w-6 h-6 flex items-center justify-center rounded text-xs text-ink-soft dark:text-ink-dark-faint hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
                 data-testid="prev-hunk-btn"
             >
                 ▲
@@ -563,7 +563,7 @@ export function HunkNavButtons({ onPrev, onNext }: { onPrev: () => void; onNext:
             <button
                 onClick={onNext}
                 title={tr('git.nextChange')}
-                className="w-6 h-6 flex items-center justify-center rounded text-xs text-[#616161] dark:text-[#999] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
+                className="w-6 h-6 flex items-center justify-center rounded text-xs text-ink-soft dark:text-ink-dark-faint hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
                 data-testid="next-hunk-btn"
             >
                 ▼
@@ -981,7 +981,7 @@ export const UnifiedDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedDiff
             onMouseDown={enableComments ? handleMouseDown : undefined}
             onContextMenu={enableComments ? handleContextMenu : undefined}
             onDragStart={diffSelectionDragSource ? handleDragStart : undefined}
-            className={`${showFileBanners ? '' : 'overflow-x-auto '}font-mono text-xs leading-tight text-[#1e1e1e] dark:text-[#cccccc] bg-[#f5f5f5] dark:bg-[#2d2d2d] border border-[#e0e0e0] dark:border-[#3c3c3c] rounded`}
+            className={`${showFileBanners ? '' : 'overflow-x-auto '}font-mono text-xs leading-tight text-ink dark:text-ink-dark bg-[#f5f5f5] dark:bg-raised-dark border border-line dark:border-line-dark rounded`}
             data-testid={testId}
         >
             {/* Dock the current file's banner at the top edge. This sits outside the horizontal scroller below on

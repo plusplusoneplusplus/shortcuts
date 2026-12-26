@@ -391,7 +391,7 @@ describe('PendingTaskPayload non-chat payload', () => {
 // ── PendingTaskPayload: dark-mode readable text ────────────────────────
 //
 // Regression for a dark-mode bug where the <pre> prompt/payload boxes set a
-// dark background (dark:bg-[#252526]) but no text color, so the text inherited
+// dark background (dark:bg-panel-dark) but no text color, so the text inherited
 // a near-black color and was unreadable on the dark background. Every <pre>
 // must carry an explicit light-on-dark text color, matching its label above.
 
@@ -405,8 +405,8 @@ function preContaining(container: HTMLElement, text: string): HTMLElement {
 
 function expectReadableInDarkMode(pre: HTMLElement) {
     // Light mode: dark text; dark mode: light text — same pair the labels use.
-    expect(pre.className).toContain('text-[#1e1e1e]');
-    expect(pre.className).toContain('dark:text-[#cccccc]');
+    expect(pre.className).toContain('text-ink');
+    expect(pre.className).toContain('dark:text-ink-dark');
 }
 
 describe('PendingTaskPayload dark-mode text color', () => {

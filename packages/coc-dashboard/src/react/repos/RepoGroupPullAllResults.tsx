@@ -32,10 +32,10 @@ function describe(result: RepoGroupPullResult): { icon: string; tone: Tone; text
 }
 
 const TONE_CLASS: Record<Tone, string> = {
-    updated: 'text-[#16825d] dark:text-[#89d185]',
-    same: 'text-[#616161] dark:text-[#999]',
+    updated: 'text-success dark:text-[#89d185]',
+    same: 'text-ink-soft dark:text-ink-dark-faint',
     skipped: 'text-[#b26b00] dark:text-[#cca700]',
-    failed: 'text-[#d32f2f] dark:text-[#f48771]',
+    failed: 'text-danger dark:text-danger-dark',
 };
 
 export function summarizePullAll(results: readonly RepoGroupPullResult[]): string {
@@ -53,16 +53,16 @@ export function summarizePullAll(results: readonly RepoGroupPullResult[]): strin
 export function RepoGroupPullAllResults({ results, gitInfo, onSelect, onClose }: RepoGroupPullAllResultsProps) {
     return (
         <div
-            className="absolute right-2 top-1 z-40 w-[360px] max-w-[calc(100%-16px)] rounded border border-[#d0d0d0] dark:border-[#555] bg-white dark:bg-[#252526] shadow-lg text-xs"
+            className="absolute right-2 top-1 z-40 w-[360px] max-w-[calc(100%-16px)] rounded border border-line-strong dark:border-line-dark-strong bg-white dark:bg-panel-dark shadow-lg text-xs"
             role="dialog"
             aria-label={tr('repos.pullAllResults')}
             data-testid="repo-group-pull-all-results"
         >
-            <div className="flex items-center justify-between px-3 py-1.5 border-b border-[#e0e0e0] dark:border-[#3c3c3c] font-medium text-[#1e1e1e] dark:text-[#ccc]">
+            <div className="flex items-center justify-between px-3 py-1.5 border-b border-line dark:border-line-dark font-medium text-ink dark:text-ink-dark">
                 <span data-testid="repo-group-pull-all-summary">{summarizePullAll(results)}</span>
                 <button
                     type="button"
-                    className="px-1 text-[#616161] dark:text-[#999] hover:text-[#1e1e1e] dark:hover:text-[#ccc]"
+                    className="px-1 text-ink-soft dark:text-ink-dark-faint hover:text-ink dark:hover:text-ink-dark"
                     onClick={onClose}
                     aria-label={tr('common.close')}
                     data-testid="repo-group-pull-all-close"
@@ -78,7 +78,7 @@ export function RepoGroupPullAllResults({ results, gitInfo, onSelect, onClose }:
                         <li key={result.workspaceId}>
                             <button
                                 type="button"
-                                className="flex w-full items-center gap-2 px-3 py-0.5 text-left hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] disabled:hover:bg-transparent disabled:cursor-default"
+                                className="flex w-full items-center gap-2 px-3 py-0.5 text-left hover:bg-panel dark:hover:bg-hover-dark disabled:hover:bg-transparent disabled:cursor-default"
                                 onClick={() => onSelect(result.workspaceId)}
                                 disabled={!selectable}
                                 title={result.message}
@@ -87,8 +87,8 @@ export function RepoGroupPullAllResults({ results, gitInfo, onSelect, onClose }:
                                 data-outcome={result.outcome}
                             >
                                 <span className={`w-3 shrink-0 text-center ${TONE_CLASS[tone]}`}>{icon}</span>
-                                <span className="w-[96px] shrink-0 truncate text-[#1e1e1e] dark:text-[#ccc]">{result.name || result.workspaceId}</span>
-                                <span className="w-[56px] shrink-0 truncate text-[#848484]">{gitInfo[result.workspaceId]?.branch ?? ''}</span>
+                                <span className="w-[96px] shrink-0 truncate text-ink dark:text-ink-dark">{result.name || result.workspaceId}</span>
+                                <span className="w-[56px] shrink-0 truncate text-ink-faint">{gitInfo[result.workspaceId]?.branch ?? ''}</span>
                                 <span className={`min-w-0 flex-1 truncate ${TONE_CLASS[tone]}`}>{text}</span>
                             </button>
                         </li>

@@ -55,7 +55,7 @@ export function gitTabSwitchSource(
 }
 
 const ITEM_CLASS = 'flex w-full max-w-[320px] items-center gap-1.5 border-none bg-transparent px-3 py-1 text-left';
-const ENABLED_CLASS = 'cursor-pointer hover:bg-[#e8e8e8] focus:bg-[#e8e8e8] focus:outline-none dark:hover:bg-[#37373d] dark:focus:bg-[#37373d]';
+const ENABLED_CLASS = 'cursor-pointer hover:bg-hover focus:bg-hover focus:outline-none dark:hover:bg-[#37373d] dark:focus:bg-[#37373d]';
 const DISABLED_CLASS = 'cursor-default text-[#a0a0a0] dark:text-[#666]';
 
 export function UnifiedPanelGitSwitchSubmenu({ source, onDone, onLayoutChange }: {
@@ -98,7 +98,7 @@ export function UnifiedPanelGitSwitchSubmenu({ source, onDone, onLayoutChange }:
                         }}
                         className={`${ITEM_CLASS} ${member.missing ? DISABLED_CLASS : ENABLED_CLASS}`}
                     >
-                        <span aria-hidden="true" className="w-3 shrink-0 text-center font-semibold text-[#5b4bdb] dark:text-[#8577f5]">
+                        <span aria-hidden="true" className="w-3 shrink-0 text-center font-semibold text-accent dark:text-accent-dark">
                             {checked ? '✓' : ''}
                         </span>
                         <span className="min-w-0 truncate">{label}</span>
@@ -109,7 +109,7 @@ export function UnifiedPanelGitSwitchSubmenu({ source, onDone, onLayoutChange }:
                         ) : (
                             <>
                                 {info?.isGitRepo && info.branch && (
-                                    <span className="flex min-w-0 shrink items-center gap-0.5 truncate text-[10px] text-[#616161] dark:text-[#aaa]">
+                                    <span className="flex min-w-0 shrink items-center gap-0.5 truncate text-[10px] text-ink-soft dark:text-[#aaa]">
                                         <BranchIcon />
                                         <span className="truncate">{info.branch}</span>
                                     </span>

@@ -459,10 +459,10 @@ function TokenUsageRows({ process }: { process: any }) {
     return (
         <>
             <div className="contents">
-                <span className="text-[#848484]">{tr('chat.tokens')}</span>
+                <span className="text-ink-faint">{tr('chat.tokens')}</span>
                 <button
                     type="button"
-                    className="text-left text-[#1e1e1e] dark:text-[#cccccc] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] transition-colors"
+                    className="text-left text-ink dark:text-ink-dark hover:text-accent dark:hover:text-accent-dark transition-colors"
                     aria-expanded={tokensExpanded}
                     title={tokensExpanded ? tr('chat.collapseTokenBreakdown') : tr('chat.expandTokenBreakdown')}
                     onClick={() => setTokensExpanded(value => !value)}
@@ -477,18 +477,18 @@ function TokenUsageRows({ process }: { process: any }) {
                 </button>
             </div>
             <div className="contents">
-                <span className="text-[#848484]">{tr('chat.usdCost')}</span>
-                <span className="text-[#1e1e1e] dark:text-[#cccccc] break-words" title={costDetailParts.join(' · ') || undefined}>
+                <span className="text-ink-faint">{tr('chat.usdCost')}</span>
+                <span className="text-ink dark:text-ink-dark break-words" title={costDetailParts.join(' · ') || undefined}>
                     {costSummaryParts.join(' · ')}
                     {pricingSource && (
-                        <span className="text-[#848484]">
+                        <span className="text-ink-faint">
                             {' · '}
                             {pricingSourceUrl ? (
                                 <a
                                     href={pricingSourceUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="text-[#5b4bdb] dark:text-[#8577f5] hover:underline"
+                                    className="text-accent dark:text-accent-dark hover:underline"
                                     title={pricingSource}
                                 >
                                     {tr('chat.source')}
@@ -524,9 +524,9 @@ function SessionPerformanceRows({ processId }: { processId: string | null }) {
 
     return (
         <div className="contents">
-            <span className="text-[#848484]">{tr('chat.performance')}</span>
+            <span className="text-ink-faint">{tr('chat.performance')}</span>
             <span
-                className="text-[#1e1e1e] dark:text-[#cccccc] break-words"
+                className="text-ink dark:text-ink-dark break-words"
                 title={tr('chat.acrossTurnCountTtftExcludesQueueWait', { turnCount: pluralizeTurns(data.turnCount) })}
             >
                 {parts.join(' · ')}
@@ -609,7 +609,7 @@ export interface ConversationMetadataPopoverProps {
     triggerClassName?: string;
 }
 
-const DEFAULT_TRIGGER_CLASS = 'tap-target inline-flex items-center justify-center w-[26px] h-[26px] rounded text-[12px] font-semibold italic text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d] transition-colors flex-shrink-0';
+const DEFAULT_TRIGGER_CLASS = 'tap-target inline-flex items-center justify-center w-[26px] h-[26px] rounded text-[12px] font-semibold italic text-ink-faint hover:text-ink dark:hover:text-ink-dark hover:bg-hover dark:hover:bg-raised-dark transition-colors flex-shrink-0';
 
 export function ConversationMetadataPopover({ process, turnsCount, onFork, forking, onStartFreshSameContext, startingFreshSameContext, extraRows, triggerClassName }: ConversationMetadataPopoverProps) {
     const [open, setOpen] = useState(false);
@@ -678,7 +678,7 @@ export function ConversationMetadataPopover({ process, turnsCount, onFork, forki
 
     const popoverContent = (
         <>
-            <div className="flex min-w-0 items-center gap-1 mb-2 text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
+            <div className="flex min-w-0 items-center gap-1 mb-2 text-xs font-semibold text-ink dark:text-ink-dark">
                 <span className="min-w-0 truncate">{tr('chat.conversationMetadata')}</span>
                 <button
                     type="button"
@@ -686,13 +686,13 @@ export function ConversationMetadataPopover({ process, turnsCount, onFork, forki
                     title={tr('chat.copyMetadata')}
                     disabled={!process || copyStatus === 'copying'}
                     onClick={() => { void handleCopyMetadata(); }}
-                    className="inline-flex shrink-0 items-center justify-center w-6 h-6 rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb] disabled:opacity-50 transition-colors"
+                    className="inline-flex shrink-0 items-center justify-center w-6 h-6 rounded text-ink-faint hover:text-ink dark:hover:text-ink-dark hover:bg-hover dark:hover:bg-raised-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50 transition-colors"
                 >
                     <CopyIcon />
                 </button>
             </div>
             {copyStatus && (
-                <div role={copyStatus === 'failed' ? 'alert' : 'status'} className="mb-2 text-xs text-[#848484]">
+                <div role={copyStatus === 'failed' ? 'alert' : 'status'} className="mb-2 text-xs text-ink-faint">
                     {copyStatus === 'copying' ? tr('chat.copyingMetadata') : copyStatus === 'copied' ? tr('chat.metadataCopied') : tr('chat.couldNotCopyMetadataTryAgain')}
                 </div>
             )}
@@ -705,7 +705,7 @@ export function ConversationMetadataPopover({ process, turnsCount, onFork, forki
                     {summaryItems.map((item, index) => (
                         <span
                             key={`${index}-${item}`}
-                            className="rounded-full border border-[#d6d6d6] dark:border-[#3c3c3c] bg-[#f7f7f7] dark:bg-[#1f1f1f] px-1.5 py-0.5 text-[#4f4f4f] dark:text-[#c8c8c8]"
+                            className="rounded-full border border-[#d6d6d6] dark:border-line-dark bg-[#f7f7f7] dark:bg-[#1f1f1f] px-1.5 py-0.5 text-[#4f4f4f] dark:text-[#c8c8c8]"
                         >
                             {item}
                         </span>
@@ -715,21 +715,21 @@ export function ConversationMetadataPopover({ process, turnsCount, onFork, forki
             <div className="grid grid-cols-[112px_1fr] gap-x-2.5 gap-y-1 text-xs">
                 {compactRows.map((row) => (
                     <div key={row.label} className="contents">
-                        <span className="text-[#848484]">{row.label}</span>
+                        <span className="text-ink-faint">{row.label}</span>
                         {row.link ? (
                             <div className={[
                                 'flex flex-wrap items-baseline gap-x-1.5',
                                 row.breakAll ? 'break-all' : 'break-words',
                                 row.mono ? 'font-mono' : '',
                             ].join(' ')}>
-                                <span className="text-[#1e1e1e] dark:text-[#cccccc]">
+                                <span className="text-ink dark:text-ink-dark">
                                     {row.value}
                                 </span>
                                 <a
                                     href={row.link}
                                     target={row.external ? '_blank' : undefined}
                                     rel={row.external ? 'noopener noreferrer' : undefined}
-                                    className="text-[#5b4bdb] dark:text-[#8577f5] hover:underline text-[10px]"
+                                    className="text-accent dark:text-accent-dark hover:underline text-[10px]"
                                     title={row.external ? tr('chat.openExternalThread') : tr('chat.viewLogsForThisSession')}
                                 >
                                     {row.external ? tr('chat.openThread') : tr('chat.logs')}
@@ -738,7 +738,7 @@ export function ConversationMetadataPopover({ process, turnsCount, onFork, forki
                         ) : (
                             <span
                                 className={[
-                                    'text-[#1e1e1e] dark:text-[#cccccc]',
+                                    'text-ink dark:text-ink-dark',
                                     row.breakAll ? 'break-all' : 'break-words',
                                     row.mono ? 'font-mono' : '',
                                 ].join(' ')}
@@ -752,14 +752,14 @@ export function ConversationMetadataPopover({ process, turnsCount, onFork, forki
                 <SessionPerformanceRows processId={toStringValue(process?.id)} />
                 {process?.metadata?.systemPrompt && (
                     <div className="contents">
-                        <span className="text-[#848484]">{tr('chat.system')}</span>
+                        <span className="text-ink-faint">{tr('chat.system')}</span>
                         <div className="flex flex-wrap items-baseline gap-x-1.5">
-                            <span className="text-[#1e1e1e] dark:text-[#cccccc]">
+                            <span className="text-ink dark:text-ink-dark">
                                 {tr('chat.countChars', { count: (process.metadata.systemPrompt as string).length.toLocaleString(locale) })}
                             </span>
                             <button
                                 type="button"
-                                className="text-[#5b4bdb] dark:text-[#8577f5] hover:underline text-[10px]"
+                                className="text-accent dark:text-accent-dark hover:underline text-[10px]"
                                 title={tr('chat.viewFullSystemPrompt')}
                                 onClick={() => { setOpen(false); setSystemPromptOpen(true); }}
                             >
@@ -770,7 +770,7 @@ export function ConversationMetadataPopover({ process, turnsCount, onFork, forki
                 )}
             </div>
             {(onFork || onStartFreshSameContext) && (
-                <div className="mt-3 pt-2 border-t border-[#e0e0e0] dark:border-[#3c3c3c] flex flex-wrap gap-2">
+                <div className="mt-3 pt-2 border-t border-line dark:border-line-dark flex flex-wrap gap-2">
                     {onStartFreshSameContext && (
                         <button
                             type="button"
@@ -781,7 +781,7 @@ export function ConversationMetadataPopover({ process, turnsCount, onFork, forki
                                 setOpen(false);
                             }}
                             title={tr('chat.startAnEmptyChatForThis')}
-                            className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs text-[#5b4bdb] dark:text-[#8577f5] border border-[#5b4bdb] dark:border-[#8577f5] hover:bg-[#e8f0fb] dark:hover:bg-[#1a2a40] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                            className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs text-accent dark:text-accent-dark border border-accent dark:border-accent-dark hover:bg-[#e8f0fb] dark:hover:bg-[#1a2a40] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                         >
                             <span>＋</span>
                             {tr('chat.newChatWithSameContext')}
@@ -793,7 +793,7 @@ export function ConversationMetadataPopover({ process, turnsCount, onFork, forki
                             disabled={forking}
                             onClick={() => { onFork(); setOpen(false); }}
                             title={tr('chat.forkThisConversationIntoANew')}
-                            className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs text-[#5b4bdb] dark:text-[#8577f5] border border-[#5b4bdb] dark:border-[#8577f5] hover:bg-[#e8f0fb] dark:hover:bg-[#1a2a40] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                            className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs text-accent dark:text-accent-dark border border-accent dark:border-accent-dark hover:bg-[#e8f0fb] dark:hover:bg-[#1a2a40] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                         >
                             <span>🍴</span>
                             {forking ? tr('chat.forking') : tr('chat.fork')}
@@ -828,7 +828,7 @@ export function ConversationMetadataPopover({ process, turnsCount, onFork, forki
             {open && !isMobile && ReactDOM.createPortal(
                 <div
                     ref={popoverRef}
-                    className="fixed z-[10003] w-[480px] max-w-[calc(100vw-16px)] rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] p-3 shadow-lg"
+                    className="fixed z-[10003] w-[480px] max-w-[calc(100vw-16px)] rounded-md border border-line dark:border-line-dark bg-white dark:bg-panel-dark p-3 shadow-lg"
                     style={{ top: menuPos.top, left: menuPos.left }}
                     onMouseDown={e => e.stopPropagation()}
                 >
@@ -844,7 +844,7 @@ export function ConversationMetadataPopover({ process, turnsCount, onFork, forki
                 title={tr('chat.systemPrompt2')}
                 className="max-w-[700px]"
             >
-                <pre className="whitespace-pre-wrap break-words text-xs font-mono text-[#1e1e1e] dark:text-[#cccccc] overflow-y-auto max-h-[60vh] p-3 bg-[#f5f5f5] dark:bg-[#1e1e1e] rounded">
+                <pre className="whitespace-pre-wrap break-words text-xs font-mono text-ink dark:text-ink-dark overflow-y-auto max-h-[60vh] p-3 bg-[#f5f5f5] dark:bg-page-dark rounded">
                     {process?.metadata?.systemPrompt as string}
                 </pre>
             </Dialog>

@@ -15,7 +15,7 @@ const SAMPLE =
     'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkFkYSBMb3ZlbGFjZSIsImFkbWluIjp0cnVlLCJpYXQiOjE3MDAwMDAwMDAsIm5iZiI6MTcwMDAwMDAwMCwiZXhwIjoxNzAwMDAzNjAwfQ.dBjftJeZ4CVPmB92K27uhbUJU1p1r_wW1gFWFOEjXk';
 
 const preClass =
-    'max-h-48 overflow-auto px-2 py-1 rounded bg-[#f6f8fa] dark:bg-[#252526] text-xs font-mono text-[#1e1e1e] dark:text-[#cccccc] whitespace-pre-wrap break-all';
+    'max-h-48 overflow-auto px-2 py-1 rounded bg-gh-panel dark:bg-panel-dark text-xs font-mono text-ink dark:text-ink-dark whitespace-pre-wrap break-all';
 
 export function JwtDecoderCard() {
     const [nowMs] = useState(() => Date.now());
@@ -46,8 +46,8 @@ export function JwtDecoderCard() {
                             data-testid="jwt-status"
                             className={
                                 result.value.expired || result.value.notYetValid
-                                    ? 'px-1.5 py-0.5 rounded text-[10px] bg-[#ffebe9] dark:bg-[#3d1d1d] text-[#cf222e] dark:text-[#f85149]'
-                                    : 'px-1.5 py-0.5 rounded text-[10px] bg-[#e6f4ea] dark:bg-[#1d3324] text-[#1a7f37] dark:text-[#3fb950]'
+                                    ? 'px-1.5 py-0.5 rounded text-[10px] bg-[#ffebe9] dark:bg-[#3d1d1d] text-gh-danger dark:text-[#f85149]'
+                                    : 'px-1.5 py-0.5 rounded text-[10px] bg-[#e6f4ea] dark:bg-[#1d3324] text-[#1a7f37] dark:text-success-dark'
                             }
                         >
                             {result.value.expired
@@ -97,7 +97,7 @@ export function JwtDecoderCard() {
                         <div className="flex flex-col gap-1" data-testid="jwt-times">
                             {result.value.times.map(claim => (
                                 <div key={claim.name} className="flex items-center gap-2">
-                                    <span className="w-10 flex-shrink-0 text-[10px] uppercase text-[#656d76] dark:text-[#999]">
+                                    <span className="w-10 flex-shrink-0 text-[10px] uppercase text-gh-ink-soft dark:text-ink-dark-faint">
                                         {claim.name}
                                     </span>
                                     <code className={readoutClass} data-testid={`jwt-time-${claim.name}`}>

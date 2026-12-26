@@ -107,13 +107,13 @@ function ErrorBanner({ message, onDismiss, testId }: {
 }) {
     return (
         <div
-            className="px-4 py-1.5 text-xs text-[#d32f2f] dark:text-[#f48771] bg-[#fdecea] dark:bg-[#3c2020] border-b border-[#e0e0e0] dark:border-[#3c3c3c] flex items-start justify-between gap-2"
+            className="px-4 py-1.5 text-xs text-danger dark:text-danger-dark bg-[#fdecea] dark:bg-[#3c2020] border-b border-line dark:border-line-dark flex items-start justify-between gap-2"
             data-testid={testId}
         >
             <span>{message}</span>
             <button
                 onClick={onDismiss}
-                className="text-[#d32f2f] dark:text-[#f48771] hover:opacity-70 leading-none shrink-0"
+                className="text-danger dark:text-danger-dark hover:opacity-70 leading-none shrink-0"
                 aria-label={tr('git.dismissError')}
                 data-testid={`${testId}-dismiss`}
                 type="button"
@@ -138,7 +138,7 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
     // vertical space. Only the actionable "behind — consider pulling" warning stays.
     const scenarioBanner = !onDefaultBranch && behind > 0 ? (
         <div
-            className="px-4 py-1.5 text-xs border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fff3cd] dark:bg-[#3c3520] text-[#856404] dark:text-[#ffc107]"
+            className="px-4 py-1.5 text-xs border-b border-line dark:border-line-dark bg-[#fff3cd] dark:bg-[#3c3520] text-[#856404] dark:text-[#ffc107]"
             data-testid="git-scenario-banner"
         >
             {tr('git.valueConsiderPulling', { value: tr('git.countCommitsBehind', { count: behind }) })}
@@ -146,7 +146,7 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
     ) : null;
 
     const commitListPanel = searchQuery && commits.length === 0 ? (
-        <div className="text-sm text-[#848484] py-8 text-center px-4" data-testid="git-search-empty">
+        <div className="text-sm text-ink-faint py-8 text-center px-4" data-testid="git-search-empty">
             {tr('git.noCommitsMatchSearchQuery', { searchQuery })}
         </div>
     ) : (
@@ -181,8 +181,8 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
         <aside
             ref={panelRef}
             className={isSplitWorkspace
-                ? 'w-full flex-1 min-h-0 overflow-y-auto bg-[#f3f3f3] dark:bg-[#252526]'
-                : `w-full lg:shrink-0 overflow-y-auto border-b lg:border-b-0 lg:border-r border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526]${detailOpen ? ' hidden lg:block' : ''}`}
+                ? 'w-full flex-1 min-h-0 overflow-y-auto bg-panel dark:bg-panel-dark'
+                : `w-full lg:shrink-0 overflow-y-auto border-b lg:border-b-0 lg:border-r border-line dark:border-line-dark bg-panel dark:bg-panel-dark${detailOpen ? ' hidden lg:block' : ''}`}
             data-testid="git-commit-list-panel"
             onKeyDown={onPanelKeyDown}
         >
@@ -194,10 +194,10 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
                 filtered results stay visible even if the bar was toggled. */}
             {(searchVisible || searchQuery) && (
             <div
-                className={`${isSplitWorkspace ? 'px-2 py-1' : 'px-2.5 py-1.5'} border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f5f5f5] dark:bg-[#252526]`}
+                className={`${isSplitWorkspace ? 'px-2 py-1' : 'px-2.5 py-1.5'} border-b border-line dark:border-line-dark bg-[#f5f5f5] dark:bg-panel-dark`}
                 data-testid="git-search-bar"
             >
-                <div className={`flex items-center gap-1.5 px-2 py-[3px] rounded-md border bg-white dark:bg-[#2d2d2d] focus-within:border-[#5b4bdb] focus-within:ring-2 focus-within:ring-[#5b4bdb]/20 ${searchQuery ? 'border-[#5b4bdb]' : 'border-[#d0d0d0] dark:border-[#3c3c3c]'}`}>
+                <div className={`flex items-center gap-1.5 px-2 py-[3px] rounded-md border bg-white dark:bg-raised-dark focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20 ${searchQuery ? 'border-accent' : 'border-line-strong dark:border-line-dark'}`}>
                     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" className="shrink-0 text-[#999] dark:text-[#888]" aria-hidden="true">
                         <path d="M6.5 1a5.5 5.5 0 1 0 3.547 9.714l3.37 3.369a.75.75 0 1 0 1.06-1.06l-3.369-3.37A5.5 5.5 0 0 0 6.5 1zm-4 5.5a4 4 0 1 1 8 0 4 4 0 0 1-8 0z" fill="currentColor"/>
                     </svg>
@@ -221,7 +221,7 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
                             }
                         }}
                         placeholder={isSplitWorkspace ? tr('git.searchCommits') : tr('git.searchSubjectHashAuthorPath')}
-                        className={`flex-1 bg-transparent outline-none leading-5 text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#999] min-w-0 py-px ${isSplitWorkspace ? 'text-[12px]' : 'text-[13px]'}`}
+                        className={`flex-1 bg-transparent outline-none leading-5 text-ink dark:text-ink-dark placeholder:text-[#999] min-w-0 py-px ${isSplitWorkspace ? 'text-[12px]' : 'text-[13px]'}`}
                         data-testid="git-search-input"
                         aria-label={tr('git.searchCommitsBySubjectHashAuthor')}
                     />
@@ -230,14 +230,14 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
                             {shaLookupReady && (
                                 commitLookupLoading ? (
                                     <span
-                                        className="shrink-0 text-[11px] text-[#848484] dark:text-[#888] leading-none pr-1 whitespace-nowrap animate-pulse"
+                                        className="shrink-0 text-[11px] text-ink-faint dark:text-[#888] leading-none pr-1 whitespace-nowrap animate-pulse"
                                         data-testid="git-commit-lookup-loading"
                                     >
                                         {tr('git.lookingUp')}
                                     </span>
                                 ) : (
                                     <span
-                                        className="shrink-0 text-[11px] text-[#5b4bdb] dark:text-[#8577f5] leading-none pr-1 whitespace-nowrap"
+                                        className="shrink-0 text-[11px] text-accent dark:text-accent-dark leading-none pr-1 whitespace-nowrap"
                                         data-testid="git-commit-lookup-hint"
                                     >
                                         {tr('git.openCommit')}
@@ -246,7 +246,7 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
                             )}
                             <button
                                 onClick={() => { onHideSearch(); onDismissCommitLookupError(); }}
-                                className="shrink-0 text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] leading-none px-1"
+                                className="shrink-0 text-ink-faint hover:text-ink dark:hover:text-ink-dark leading-none px-1"
                                 data-testid="git-search-clear"
                                 aria-label={tr('git.clearSearch')}
                                 type="button"
@@ -256,7 +256,7 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
                         </>
                     ) : (
                         <span
-                            className="shrink-0 inline-flex items-center justify-center min-w-[16px] h-[18px] px-1 font-mono text-[11px] leading-none text-[#999] dark:text-[#888] border border-[#d0d0d0] dark:border-[#3c3c3c] rounded bg-[#f5f5f5] dark:bg-[#252526]"
+                            className="shrink-0 inline-flex items-center justify-center min-w-[16px] h-[18px] px-1 font-mono text-[11px] leading-none text-[#999] dark:text-[#888] border border-line-strong dark:border-line-dark rounded bg-[#f5f5f5] dark:bg-panel-dark"
                             aria-hidden="true"
                             data-testid="git-search-kbd"
                             title={tr('git.pressToFocusSearch')}
@@ -275,7 +275,7 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
                 <ErrorBanner message={actionError} onDismiss={onDismissActionError} testId="git-action-error" />
             )}
             <div
-                className={`repo-sections grid ${isSplitWorkspace ? 'gap-1 px-1.5 py-1' : 'gap-2 px-2 py-2'} border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526]`}
+                className={`repo-sections grid ${isSplitWorkspace ? 'gap-1 px-1.5 py-1' : 'gap-2 px-2 py-2'} border-b border-line dark:border-line-dark bg-panel dark:bg-panel-dark`}
                 data-testid="git-repo-sections"
             >
                 <BranchChanges
@@ -320,21 +320,21 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
                     <div className="flex gap-2 mt-2 flex-wrap">
                         <button
                             onClick={props.onConflictResolveAI}
-                            className="px-2 py-1 rounded text-xs font-medium bg-[#5b4bdb] text-white hover:bg-[#005fa3]"
+                            className="px-2 py-1 rounded text-xs font-medium bg-accent text-white hover:bg-[#005fa3]"
                             data-testid="conflict-resolve-ai-btn"
                         >
                             {tr('git.resolveWithAi')}
                         </button>
                         <button
                             onClick={props.onConflictContinue}
-                            className="px-2 py-1 rounded text-xs font-medium bg-[#e0e0e0] dark:bg-[#3c3c3c] text-[#333] dark:text-[#ccc] hover:bg-[#ccc] dark:hover:bg-[#555]"
+                            className="px-2 py-1 rounded text-xs font-medium bg-line dark:bg-line-dark text-[#333] dark:text-ink-dark hover:bg-[#ccc] dark:hover:bg-[#555]"
                             data-testid="conflict-continue-btn"
                         >
                             {tr('git.continue')}
                         </button>
                         <button
                             onClick={props.onConflictAbort}
-                            className="px-2 py-1 rounded text-xs font-medium bg-[#e0e0e0] dark:bg-[#3c3c3c] text-[#d32f2f] hover:bg-[#ccc] dark:hover:bg-[#555]"
+                            className="px-2 py-1 rounded text-xs font-medium bg-line dark:bg-line-dark text-danger hover:bg-[#ccc] dark:hover:bg-[#555]"
                             data-testid="conflict-abort-btn"
                         >
                             {tr('git.abort')}
@@ -344,23 +344,23 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
             )}
             {pendingReorder && (
                 <div
-                    className="mx-2 my-2 p-3 rounded border border-[#5b4bdb] dark:border-[#8577f5] bg-[#e5e2fb] dark:bg-[#1a2744] text-xs flex items-center justify-between"
+                    className="mx-2 my-2 p-3 rounded border border-accent dark:border-accent-dark bg-[#e5e2fb] dark:bg-[#1a2744] text-xs flex items-center justify-between"
                     data-testid="reorder-confirmation-bar"
                 >
-                    <span className="text-[#333] dark:text-[#ccc]">
+                    <span className="text-[#333] dark:text-ink-dark">
                         {tr('git.reorderCountUnpushedCommits', { count: unpushedCount })}
                     </span>
                     <div className="flex gap-2">
                         <button
                             onClick={props.onApplyReorder}
-                            className="px-2 py-1 rounded text-xs font-medium bg-[#5b4bdb] text-white hover:bg-[#005fa3]"
+                            className="px-2 py-1 rounded text-xs font-medium bg-accent text-white hover:bg-[#005fa3]"
                             data-testid="reorder-apply-btn"
                         >
                             {tr('git.apply')}
                         </button>
                         <button
                             onClick={props.onCancelReorder}
-                            className="px-2 py-1 rounded text-xs font-medium bg-[#e0e0e0] dark:bg-[#3c3c3c] text-[#333] dark:text-[#ccc] hover:bg-[#ccc] dark:hover:bg-[#555]"
+                            className="px-2 py-1 rounded text-xs font-medium bg-line dark:bg-line-dark text-[#333] dark:text-ink-dark hover:bg-[#ccc] dark:hover:bg-[#555]"
                             data-testid="reorder-cancel-btn"
                         >
                             {tr('common.cancel')}
@@ -369,11 +369,11 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
                 </div>
             )}
             {commitLookupError && (
-                <div className="px-4 py-1.5 text-xs text-[#d32f2f] dark:text-[#f48771] bg-[#fdecea] dark:bg-[#3c2020] border-b border-[#e0e0e0] dark:border-[#3c3c3c] flex items-center justify-between" data-testid="git-commit-lookup-error">
+                <div className="px-4 py-1.5 text-xs text-danger dark:text-danger-dark bg-[#fdecea] dark:bg-[#3c2020] border-b border-line dark:border-line-dark flex items-center justify-between" data-testid="git-commit-lookup-error">
                     <span>{commitLookupError}</span>
                     <button
                         onClick={onDismissCommitLookupError}
-                        className="ml-2 text-[#d32f2f] dark:text-[#f48771] hover:opacity-70 leading-none"
+                        className="ml-2 text-danger dark:text-danger-dark hover:opacity-70 leading-none"
                         aria-label={tr('git.dismissError')}
                         data-testid="git-commit-lookup-error-dismiss"
                         type="button"
@@ -384,11 +384,11 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
             )}
             {commitListPanel}
             {hasMore && (
-                <div className="px-4 py-2 border-t border-[#e0e0e0] dark:border-[#3c3c3c]">
+                <div className="px-4 py-2 border-t border-line dark:border-line-dark">
                     <button
                         onClick={onLoadMore}
                         disabled={isLoadingMore}
-                        className="w-full text-xs text-[#848484] dark:text-[#858585] hover:text-[#3c3c3c] dark:hover:text-[#cccccc] disabled:opacity-50 disabled:cursor-not-allowed py-1"
+                        className="w-full text-xs text-ink-faint dark:text-[#858585] hover:text-[#3c3c3c] dark:hover:text-ink-dark disabled:opacity-50 disabled:cursor-not-allowed py-1"
                         data-testid="git-load-more-btn"
                     >
                         {isLoadingMore ? tr('common.loading') : tr('git.loadMore')}

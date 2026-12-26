@@ -27,10 +27,10 @@ export function WhatsAppQRCode({ value, ariaLabel = tr('admin.whatsAppPairingQrC
     return (
         <div className="flex flex-col items-center gap-3">
             <canvas ref={canvasRef} aria-label={ariaLabel}
-                className="rounded-lg border-4 border-white dark:border-[#3c3c3c] shadow-lg"
+                className="rounded-lg border-4 border-white dark:border-line-dark shadow-lg"
                 style={{ imageRendering: 'pixelated' }} />
             {renderError && <p role="alert" className="text-xs text-red-600 text-center">{renderError}</p>}
-            <p className="text-xs text-[#616161] dark:text-[#999] text-center max-w-[280px]">
+            <p className="text-xs text-ink-soft dark:text-ink-dark-faint text-center max-w-[280px]">
                 {hint ?? tr('admin.openWhatsAppOnYourPhoneSettings')}
             </p>
         </div>
@@ -80,13 +80,13 @@ export function WhatsAppPairingContent({ status, qr, error, groupJid, waitingHin
         ) : status === 'creating-group' ? (
             <div className="flex flex-col items-center gap-2 py-8">
                 <Spinner size="md" />
-                <p className="text-sm text-[#616161] dark:text-[#999]">{tr('admin.creatingWhatsAppGroup')}</p>
+                <p className="text-sm text-ink-soft dark:text-ink-dark-faint">{tr('admin.creatingWhatsAppGroup')}</p>
                 <p className="text-xs text-[#999]">{tr('admin.phonePairedSettingUpTheBridge')}</p>
             </div>
         ) : status === 'connecting' ? (
             <div className="flex flex-col items-center gap-2 py-8">
                 <Spinner size="md" />
-                <p className="text-sm text-[#616161] dark:text-[#999]">{tr('admin.connectingToWhatsApp')}</p>
+                <p className="text-sm text-ink-soft dark:text-ink-dark-faint">{tr('admin.connectingToWhatsApp')}</p>
             </div>
         ) : status === 'connected' ? (
             <div className="flex flex-col items-center gap-2 py-8">
@@ -99,7 +99,7 @@ export function WhatsAppPairingContent({ status, qr, error, groupJid, waitingHin
         ) : (
             <div className="flex flex-col items-center gap-2 py-8">
                 <Spinner size="md" />
-                <p className="text-sm text-[#616161] dark:text-[#999]">{tr('admin.waitingForQrCode')}</p>
+                <p className="text-sm text-ink-soft dark:text-ink-dark-faint">{tr('admin.waitingForQrCode')}</p>
                 <p className="text-xs text-[#999]">{waitingHint}</p>
             </div>
         )}

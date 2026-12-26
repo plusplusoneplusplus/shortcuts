@@ -43,9 +43,9 @@ export function useToast() {
 }
 
 const typeMap = {
-    success: 'bg-[#16825d] dark:bg-[#89d185] dark:text-black',
-    error: 'bg-[#f14c4c] dark:bg-[#f48771] dark:text-black',
-    info: 'bg-[#5b4bdb]',
+    success: 'bg-success dark:bg-[#89d185] dark:text-black',
+    error: 'bg-danger-bright dark:bg-danger-dark dark:text-black',
+    info: 'bg-accent',
 };
 
 const typeClass = {

@@ -94,7 +94,7 @@ export function useWorkspaceRemoval({ repos, selectedRepo, addToast }: UseWorksp
                     <button
                         onClick={() => setTarget(null)}
                         disabled={removing}
-                        className="px-3 py-1.5 rounded-md text-[12px] font-semibold bg-[#f6f8fa] dark:bg-[#2a2a2a] border border-[#d0d7de] dark:border-[#3c3c3c] text-[#1f2328] dark:text-[#cccccc] hover:bg-[#eaeef2] dark:hover:bg-[#3c3c3c] transition-colors disabled:opacity-50"
+                        className="px-3 py-1.5 rounded-md text-[12px] font-semibold bg-gh-panel dark:bg-hover-dark-soft border border-gh-line dark:border-line-dark text-gh-ink dark:text-ink-dark hover:bg-[#eaeef2] dark:hover:bg-line-dark transition-colors disabled:opacity-50"
                     >
                         {tr('common.cancel')}
                     </button>
@@ -102,7 +102,7 @@ export function useWorkspaceRemoval({ repos, selectedRepo, addToast }: UseWorksp
                         data-testid="clone-remove-confirm-btn"
                         onClick={() => doRemove(target)}
                         disabled={removing}
-                        className="px-3 py-1.5 rounded-md text-[12px] font-semibold bg-[#cf222e] hover:bg-[#a40e26] text-white transition-colors disabled:opacity-50"
+                        className="px-3 py-1.5 rounded-md text-[12px] font-semibold bg-gh-danger hover:bg-[#a40e26] text-white transition-colors disabled:opacity-50"
                     >
                         {removing ? tr('layout.removing') : tr('common.remove')}
                     </button>
@@ -110,7 +110,7 @@ export function useWorkspaceRemoval({ repos, selectedRepo, addToast }: UseWorksp
             }
         >
             <p className="text-[13px]"><Tr k="layout.removeNameFromCoC" vars={{ name: target.workspace.name }} tags={{ b: <strong /> }} /></p>
-            <p className="text-[12px] text-[#848484] dark:text-[#777] mt-1">
+            <p className="text-[12px] text-ink-faint dark:text-[#777] mt-1">
                 {tr('layout.theFolderOnDiskIsLeft')}
             </p>
             {activeWork && (

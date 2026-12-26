@@ -531,7 +531,7 @@ describe('FollowUpInputArea — session context drops', () => {
 
         expect(dataTransfer.dropEffect).toBe('copy');
         expect(screen.getByTestId('session-context-drop-hint').textContent).toBe('Drop to copy context');
-        expect(screen.getByTestId('chat-input-bar').className).toContain('ring-[#5b4bdb]/60');
+        expect(screen.getByTestId('chat-input-bar').className).toContain('ring-accent/60');
 
         fireEvent.drop(screen.getByTestId('chat-input-bar'), { dataTransfer });
         expect(screen.queryByTestId('session-context-drop-hint')).toBeNull();

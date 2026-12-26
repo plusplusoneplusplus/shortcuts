@@ -13,7 +13,7 @@ import { FolderField } from './FolderField';
 import type { ShellProject } from './projectsModel';
 import { tr } from '../../../i18n';
 
-const MUTED = 'text-[12px] text-[#616161] dark:text-[#a0a0a0]';
+const MUTED = 'text-[12px] text-ink-soft dark:text-ink-dark-soft';
 const ERROR = 'text-[12px] text-[#dc2626] dark:text-[#f87171]';
 /** How often a running move is read again. */
 export const MOVE_POLL_MS = 700;
@@ -79,8 +79,8 @@ export function ArtifactsFolderRow({ project }: { project: ShellProject }) {
                 <div className="mt-2 flex items-end gap-4">
                     <div className="min-w-0 flex-1">
                         <div role="progressbar" aria-label={tr('projects.movingArtifacts')} aria-valuemin={0} aria-valuemax={move.totalFiles} aria-valuenow={move.copiedFiles}
-                            className="h-1.5 overflow-hidden rounded-full bg-[#e5e5e5] dark:bg-[#3c3c3c]">
-                            <div className="h-full rounded-full bg-[#5b4bdb]" style={{ width: `${move.totalFiles ? (move.copiedFiles / move.totalFiles) * 100 : 0}%` }} />
+                            className="h-1.5 overflow-hidden rounded-full bg-[#e5e5e5] dark:bg-line-dark">
+                            <div className="h-full rounded-full bg-accent" style={{ width: `${move.totalFiles ? (move.copiedFiles / move.totalFiles) * 100 : 0}%` }} />
                         </div>
                         <div className={cn('mt-1 break-all', MUTED)}>
                             {tr('projects.copyingFilesTo', { copied: move.copiedFiles, total: move.totalFiles, folder: move.path || folder?.defaultPath })}

@@ -281,54 +281,54 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
 
     return (
         <Dialog open onClose={onClose} title={tr('layout.searchCoC')} id="quick-switcher" className="max-w-[760px] rounded-2xl" trapFocus borderless
-            renderHeader={() => <div className="flex items-center gap-3 border-b border-[#e5e5e5] px-5 py-4 dark:border-[#3c3c3c]">
+            renderHeader={() => <div className="flex items-center gap-3 border-b border-[#e5e5e5] px-5 py-4 dark:border-line-dark">
                 <PaletteIcon kind="search" />
                 <input ref={inputRef} data-dialog-initial-focus role="combobox" aria-expanded="true" aria-autocomplete="list"
                     value={query} onChange={e => setQuery(e.target.value)} onKeyDown={onKeyDown}
                     placeholder={tr('layout.searchChatsProjectsOrJumpTo')} aria-label={tr('layout.searchCoC')} aria-controls="quick-switcher-results"
                     aria-activedescendant={results[selectedIndex] ? `quick-switcher-item-${selectedIndex}` : undefined}
                     data-testid="quick-switcher-input"
-                    className="min-w-0 flex-1 bg-transparent py-1 text-[17px] text-[#1e1e1e] outline-none dark:text-[#e0e0e0]" />
-                <button type="button" onClick={onClose} aria-label={tr('layout.closeSearch')} className="rounded-md px-2 py-1 text-xl text-[#848484] hover:bg-black/5 focus-visible:outline focus-visible:outline-2 dark:hover:bg-white/10">×</button>
+                    className="min-w-0 flex-1 bg-transparent py-1 text-[17px] text-ink outline-none dark:text-[#e0e0e0]" />
+                <button type="button" onClick={onClose} aria-label={tr('layout.closeSearch')} className="rounded-md px-2 py-1 text-xl text-ink-faint hover:bg-black/5 focus-visible:outline focus-visible:outline-2 dark:hover:bg-white/10">×</button>
             </div>}>
             <div className="flex h-full flex-col md:h-auto" data-testid="global-search-palette">
-                <div role="group" aria-label={tr('layout.searchCategories')} className="flex gap-1 overflow-x-auto border-b border-[#e5e5e5] px-4 py-2 dark:border-[#3c3c3c]">
+                <div role="group" aria-label={tr('layout.searchCategories')} className="flex gap-1 overflow-x-auto border-b border-[#e5e5e5] px-4 py-2 dark:border-line-dark">
                     {([['all', tr('common.all')], ['chat', tr('layout.chats')], ['workspace', tr('layout.projectsRepos')], ['page', tr('layout.actions')]] as const).map(([value, label]) => (
                         <button key={value} type="button" aria-pressed={category === value} onClick={() => { setCategory(value); inputRef.current?.focus(); }}
-                            className={cn('whitespace-nowrap rounded-lg px-3 py-1.5 text-[12px] focus-visible:outline focus-visible:outline-2', category === value ? 'bg-[#e9e9e9] font-semibold dark:bg-[#3c3c3c]' : 'text-[#848484] hover:bg-black/5 dark:hover:bg-white/5')}>{label}</button>
+                            className={cn('whitespace-nowrap rounded-lg px-3 py-1.5 text-[12px] focus-visible:outline focus-visible:outline-2', category === value ? 'bg-[#e9e9e9] font-semibold dark:bg-line-dark' : 'text-ink-faint hover:bg-black/5 dark:hover:bg-white/5')}>{label}</button>
                     ))}
                 </div>
-                <div role="status" aria-live="polite" className="px-5 text-xs text-[#848484]">
+                <div role="status" aria-live="polite" className="px-5 text-xs text-ink-faint">
                     {(summaryLoading || searching) && <p className="my-2">{searching ? tr('layout.searchingChats') : tr('layout.loadingRecentChats')}</p>}
                     {!searching && !summaryLoading && <span className="sr-only">{tr('layout.countResults', { count: results.length })}</span>}
                     {trimmedQuery.length === 1 && (category === 'all' || category === 'chat') && <p className="my-2">{tr('layout.typeOneMoreCharacterToSearch')}</p>}
                 </div>
                 {(summaryError || (fullText && searchState?.query === query && searchState.error)) &&
-                    <div role="alert" className="px-5 py-2 text-xs text-[#b91c1c] dark:text-[#f48771]">{tr('layout.summaryErrorProjectsAndActionsAreStill', { summaryError: summaryError || searchState?.error })}</div>}
+                    <div role="alert" className="px-5 py-2 text-xs text-[#b91c1c] dark:text-danger-dark">{tr('layout.summaryErrorProjectsAndActionsAreStill', { summaryError: summaryError || searchState?.error })}</div>}
                 <ul ref={listRef} id="quick-switcher-results" role="listbox" aria-label={tr('layout.searchResults')} aria-busy={summaryLoading || searching}
                     className="m-0 min-h-0 flex-1 list-none overflow-y-auto p-2 md:max-h-[min(52vh,480px)] md:min-h-[200px]" data-testid="quick-switcher-results">
-                    {results.length === 0 && !searching && !summaryLoading && !(fullText && searchState?.query === query && searchState.error) && <li role="presentation" className="px-4 py-12 text-center text-sm text-[#848484]" data-testid="quick-switcher-empty">{tr('layout.noMatchesTryAnotherSearchOr')}</li>}
+                    {results.length === 0 && !searching && !summaryLoading && !(fullText && searchState?.query === query && searchState.error) && <li role="presentation" className="px-4 py-12 text-center text-sm text-ink-faint" data-testid="quick-switcher-empty">{tr('layout.noMatchesTryAnotherSearchOr')}</li>}
                     {results.map(({ item, section }, i) => (
                         <Fragment key={item.key}>
-                            {section && section !== results[i - 1]?.section && <li role="presentation" data-testid="quick-switcher-section" className="px-3 pb-1 pt-3 text-[11px] font-medium text-[#848484]">{section}</li>}
+                            {section && section !== results[i - 1]?.section && <li role="presentation" data-testid="quick-switcher-section" className="px-3 pb-1 pt-3 text-[11px] font-medium text-ink-faint">{section}</li>}
                             <li id={`quick-switcher-item-${i}`} data-index={i} data-testid="quick-switcher-item" data-kind={item.kind}
                                 role="option" aria-selected={i === selectedIndex} onMouseMove={() => setActive(i)} onClick={() => choose(results[i])}
-                                className={cn('flex cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-sm', i === selectedIndex ? 'bg-[#eeeeee] dark:bg-[#37373d]' : 'hover:bg-[#f5f5f5] dark:hover:bg-[#2a2d2e]')}>
-                                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#dedede] text-[#848484] dark:border-[#505050]"><PaletteIcon kind={item.kind} /></span>
+                                className={cn('flex cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-sm', i === selectedIndex ? 'bg-[#eeeeee] dark:bg-[#37373d]' : 'hover:bg-[#f5f5f5] dark:hover:bg-hover-dark')}>
+                                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#dedede] text-ink-faint dark:border-[#505050]"><PaletteIcon kind={item.kind} /></span>
                                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                                     <span className="truncate font-medium">{item.label}</span>
-                                    <span data-testid="quick-switcher-detail" className="truncate text-xs text-[#848484]">{item.attention ? `${item.attention} · ` : ''}{item.detail}</span>
-                                    {item.snippet && <span data-testid="quick-switcher-snippet" className="truncate text-xs text-[#848484]">{leadToFirstHit(snippetParts(item.snippet)).map((part, n) => part.hit ? <mark key={n} className="rounded bg-[#fff3b0] text-inherit dark:bg-[#5c4d00]">{part.text}</mark> : <span key={n}>{part.text}</span>)}</span>}
+                                    <span data-testid="quick-switcher-detail" className="truncate text-xs text-ink-faint">{item.attention ? `${item.attention} · ` : ''}{item.detail}</span>
+                                    {item.snippet && <span data-testid="quick-switcher-snippet" className="truncate text-xs text-ink-faint">{leadToFirstHit(snippetParts(item.snippet)).map((part, n) => part.hit ? <mark key={n} className="rounded bg-[#fff3b0] text-inherit dark:bg-[#5c4d00]">{part.text}</mark> : <span key={n}>{part.text}</span>)}</span>}
                                 </span>
-                                <span className="hidden shrink-0 text-[11px] text-[#848484] sm:inline">{item.kindLabel ?? KIND_LABEL[item.kind]}</span>
+                                <span className="hidden shrink-0 text-[11px] text-ink-faint sm:inline">{item.kindLabel ?? KIND_LABEL[item.kind]}</span>
                                 {item.kind === 'chat' && item.recency !== undefined
-                                    ? <span data-testid="quick-switcher-activity" title={item.recencyIsStart ? tr('layout.started') : tr('layout.lastActivity')} className="shrink-0 text-[11px] text-[#848484]">{item.recencyIsStart ? `${tr('layout.started2')} ` : ''}{formatLastUsed(item.recency, now)}</span>
-                                    : item.lastUsed !== undefined && <span data-testid="quick-switcher-last-used" className="shrink-0 text-[11px] text-[#848484]">{formatLastUsed(item.lastUsed, now)}</span>}
+                                    ? <span data-testid="quick-switcher-activity" title={item.recencyIsStart ? tr('layout.started') : tr('layout.lastActivity')} className="shrink-0 text-[11px] text-ink-faint">{item.recencyIsStart ? `${tr('layout.started2')} ` : ''}{formatLastUsed(item.recency, now)}</span>
+                                    : item.lastUsed !== undefined && <span data-testid="quick-switcher-last-used" className="shrink-0 text-[11px] text-ink-faint">{formatLastUsed(item.lastUsed, now)}</span>}
                             </li>
                         </Fragment>
                     ))}
                 </ul>
-                <div className="flex flex-wrap items-center gap-4 border-t border-[#e5e5e5] px-5 py-3 text-[11px] text-[#848484] dark:border-[#3c3c3c]">
+                <div className="flex flex-wrap items-center gap-4 border-t border-[#e5e5e5] px-5 py-3 text-[11px] text-ink-faint dark:border-line-dark">
                     <span><Tr k="layout.navigate" tags={{ kbd: <kbd /> }} /></span><span><Tr k="layout.open" tags={{ kbd: <kbd /> }} /></span><span><Tr k="layout.escClose" tags={{ kbd: <kbd /> }} /></span>
                     <span className="ml-auto">{tr('layout.chatMessagesOnThisServer')}</span>
                 </div>

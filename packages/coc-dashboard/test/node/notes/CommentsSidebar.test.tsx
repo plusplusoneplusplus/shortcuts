@@ -182,11 +182,11 @@ describe('CommentsSidebar', () => {
             renderSidebar(makeMockComments({ filter: 'open' }));
 
             const openTab = screen.getByTestId('filter-open');
-            expect(openTab.className).toContain('bg-[#5b4bdb]');
+            expect(openTab.className).toContain('bg-accent');
             expect(openTab.className).toContain('text-white');
 
             const allTab = screen.getByTestId('filter-all');
-            expect(allTab.className).not.toContain('bg-[#5b4bdb]');
+            expect(allTab.className).not.toContain('bg-accent');
         });
 
         it('calls setFilter on tab mousedown', () => {

@@ -151,7 +151,7 @@ export function InlineTurnEditor({
 
     return (
         <div
-            className="relative rounded-lg border border-[#5b4bdb] dark:border-[#4fc1ff] bg-white dark:bg-[#1f1f1f] p-2"
+            className="relative rounded-lg border border-accent dark:border-[#4fc1ff] bg-white dark:bg-[#1f1f1f] p-2"
             data-testid="inline-turn-editor"
         >
             <RichTextInput
@@ -175,7 +175,7 @@ export function InlineTurnEditor({
             <div className="mt-2 flex items-center gap-2">
                 <button
                     type="button"
-                    className="rounded bg-[#5b4bdb] px-2 py-1 text-[11px] font-medium text-white hover:bg-[#4a3bcc] disabled:opacity-60 disabled:cursor-not-allowed"
+                    className="rounded bg-accent px-2 py-1 text-[11px] font-medium text-white hover:bg-accent-strong disabled:opacity-60 disabled:cursor-not-allowed"
                     onClick={submit}
                     disabled={pending}
                     data-testid="inline-turn-editor-save"
@@ -184,7 +184,7 @@ export function InlineTurnEditor({
                 </button>
                 <button
                     type="button"
-                    className="rounded border border-[#d0d0d0] dark:border-[#3c3c3c] px-2 py-1 text-[11px] text-[#5a5a5a] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] disabled:opacity-60 disabled:cursor-not-allowed"
+                    className="rounded border border-line-strong dark:border-line-dark px-2 py-1 text-[11px] text-[#5a5a5a] dark:text-ink-dark hover:bg-panel dark:hover:bg-hover-dark disabled:opacity-60 disabled:cursor-not-allowed"
                     onClick={onCancel}
                     disabled={pending}
                     data-testid="inline-turn-editor-cancel"
@@ -193,7 +193,7 @@ export function InlineTurnEditor({
                 </button>
                 <button
                     type="button"
-                    className="rounded px-1.5 py-1 text-[11px] text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] disabled:opacity-60 disabled:cursor-not-allowed"
+                    className="rounded px-1.5 py-1 text-[11px] text-ink-faint hover:text-ink dark:hover:text-ink-dark disabled:opacity-60 disabled:cursor-not-allowed"
                     title={tr('chat.attachFiles')}
                     aria-label={tr('chat.attachFiles')}
                     onClick={() => fileInputRef.current?.click()}
@@ -213,11 +213,11 @@ export function InlineTurnEditor({
                         e.target.value = '';
                     }}
                 />
-                <span className="ml-auto text-[10px] text-[#848484]">{tr('chat.enterToSendEscToCancel')}</span>
+                <span className="ml-auto text-[10px] text-ink-faint">{tr('chat.enterToSendEscToCancel')}</span>
             </div>
             {inlineError && (
                 <div
-                    className={cn('mt-1.5 text-[11px] text-[#f14c4c]')}
+                    className={cn('mt-1.5 text-[11px] text-danger-bright')}
                     role="alert"
                     data-testid="inline-turn-editor-error"
                 >

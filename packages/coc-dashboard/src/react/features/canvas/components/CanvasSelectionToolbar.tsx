@@ -34,14 +34,14 @@ export function CanvasSelectionToolbar({
                 </SelectionActionsGroup>
             )}
             {visible && selection && !floating && (
-                <div className="absolute top-0 inset-x-0 z-10 flex items-center gap-2 px-3 py-1.5 text-[11px] border-b border-[#e0e0e0] dark:border-[#474749] bg-[#f0f0f0] dark:bg-[#28282a]" data-testid="canvas-panel-selection-bar">
-                    <span className="flex-1 truncate italic text-[#848484]">“{selection}”</span>
+                <div className="absolute top-0 inset-x-0 z-10 flex items-center gap-2 px-3 py-1.5 text-[11px] border-b border-line dark:border-[#474749] bg-hover-soft dark:bg-[#28282a]" data-testid="canvas-panel-selection-bar">
+                    <span className="flex-1 truncate italic text-ink-faint">“{selection}”</span>
                     {onAskAi && (
-                        <button type="button" className="underline font-semibold shrink-0 text-[#1e1e1e] dark:text-[#cccccc]" onClick={onAskAi} data-testid="canvas-panel-ask-ai">
+                        <button type="button" className="underline font-semibold shrink-0 text-ink dark:text-ink-dark" onClick={onAskAi} data-testid="canvas-panel-ask-ai">
                             {tr('canvas.askAi')}
                         </button>
                     )}
-                    <button type="button" className="underline font-semibold shrink-0 text-[#1e1e1e] dark:text-[#cccccc]" onClick={onStartComment} data-testid="canvas-panel-add-comment">
+                    <button type="button" className="underline font-semibold shrink-0 text-ink dark:text-ink-dark" onClick={onStartComment} data-testid="canvas-panel-add-comment">
                         {tr('canvas.comment')}
                     </button>
                 </div>

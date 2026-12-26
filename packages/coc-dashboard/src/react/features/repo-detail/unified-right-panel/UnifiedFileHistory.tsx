@@ -106,12 +106,12 @@ export function UnifiedFileHistory({ workspaceId, routingRef, filePath, onClose 
         return (
             <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-testid="file-history-diff">
                 <div
-                    className="flex flex-shrink-0 items-center gap-2 border-b border-[#e5e5e5] px-2 py-1 text-[11px] text-[#616161] dark:border-[#333] dark:text-[#9d9d9d]"
+                    className="flex flex-shrink-0 items-center gap-2 border-b border-[#e5e5e5] px-2 py-1 text-[11px] text-ink-soft dark:border-[#333] dark:text-ink-dark-muted"
                     data-testid="file-history-diff-header"
                 >
                     <span className="min-w-0 truncate" title={selected.subject}>{selected.subject}</span>
                     {selected.file?.oldPath && (
-                        <span className="ml-auto flex-shrink-0 truncate text-[10px] text-[#848484]" title={`${selected.file.oldPath} → ${pathOf(selected)}`}>
+                        <span className="ml-auto flex-shrink-0 truncate text-[10px] text-ink-faint" title={`${selected.file.oldPath} → ${pathOf(selected)}`}>
                             {tr('repoDetail.renamedFromOldPath', { oldPath: selected.file.oldPath })}
                         </span>
                     )}
@@ -137,30 +137,30 @@ export function UnifiedFileHistory({ workspaceId, routingRef, filePath, onClose 
             <div className="flex flex-shrink-0 items-center gap-2 border-b border-[#e5e5e5] px-2 py-1 dark:border-[#333]">
                 <button
                     type="button"
-                    className="rounded px-1.5 py-0.5 text-[11px] text-[#5b4bdb] hover:bg-[#f0f0f0] dark:text-[#8577f5] dark:hover:bg-[#37373d]"
+                    className="rounded px-1.5 py-0.5 text-[11px] text-accent hover:bg-hover-soft dark:text-accent-dark dark:hover:bg-[#37373d]"
                     onClick={onClose}
                     data-testid="file-history-back"
                 >
                     {tr('repoDetail.file2')}
                 </button>
-                <span className="min-w-0 truncate text-[11px] text-[#616161] dark:text-[#9d9d9d]" title={filePath}>
+                <span className="min-w-0 truncate text-[11px] text-ink-soft dark:text-ink-dark-muted" title={filePath}>
                     {tr('repoDetail.historyOfFilePath', { filePath })}
                 </span>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto" data-testid="file-history-list">
                 {state.status === 'loading' && (
-                    <div className="flex items-center gap-2 px-3 py-3 text-xs text-[#848484]" data-testid="file-history-loading">
+                    <div className="flex items-center gap-2 px-3 py-3 text-xs text-ink-faint" data-testid="file-history-loading">
                         <Spinner size="sm" />{' '}{tr('repoDetail.loadingHistory')}
                     </div>
                 )}
                 {state.status === 'error' && (
                     <div className="flex flex-col items-start gap-2 px-3 py-3 text-xs" data-testid="file-history-error">
-                        <span className="text-[#a1260d] dark:text-[#f48771]" role="alert">{state.message}</span>
+                        <span className="text-[#a1260d] dark:text-danger-dark" role="alert">{state.message}</span>
                         <Button variant="secondary" size="sm" onClick={load}>{tr('common.retry')}</Button>
                     </div>
                 )}
                 {state.status === 'loaded' && state.commits.length === 0 && (
-                    <div className="px-3 py-3 text-xs italic text-[#848484]" data-testid="file-history-empty">
+                    <div className="px-3 py-3 text-xs italic text-ink-faint" data-testid="file-history-empty">
                         {tr('repoDetail.noCommitsOnThisBranchChanged')}
                     </div>
                 )}
@@ -168,23 +168,23 @@ export function UnifiedFileHistory({ workspaceId, routingRef, filePath, onClose 
                     <button
                         key={commit.sha}
                         type="button"
-                        className="flex w-full flex-col gap-0.5 border-b border-[#e0e0e0] px-3 py-1.5 text-left hover:bg-[#f0f0f0] dark:border-[#3c3c3c] dark:hover:bg-[#2a2d2e]"
+                        className="flex w-full flex-col gap-0.5 border-b border-line px-3 py-1.5 text-left hover:bg-hover-soft dark:border-line-dark dark:hover:bg-hover-dark"
                         onClick={() => setSelected(commit)}
                         title={commit.file?.oldPath ? `${commit.subject}\n${commit.file.oldPath} → ${pathOf(commit)}` : commit.subject}
                         data-testid={`file-history-row-${commit.shortSha}`}
                     >
-                        <span className="flex min-w-0 items-center gap-2 text-[13px] text-[#1f1f1f] dark:text-[#cccccc]">
-                            <span className="flex-shrink-0 font-mono text-[11px] text-[#5b4bdb] dark:text-[#8577f5]">{commit.shortSha}</span>
+                        <span className="flex min-w-0 items-center gap-2 text-[13px] text-[#1f1f1f] dark:text-ink-dark">
+                            <span className="flex-shrink-0 font-mono text-[11px] text-accent dark:text-accent-dark">{commit.shortSha}</span>
                             <span className="min-w-0 truncate">{commit.subject}</span>
                         </span>
-                        <span className="flex min-w-0 items-center gap-2 text-[11px] text-[#848484]">
+                        <span className="flex min-w-0 items-center gap-2 text-[11px] text-ink-faint">
                             <span className="min-w-0 truncate">{commit.author}</span>
                             <span className="flex-shrink-0" title={dateOf(commit).toLocaleString(locale)}>{formatRelativeTime(dateOf(commit).toISOString())}</span>
                         </span>
                     </button>
                 ))}
                 {state.status === 'loaded' && state.moreError && (
-                    <div className="px-3 py-2 text-xs text-[#a1260d] dark:text-[#f48771]" role="alert" data-testid="file-history-more-error">
+                    <div className="px-3 py-2 text-xs text-[#a1260d] dark:text-danger-dark" role="alert" data-testid="file-history-more-error">
                         {state.moreError}
                     </div>
                 )}

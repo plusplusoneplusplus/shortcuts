@@ -101,7 +101,7 @@ export function NotesRootSection({
                 >
                     {tree!.length === 0 ? (
                         <div
-                            className="py-6 px-4 text-center text-xs text-[#656d76] dark:text-[#666] italic"
+                            className="py-6 px-4 text-center text-xs text-gh-ink-soft dark:text-[#666] italic"
                             data-testid={tid('notes-empty')}
                         >
                             {tr('notes.noNotebooksYet')}
@@ -117,7 +117,7 @@ export function NotesRootSection({
 
                     {tree!.length > 0 && filter && filter.visible.size === 0 && (
                         <div
-                            className="py-6 px-4 text-center text-xs text-[#656d76] dark:text-[#9d9d9d] italic"
+                            className="py-6 px-4 text-center text-xs text-gh-ink-soft dark:text-ink-dark-muted italic"
                             data-testid={tid('notes-search-empty')}
                         >
                             {tr('notes.noNotesMatchSearchQuery', { searchQuery: searchQuery.trim() })}

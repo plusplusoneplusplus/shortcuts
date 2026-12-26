@@ -82,7 +82,7 @@ export function BottomSheet({ isOpen, onClose, title, children, height = 60, zIn
                 data-testid="bottomsheet-panel"
                 className={cn(
                     'fixed bottom-0 left-0 right-0 rounded-t-2xl flex flex-col',
-                    'bg-white dark:bg-[#252526]',
+                    'bg-white dark:bg-panel-dark',
                     'shadow-xl',
                     'will-change-transform'
                 )}
@@ -106,7 +106,7 @@ export function BottomSheet({ isOpen, onClose, title, children, height = 60, zIn
                 </div>
 
                 {title && (
-                    <div className="px-4 pb-2 text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
+                    <div className="px-4 pb-2 text-sm font-semibold text-ink dark:text-ink-dark">
                         {title}
                     </div>
                 )}

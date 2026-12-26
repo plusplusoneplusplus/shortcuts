@@ -25,8 +25,8 @@ const STATES: Record<LinkedPartState, { stage: ThreadStage; label: string }> = {
     [LinkedPartState.STUCK]: { stage: 'failed', label: tr('projects.linkedPartStuck') },
 };
 
-const QUIET = 'text-[#616161] dark:text-[#a0a0a0]';
-const LINK = 'rounded text-[#4a3bcc] hover:underline dark:text-[#b4abff] disabled:opacity-50';
+const QUIET = 'text-ink-soft dark:text-ink-dark-soft';
+const LINK = 'rounded text-accent-strong hover:underline dark:text-[#b4abff] disabled:opacity-50';
 
 function PartRow({ part, onOpen, onRetry, busy }: { part: LinkedPlanPart; onOpen: (threadId: string) => void; onRetry: () => void; busy: boolean }) {
     const { stage, label } = STATES[part.state] ?? STATES[LinkedPartState.UNSPECIFIED];
@@ -56,7 +56,7 @@ function PlanRow({ plan, busy, onOpen, onRetry, onStop }: { plan: LinkedPlan; bu
     const merged = plan.parts.filter(part => part.state === LinkedPartState.MERGED).length;
     const stuck = plan.parts.some(part => part.state === LinkedPartState.STUCK);
     return (
-        <section className="flex-none rounded-lg border border-[#e0e0e0] bg-white dark:border-[#2b2b2b] dark:bg-[#252526]" data-testid="linked-plan">
+        <section className="flex-none rounded-lg border border-line bg-white dark:border-[#2b2b2b] dark:bg-panel-dark" data-testid="linked-plan">
             <div className="flex items-center gap-2 px-2 py-1.5">
                 <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-[13px] font-medium" data-testid="linked-plan-toggle">
                     <span aria-hidden="true" className={cn('w-3 flex-none text-center text-[10px]', QUIET)}>{open ? '⌄' : '›'}</span>

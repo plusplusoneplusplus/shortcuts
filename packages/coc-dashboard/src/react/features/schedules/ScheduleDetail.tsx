@@ -108,7 +108,7 @@ function typeLabel(schedule: Schedule): TypeLabelInfo {
     if (schedule.source === 'repo') {
         return {
             text: tr('schedules.repo'),
-            pillClass: 'bg-[#eeecfc] dark:bg-[#2b2752] text-[#5b4bdb] dark:text-[#4fc3f7] border-[#cdc7f8] dark:border-[#316dca]',
+            pillClass: 'bg-accent-tint dark:bg-[#2b2752] text-accent dark:text-[#4fc3f7] border-[#cdc7f8] dark:border-[#316dca]',
             testId: 'type-label-repo',
         };
     }
@@ -121,13 +121,13 @@ function typeLabel(schedule: Schedule): TypeLabelInfo {
     }
     return {
         text: tr('schedules.prompt'),
-        pillClass: 'bg-[#f6f8fa] dark:bg-[#2a2a2a] text-[#656d76] dark:text-[#848484] border-[#d8dee4] dark:border-[#3c3c3c]',
+        pillClass: 'bg-gh-panel dark:bg-hover-dark-soft text-gh-ink-soft dark:text-ink-faint border-[#d8dee4] dark:border-line-dark',
         testId: 'type-label-prompt',
     };
 }
 
 function HeaderIcon({ schedule }: { schedule: Schedule }) {
-    const className = 'w-4 h-4 text-[#656d76] dark:text-[#848484] flex-shrink-0';
+    const className = 'w-4 h-4 text-gh-ink-soft dark:text-ink-faint flex-shrink-0';
     if (schedule.source === 'repo') return <RepoIcon className={className} />;
     if (schedule.targetType === 'script') return <ScriptIcon className={className} />;
     return <PromptIcon className={className} />;
@@ -173,8 +173,8 @@ export function ScheduleDetail({ schedule, workspaceId, baseUrl, selectionId, hi
             ) : (
                 <>
                     {/* ── Header zone ─────────────────────────────────────── */}
-                    <div className="px-5 pt-4 pb-3 bg-white dark:bg-[#1e1e1e] border-b border-[#eaeef2] dark:border-[#3c3c3c]">
-                        <div className="text-[11px] text-[#656d76] dark:text-[#848484] mb-1.5 flex items-center gap-1 flex-wrap" data-testid="schedule-breadcrumb">
+                    <div className="px-5 pt-4 pb-3 bg-white dark:bg-page-dark border-b border-[#eaeef2] dark:border-line-dark">
+                        <div className="text-[11px] text-gh-ink-soft dark:text-ink-faint mb-1.5 flex items-center gap-1 flex-wrap" data-testid="schedule-breadcrumb">
                             <span>{crumbParent}</span>
                             {isPathTarget && (
                                 <>
@@ -184,14 +184,14 @@ export function ScheduleDetail({ schedule, workspaceId, baseUrl, selectionId, hi
                             )}
                         </div>
                         <h2
-                            className="m-0 text-lg font-semibold text-[#1f2328] dark:text-[#cccccc] leading-tight flex items-center gap-2 flex-wrap"
+                            className="m-0 text-lg font-semibold text-gh-ink dark:text-ink-dark leading-tight flex items-center gap-2 flex-wrap"
                             data-testid="schedule-name"
                         >
                             <HeaderIcon schedule={schedule} />
                             <span>{schedule.name}</span>
                             {schedule.isRunning && (
                                 <span
-                                    className="w-3 h-3 border-2 border-[#5b4bdb] border-t-transparent rounded-full animate-spin flex-shrink-0"
+                                    className="w-3 h-3 border-2 border-accent border-t-transparent rounded-full animate-spin flex-shrink-0"
                                     aria-label={tr('schedules.running')}
                                     data-testid="running-spinner"
                                 />
@@ -225,22 +225,22 @@ export function ScheduleDetail({ schedule, workspaceId, baseUrl, selectionId, hi
                                 {schedule.isRunning
                                     ? tr('schedules.runningNow')
                                     : schedule.status === 'active' && schedule.nextRun
-                                        ? (<><span className="text-[#656d76] dark:text-[#848484]">{tr('schedules.nextRun')}</span>{' '}<b className="text-[#1f2328] dark:text-[#cccccc] font-semibold">{timeUntil(schedule.nextRun)}</b></>)
+                                        ? (<><span className="text-gh-ink-soft dark:text-ink-faint">{tr('schedules.nextRun')}</span>{' '}<b className="text-gh-ink dark:text-ink-dark font-semibold">{timeUntil(schedule.nextRun)}</b></>)
                                         : schedule.status === 'paused'
                                             ? tr('schedules.paused')
                                             : ''}
                             </span>
                             <span>
-                                <span className="text-[#656d76] dark:text-[#848484]">{tr('schedules.triggers')}</span>{' '}
-                                <b className="text-[#1f2328] dark:text-[#cccccc] font-semibold">{describeScheduleTriggers(schedule)}</b>
+                                <span className="text-gh-ink-soft dark:text-ink-faint">{tr('schedules.triggers')}</span>{' '}
+                                <b className="text-gh-ink dark:text-ink-dark font-semibold">{describeScheduleTriggers(schedule)}</b>
                             </span>
                             <span>
-                                <span className="text-[#656d76] dark:text-[#848484]">{tr('schedules.lastRun')}</span>{' '}
-                                <b className="text-[#1f2328] dark:text-[#cccccc] font-semibold">{lastRun ? formatRelativeTime(lastRun.startedAt) : '—'}</b>
+                                <span className="text-gh-ink-soft dark:text-ink-faint">{tr('schedules.lastRun')}</span>{' '}
+                                <b className="text-gh-ink dark:text-ink-dark font-semibold">{lastRun ? formatRelativeTime(lastRun.startedAt) : '—'}</b>
                             </span>
                             <span>
-                                <span className="text-[#656d76] dark:text-[#848484]">{tr('schedules.success30d')}</span>{' '}
-                                <b className="text-[#1f2328] dark:text-[#cccccc] font-semibold">{successRate == null ? '—' : `${successRate}%`}</b>
+                                <span className="text-gh-ink-soft dark:text-ink-faint">{tr('schedules.success30d')}</span>{' '}
+                                <b className="text-gh-ink dark:text-ink-dark font-semibold">{successRate == null ? '—' : `${successRate}%`}</b>
                             </span>
                         </div>
                         {missedRun && (
@@ -251,7 +251,7 @@ export function ScheduleDetail({ schedule, workspaceId, baseUrl, selectionId, hi
                     </div>
 
                     {/* ── Action toolbar ──────────────────────────────────── */}
-                    <div className="px-5 py-2.5 flex items-center gap-2 flex-wrap bg-white dark:bg-[#1e1e1e] border-b border-[#eaeef2] dark:border-[#3c3c3c]">
+                    <div className="px-5 py-2.5 flex items-center gap-2 flex-wrap bg-white dark:bg-page-dark border-b border-[#eaeef2] dark:border-line-dark">
                         <Button
                             variant="success"
                             size="sm"
@@ -327,18 +327,18 @@ export function ScheduleDetail({ schedule, workspaceId, baseUrl, selectionId, hi
                     )}
 
                     {/* ── Body cards ─────────────────────────────────────── */}
-                    <div className="px-5 py-5 flex flex-col gap-4 bg-[#f6f8fa] dark:bg-[#181818]">
+                    <div className="px-5 py-5 flex flex-col gap-4 bg-gh-panel dark:bg-[#181818]">
                         <ScheduleTriggersCard schedule={schedule} workspaceId={workspaceId} baseUrl={baseUrl} onChanged={onSaved} />
 
                         {/* Configuration card */}
-                        <section className="bg-white dark:bg-[#1e1e1e] border border-[#d0d7de] dark:border-[#3c3c3c] rounded-md overflow-hidden">
-                            <header className="px-4 py-2.5 text-xs font-semibold text-[#1f2328] dark:text-[#cccccc] bg-[#f6f8fa] dark:bg-[#252526] border-b border-[#d0d7de] dark:border-[#3c3c3c]">
+                        <section className="bg-white dark:bg-page-dark border border-gh-line dark:border-line-dark rounded-md overflow-hidden">
+                            <header className="px-4 py-2.5 text-xs font-semibold text-gh-ink dark:text-ink-dark bg-gh-panel dark:bg-panel-dark border-b border-gh-line dark:border-line-dark">
                                 {tr('schedules.configuration')}
                             </header>
                             <div className="px-4 py-3" data-testid="schedule-info">
                                 <dl className="grid grid-cols-[120px_1fr] gap-x-4 gap-y-2 text-xs items-baseline">
-                                    <dt className="text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium">{tr('schedules.target')}</dt>
-                                    <dd className="text-[#1f2328] dark:text-[#cccccc] min-w-0 m-0">
+                                    <dt className="text-gh-ink-soft dark:text-[#777] whitespace-nowrap font-medium">{tr('schedules.target')}</dt>
+                                    <dd className="text-gh-ink dark:text-ink-dark min-w-0 m-0">
                                         <span
                                             className="font-medium block whitespace-pre-wrap break-words"
                                             title={schedule.target}
@@ -347,22 +347,22 @@ export function ScheduleDetail({ schedule, workspaceId, baseUrl, selectionId, hi
                                             {targetBasename}
                                         </span>
                                         {schedule.target !== targetBasename && (
-                                            <span className="text-[10px] text-[#656d76] dark:text-[#666] font-mono break-all block" title={schedule.target}>
+                                            <span className="text-[10px] text-gh-ink-soft dark:text-[#666] font-mono break-all block" title={schedule.target}>
                                                 {schedule.target}
                                             </span>
                                         )}
                                     </dd>
 
-                                    <dt className="text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium">{tr('schedules.params')}</dt>
+                                    <dt className="text-gh-ink-soft dark:text-[#777] whitespace-nowrap font-medium">{tr('schedules.params')}</dt>
                                     <dd className="min-w-0 m-0">
                                         {paramEntries.length === 0 ? (
-                                            <span className="text-[#656d76] dark:text-[#848484]">{tr('common.none')}</span>
+                                            <span className="text-gh-ink-soft dark:text-ink-faint">{tr('common.none')}</span>
                                         ) : (
                                             <div className="flex flex-wrap gap-1" data-testid="params-pills">
                                                 {paramEntries.map(([k, v]) => (
                                                     <span
                                                         key={k}
-                                                        className="text-[11px] px-[7px] py-px rounded-full bg-[#eaeef2] dark:bg-[#2a2a2a] text-[#1f2328] dark:text-[#cccccc] font-mono leading-4"
+                                                        className="text-[11px] px-[7px] py-px rounded-full bg-[#eaeef2] dark:bg-hover-dark-soft text-gh-ink dark:text-ink-dark font-mono leading-4"
                                                         data-testid={`param-pill-${k}`}
                                                     >
                                                         {k}={v}
@@ -372,14 +372,14 @@ export function ScheduleDetail({ schedule, workspaceId, baseUrl, selectionId, hi
                                         )}
                                     </dd>
 
-                                    <dt className="text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium">{tr('schedules.onFailure')}</dt>
-                                    <dd className="text-[#1f2328] dark:text-[#cccccc] m-0">{failureLabel(schedule.onFailure)}</dd>
+                                    <dt className="text-gh-ink-soft dark:text-[#777] whitespace-nowrap font-medium">{tr('schedules.onFailure')}</dt>
+                                    <dd className="text-gh-ink dark:text-ink-dark m-0">{failureLabel(schedule.onFailure)}</dd>
 
                                     {/* Output Folder — only when set */}
                                     {schedule.outputFolder && (
                                         <>
-                                            <dt className="text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium">{tr('schedules.output')}</dt>
-                                            <dd className="text-[10px] font-mono text-[#1f2328] dark:text-[#cccccc] break-all m-0" title={schedule.outputFolder} data-testid="output-folder">
+                                            <dt className="text-gh-ink-soft dark:text-[#777] whitespace-nowrap font-medium">{tr('schedules.output')}</dt>
+                                            <dd className="text-[10px] font-mono text-gh-ink dark:text-ink-dark break-all m-0" title={schedule.outputFolder} data-testid="output-folder">
                                                 {schedule.outputFolder}
                                             </dd>
                                         </>
@@ -388,27 +388,27 @@ export function ScheduleDetail({ schedule, workspaceId, baseUrl, selectionId, hi
                                     {/* Provider — only when set (else server default) */}
                                     {schedule.provider && (
                                         <>
-                                            <dt className="text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium">{tr('schedules.provider')}</dt>
-                                            <dd className="text-[#1f2328] dark:text-[#cccccc] m-0" data-testid="schedule-provider">{schedule.provider}</dd>
+                                            <dt className="text-gh-ink-soft dark:text-[#777] whitespace-nowrap font-medium">{tr('schedules.provider')}</dt>
+                                            <dd className="text-gh-ink dark:text-ink-dark m-0" data-testid="schedule-provider">{schedule.provider}</dd>
                                         </>
                                     )}
 
                                     {/* Model — only when set */}
                                     {schedule.model && (
                                         <>
-                                            <dt className="text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium">{tr('common.model')}</dt>
-                                            <dd className="text-[#1f2328] dark:text-[#cccccc] m-0" data-testid="schedule-model">{schedule.model}</dd>
+                                            <dt className="text-gh-ink-soft dark:text-[#777] whitespace-nowrap font-medium">{tr('common.model')}</dt>
+                                            <dd className="text-gh-ink dark:text-ink-dark m-0" data-testid="schedule-model">{schedule.model}</dd>
                                         </>
                                     )}
 
-                                    <dt className="text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium">{tr('schedules.created')}</dt>
-                                    <dd className="text-[#656d76] dark:text-[#848484] m-0">{formatRelativeTime(schedule.createdAt)}</dd>
+                                    <dt className="text-gh-ink-soft dark:text-[#777] whitespace-nowrap font-medium">{tr('schedules.created')}</dt>
+                                    <dd className="text-gh-ink-soft dark:text-ink-faint m-0">{formatRelativeTime(schedule.createdAt)}</dd>
                                 </dl>
                             </div>
                         </section>
 
                         {/* Run History card */}
-                        <section className="bg-white dark:bg-[#1e1e1e] border border-[#d0d7de] dark:border-[#3c3c3c] rounded-md overflow-hidden">
+                        <section className="bg-white dark:bg-page-dark border border-gh-line dark:border-line-dark rounded-md overflow-hidden">
                             <RunHistoryList
                                 runs={history}
                                 scheduleId={schedule.id}

@@ -98,7 +98,7 @@ export function BrowserHistoryPanel({ history, onOpen, onClose }: {
                 <button type="button" className={button} aria-label={tr('repoDetail.closeHistory')} onClick={onClose}>×</button>
             </div>
             <input ref={searchRef} type="search" aria-label={tr('repoDetail.searchHistory')} maxLength={8192} value={search}
-                placeholder={tr('repoDetail.searchTitlesAndURLs')} className="w-full rounded border border-[#c8c8c8] bg-transparent px-2 py-1 dark:border-[#555]"
+                placeholder={tr('repoDetail.searchTitlesAndURLs')} className="w-full rounded border border-[#c8c8c8] bg-transparent px-2 py-1 dark:border-line-dark-strong"
                 onChange={event => { ++request.current; setLoading(true); setSearch(event.target.value); setOffset(0); }} />
             {operationError && <p role="alert">{operationError}</p>}
             {result?.ok && result.storageError && <p role="alert">{tr('repoDetail.historyStorageErrorStorageError', { storageError: result.storageError })}</p>}
@@ -111,7 +111,7 @@ export function BrowserHistoryPanel({ history, onOpen, onClose }: {
                     {result.entries.map(entry => <li key={entry.url} className="flex items-center gap-2 py-2">
                         <button type="button" className={`min-w-0 flex-1 text-left ${button}`} onClick={() => { onOpen(entry.url); onClose(); }}>
                             <span className="block truncate">{entry.title || entry.url}</span>
-                            <span className="block truncate text-xs text-[#616161] dark:text-[#9d9d9d]">{entry.url}</span>
+                            <span className="block truncate text-xs text-ink-soft dark:text-ink-dark-muted">{entry.url}</span>
                             <time className="block text-xs" dateTime={new Date(entry.lastVisited).toISOString()}>{new Date(entry.lastVisited).toLocaleString(locale)}</time>
                         </button>
                         <button type="button" className={button} aria-label={tr('repoDetail.deleteTitle', { title: entry.title || entry.url })} disabled={pending}

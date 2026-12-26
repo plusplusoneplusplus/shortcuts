@@ -138,7 +138,7 @@ export function ReviewTestingPanel({ workspaceId, onOpenPullRequest, onBack }: R
         return next;
     };
     const link = (number: number) => (
-        <button type="button" className="font-semibold text-[#5b4bdb] hover:underline dark:text-[#9d92f5]" onClick={() => onOpenPullRequest(number)}>
+        <button type="button" className="font-semibold text-accent hover:underline dark:text-[#9d92f5]" onClick={() => onOpenPullRequest(number)}>
             #{number}
         </button>
     );

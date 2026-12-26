@@ -136,7 +136,7 @@ describe('ServerCard — status dot', () => {
     it('renders red dot when offline', () => {
         render(<ServerCard health={{ ...REMOTE_BASE, status: 'offline' }} isLocal={false} />);
         const dot = screen.getByTestId('server-status-dot');
-        expect(dot.className).toContain('bg-[#f14c4c]');
+        expect(dot.className).toContain('bg-danger-bright');
     });
 
     it('renders yellow pulsing dot when checking', () => {

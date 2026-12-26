@@ -633,7 +633,7 @@ export function UnifiedPanelOpenMenu({
                 anchor
                     ? 'fixed z-30 flex w-[320px] max-w-[calc(100vw-16px)] flex-col overflow-hidden'
                     : 'absolute right-1 top-[34px] z-20 flex w-[320px] max-w-[calc(100%-8px)] flex-col overflow-hidden',
-                'rounded border border-[#c8c8c8] bg-white shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526]',
+                'rounded border border-[#c8c8c8] bg-white shadow-lg dark:border-line-dark dark:bg-panel-dark',
             )}
             role="dialog"
             aria-label={tr('repoDetail.openAResource')}
@@ -648,7 +648,7 @@ export function UnifiedPanelOpenMenu({
                 visibility: anchoredPosition ? undefined : 'hidden',
             } : undefined}
         >
-            <div className="flex items-center gap-1.5 border-b border-[#e5e5e5] px-2 py-1.5 dark:border-[#3c3c3c]">
+            <div className="flex items-center gap-1.5 border-b border-[#e5e5e5] px-2 py-1.5 dark:border-line-dark">
                 <span aria-hidden className="text-xs opacity-60">🔍</span>
                 <input
                     ref={inputRef}
@@ -658,7 +658,7 @@ export function UnifiedPanelOpenMenu({
                     placeholder={targetUnavailable ? tr('repoDetail.repositoryUnavailable') : tr('repoDetail.searchFilesOrPasteAUrl')}
                     disabled={targetUnavailable}
                     aria-label={tr('repoDetail.searchFiles')}
-                    className="min-w-0 flex-1 bg-transparent text-xs text-[#1f1f1f] outline-none placeholder-[#999] dark:text-[#cccccc] dark:placeholder-[#777]"
+                    className="min-w-0 flex-1 bg-transparent text-xs text-[#1f1f1f] outline-none placeholder-[#999] dark:text-ink-dark dark:placeholder-[#777]"
                     data-testid="unified-panel-open-menu-search"
                 />
             </div>
@@ -669,8 +669,8 @@ export function UnifiedPanelOpenMenu({
                     // The row owns the foreground so monochrome icons (currentColor SVGs, ▶, ±) inherit the theme
                     // color instead of the button default, which is black and unreadable on the dark popover.
                     const rowClass = cn(
-                        'flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-[#1f1f1f] dark:text-[#cccccc]',
-                        selected ? 'bg-[#5b4bdb]/10 dark:bg-[#5b4bdb]/25' : 'hover:bg-[#f0f0f0] dark:hover:bg-[#37373d]',
+                        'flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-[#1f1f1f] dark:text-ink-dark',
+                        selected ? 'bg-accent/10 dark:bg-accent/25' : 'hover:bg-hover-soft dark:hover:bg-[#37373d]',
                     );
                     if (item.type === 'file') {
                         const matched = splitIndices(item.file.path, item.file.indices ?? []);
@@ -687,7 +687,7 @@ export function UnifiedPanelOpenMenu({
                                 data-testid={`unified-panel-open-menu-file-${index}`}
                             >
                                 <span aria-hidden className="opacity-60">📄</span>
-                                <span className="truncate text-[#1f1f1f] dark:text-[#cccccc]">
+                                <span className="truncate text-[#1f1f1f] dark:text-ink-dark">
                                     {highlightMatches(name, matched.name)}
                                 </span>
                                 {dir && (
@@ -710,7 +710,7 @@ export function UnifiedPanelOpenMenu({
                                 data-testid="unified-panel-open-menu-url"
                             >
                                 <span aria-hidden className="opacity-60">{ACTION_ICONS.browser}</span>
-                                <span className="truncate text-[#1f1f1f] dark:text-[#cccccc]">{tr('repoDetail.openUrl', { url: item.url })}</span>
+                                <span className="truncate text-[#1f1f1f] dark:text-ink-dark">{tr('repoDetail.openUrl', { url: item.url })}</span>
                                 <span className="ml-auto flex-shrink-0 text-[10px] text-[#8a8a8a]">{tr('repoDetail.browser')}</span>
                             </button>
                         );
@@ -727,7 +727,7 @@ export function UnifiedPanelOpenMenu({
                                 onClick={() => selectItem(item)}
                                 data-testid="unified-panel-open-menu-coc"
                             >
-                                <span className="truncate text-[#1f1f1f] dark:text-[#cccccc]">{tr('repoDetail.openText', { text })}</span>
+                                <span className="truncate text-[#1f1f1f] dark:text-ink-dark">{tr('repoDetail.openText', { text })}</span>
                             </button>
                         );
                     }
@@ -736,7 +736,7 @@ export function UnifiedPanelOpenMenu({
                             <div
                                 key={item.key}
                                 role="alert"
-                                className="px-2.5 py-1.5 text-[11px] text-[#a1260d] dark:text-[#f48771]"
+                                className="px-2.5 py-1.5 text-[11px] text-[#a1260d] dark:text-danger-dark"
                                 data-testid="unified-panel-open-menu-url-error"
                             >
                                 {item.reason}
@@ -754,7 +754,7 @@ export function UnifiedPanelOpenMenu({
                                 data-testid={`unified-panel-open-menu-canvas-${item.canvas.id}`}
                             >
                                 <span aria-hidden className="opacity-60">{isArtifactCanvasType(item.canvas.type) ? '📄' : '🎨'}</span>
-                                <span className="truncate text-[#1f1f1f] dark:text-[#cccccc]">{item.canvas.title}</span>
+                                <span className="truncate text-[#1f1f1f] dark:text-ink-dark">{item.canvas.title}</span>
                             </button>
                         );
                     }
@@ -771,7 +771,7 @@ export function UnifiedPanelOpenMenu({
                                 data-testid={`unified-panel-open-menu-extension-${item.extension.extensionKey}`}
                             >
                                 <span aria-hidden className="opacity-60">{ACTION_ICONS.extensions}</span>
-                                <span className="flex-shrink-0 text-[#1f1f1f] dark:text-[#cccccc]">
+                                <span className="flex-shrink-0 text-[#1f1f1f] dark:text-ink-dark">
                                     {opening ? tr('repoDetail.openingName', { name: item.extension.name }) : item.extension.name}
                                 </span>
                                 {item.extension.description && (
@@ -803,7 +803,7 @@ export function UnifiedPanelOpenMenu({
                         >
                             <span aria-hidden className="opacity-60">{ACTION_ICONS[item.action.id]}</span>
                             {/* The label never gives way: a long reason truncates instead (full text in the tooltip). */}
-                            <span className="flex-none whitespace-nowrap text-[#1f1f1f] dark:text-[#cccccc]" data-testid="unified-panel-open-label">
+                            <span className="flex-none whitespace-nowrap text-[#1f1f1f] dark:text-ink-dark" data-testid="unified-panel-open-label">
                                 {item.action.id === 'canvas' && creating ? tr('repoDetail.creatingArtifact') : item.action.label}
                             </span>
                             {disabled && item.action.disabledReason && (
@@ -825,7 +825,7 @@ export function UnifiedPanelOpenMenu({
                     </div>
                 )}
                 {searchError && (
-                    <div className="flex items-center gap-2 px-2.5 py-2 text-[11px] text-[#a1260d] dark:text-[#f48771]" data-testid="unified-panel-open-menu-error">
+                    <div className="flex items-center gap-2 px-2.5 py-2 text-[11px] text-[#a1260d] dark:text-danger-dark" data-testid="unified-panel-open-menu-error">
                         <span>{tr('repoDetail.fileSearchFailed')}</span>
                         <button
                             type="button"
@@ -843,22 +843,22 @@ export function UnifiedPanelOpenMenu({
                     </div>
                 )}
                 {extensionError && !flyout && (
-                    <div className="px-2.5 py-2 text-[11px] text-[#a1260d] dark:text-[#f48771]" data-testid="unified-panel-open-menu-extension-error">
+                    <div className="px-2.5 py-2 text-[11px] text-[#a1260d] dark:text-danger-dark" data-testid="unified-panel-open-menu-extension-error">
                         {extensionError}
                     </div>
                 )}
                 {cocError && (
-                    <div role="alert" className="px-2.5 py-2 text-[11px] text-[#a1260d] dark:text-[#f48771]" data-testid="unified-panel-open-menu-coc-error">
+                    <div role="alert" className="px-2.5 py-2 text-[11px] text-[#a1260d] dark:text-danger-dark" data-testid="unified-panel-open-menu-coc-error">
                         {cocError}
                     </div>
                 )}
                 {createError && (
-                    <div className="px-2.5 py-2 text-[11px] text-[#a1260d] dark:text-[#f48771]" data-testid="unified-panel-open-menu-create-error">
+                    <div className="px-2.5 py-2 text-[11px] text-[#a1260d] dark:text-danger-dark" data-testid="unified-panel-open-menu-create-error">
                         {createError}
                     </div>
                 )}
                 {(webResult?.error || webOpenError) && (
-                    <div role="alert" className="flex items-center gap-2 px-2.5 py-2 text-[11px] text-[#a1260d] dark:text-[#f48771]" data-testid="unified-panel-open-menu-web-error">
+                    <div role="alert" className="flex items-center gap-2 px-2.5 py-2 text-[11px] text-[#a1260d] dark:text-danger-dark" data-testid="unified-panel-open-menu-web-error">
                         <span>{webOpenError ?? webResult?.error}</span>
                         {webResult?.error && <button type="button" className="underline" onClick={() => {
                             setWebLookup(null);
@@ -876,7 +876,7 @@ export function UnifiedPanelOpenMenu({
                     data-testid="unified-panel-open-menu-extensions-flyout"
                     style={{ left: flyoutPosition?.left ?? 0, top: flyoutPosition?.top ?? 0, width: FLYOUT_WIDTH }}
                     className={cn(
-                        'fixed z-30 max-h-[300px] overflow-y-auto rounded border border-[#c8c8c8] bg-white py-1 shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526]',
+                        'fixed z-30 max-h-[300px] overflow-y-auto rounded border border-[#c8c8c8] bg-white py-1 shadow-lg dark:border-line-dark dark:bg-panel-dark',
                         !flyoutPosition && 'invisible',
                     )}
                 >
@@ -891,8 +891,8 @@ export function UnifiedPanelOpenMenu({
                                 onMouseEnter={() => setFlyout({ cursor: index })}
                                 onClick={() => void openExtension(extension)}
                                 className={cn(
-                                    'flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-[#1f1f1f] dark:text-[#cccccc]',
-                                    index === flyout.cursor ? 'bg-[#5b4bdb]/10 dark:bg-[#5b4bdb]/25' : 'hover:bg-[#f0f0f0] dark:hover:bg-[#37373d]',
+                                    'flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-[#1f1f1f] dark:text-ink-dark',
+                                    index === flyout.cursor ? 'bg-accent/10 dark:bg-accent/25' : 'hover:bg-hover-soft dark:hover:bg-[#37373d]',
                                 )}
                                 data-testid={`unified-panel-open-menu-extension-${extension.extensionKey}`}
                             >
@@ -905,7 +905,7 @@ export function UnifiedPanelOpenMenu({
                         );
                     })}
                     {extensionError && (
-                        <div className="px-2.5 py-2 text-[11px] text-[#a1260d] dark:text-[#f48771]" data-testid="unified-panel-open-menu-extension-error">
+                        <div className="px-2.5 py-2 text-[11px] text-[#a1260d] dark:text-danger-dark" data-testid="unified-panel-open-menu-extension-error">
                             {extensionError}
                         </div>
                     )}

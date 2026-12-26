@@ -50,7 +50,7 @@ export function VirtualWorkspaceHeaderActionsMenu({
                 title={tr('layout.moreActions')}
                 data-testid={`${prefix}-actions-overflow-btn`}
                 onClick={() => setOpen(o => !o)}
-                className="touch-target inline-flex items-center justify-center px-2 py-1 rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#3c3c3c] hover:bg-[#e8e8e8] dark:hover:bg-[#4a4a4a] text-[#333] dark:text-[#ccc] transition-colors"
+                className="touch-target inline-flex items-center justify-center px-2 py-1 rounded border border-[#c8c8c8] dark:border-line-dark-strong bg-white dark:bg-line-dark hover:bg-hover dark:hover:bg-[#4a4a4a] text-[#333] dark:text-ink-dark transition-colors"
             >
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                     <circle cx="3" cy="8" r="1.5" fill="currentColor" />
@@ -65,8 +65,8 @@ export function VirtualWorkspaceHeaderActionsMenu({
                     data-testid={`${prefix}-actions-overflow-menu`}
                     className={cn(
                         'absolute right-0 top-full mt-1 z-[10003] min-w-[200px] rounded-md py-1',
-                        'border border-[#e0e0e0] dark:border-[#3c3c3c]',
-                        'bg-white dark:bg-[#252526] shadow-lg',
+                        'border border-line dark:border-line-dark',
+                        'bg-white dark:bg-panel-dark shadow-lg',
                     )}
                 >
                     {actions.map(action => {
@@ -80,7 +80,7 @@ export function VirtualWorkspaceHeaderActionsMenu({
                                 title={action.title}
                                 disabled={running}
                                 onClick={() => handleRun(action)}
-                                className="w-full min-h-[44px] flex items-center px-3 py-2 text-left text-sm text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                className="w-full min-h-[44px] flex items-center px-3 py-2 text-left text-sm text-ink dark:text-ink-dark hover:bg-hover dark:hover:bg-raised-dark disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                             >
                                 {running ? action.busyLabel : action.idleLabel}
                             </button>

@@ -28,7 +28,7 @@ const icons = {
     file: <><path d="M4 1.5h5l3 3v10H4Z" /><path d="M9 1.5v3h3" /></>,
 };
 
-const toneClass = { neutral: 'text-[#424242] dark:text-[#c5c5c5]', warning: 'text-[#9a6700] dark:text-[#d7ba7d]', danger: 'text-[#a1260d] dark:text-[#f48771]' };
+const toneClass = { neutral: 'text-[#424242] dark:text-[#c5c5c5]', warning: 'text-[#9a6700] dark:text-[#d7ba7d]', danger: 'text-[#a1260d] dark:text-danger-dark' };
 
 interface Row { id: string; icon: ReactNode; tone?: keyof typeof toneClass; title: string; details: ReactNode[] }
 
@@ -80,7 +80,7 @@ function rows(content: Extract<Content, { status: 'ready' | 'local-file' }>): Ro
         { id: 'cookies', icon: icons.cookie, title: tr('repoDetail.cookiesAndSiteData'), details: cookieDetails(info.cookies) },
         { id: 'settings', icon: icons.settings, title: tr('repoDetail.siteSettings'), details: [
             tr('repoDetail.cameraMicrophoneLocationNotificationsAndOther'),
-            <a key="preferences" className="text-[#005fb8] underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb] dark:text-[#a69cf8]"
+            <a key="preferences" className="text-[#005fb8] underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:text-[#a69cf8]"
                 href={DESKTOP_BROWSER_PREFERENCES_HASH} data-site-info-dismiss>{tr('repoDetail.desktopPreferences')}</a>,
         ] },
     ];
@@ -198,7 +198,7 @@ export function BrowserSiteInfoButton({ source, scopeKey, enabled }: {
                 tabIndex={-1}
                 data-native-view-overlay
                 style={position}
-                className="fixed z-50 overflow-auto rounded-xl border border-[#e0e0e0] bg-white p-1 text-xs text-[#1f1f1f] shadow-[0_8px_24px_rgba(0,0,0,0.12)] outline-none dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#cccccc] dark:shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
+                className="fixed z-50 overflow-auto rounded-xl border border-line bg-white p-1 text-xs text-[#1f1f1f] shadow-[0_8px_24px_rgba(0,0,0,0.12)] outline-none dark:border-line-dark dark:bg-panel-dark dark:text-ink-dark dark:shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
                 onBlur={event => {
                     const next = event.relatedTarget as Node | null;
                     if (next && !event.currentTarget.contains(next) && !triggerRef.current?.contains(next)) close(false);
@@ -220,8 +220,8 @@ export function BrowserSiteInfoButton({ source, scopeKey, enabled }: {
                         <NativeViewIcon>{icons.close}</NativeViewIcon>
                     </button>
                 </div>
-                {content.status === 'loading' && <p role="status" className="px-3 pb-2 pt-1 text-[#616161] dark:text-[#9d9d9d]">{tr('repoDetail.loadingSiteInformation')}</p>}
-                {content.status === 'error' && <p role="status" className="px-3 pb-2 pt-1 text-[#616161] dark:text-[#9d9d9d]" data-testid="site-info-unavailable">{content.message}</p>}
+                {content.status === 'loading' && <p role="status" className="px-3 pb-2 pt-1 text-ink-soft dark:text-ink-dark-muted">{tr('repoDetail.loadingSiteInformation')}</p>}
+                {content.status === 'error' && <p role="status" className="px-3 pb-2 pt-1 text-ink-soft dark:text-ink-dark-muted" data-testid="site-info-unavailable">{content.message}</p>}
                 {(content.status === 'ready' || content.status === 'local-file') && (
                     <ul className="flex flex-col pb-1">
                         {rows(content).map(row => (
@@ -230,7 +230,7 @@ export function BrowserSiteInfoButton({ source, scopeKey, enabled }: {
                                 <div className="min-w-0 flex-1">
                                     <div className="font-medium">{row.title}</div>
                                     {row.details.map((detail, index) => (
-                                        <p key={index} className="mt-0.5 break-words text-[#616161] dark:text-[#9d9d9d]">{detail}</p>
+                                        <p key={index} className="mt-0.5 break-words text-ink-soft dark:text-ink-dark-muted">{detail}</p>
                                     ))}
                                 </div>
                             </li>

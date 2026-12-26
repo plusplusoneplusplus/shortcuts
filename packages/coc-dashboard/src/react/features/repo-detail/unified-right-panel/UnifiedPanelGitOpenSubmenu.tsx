@@ -20,8 +20,8 @@ export function truncateCommitSubject(subject: string): string {
     return subject.length > SUBJECT_MAX ? `${subject.slice(0, SUBJECT_MAX - 1)}…` : subject;
 }
 
-const ITEM_CLASS = 'block w-full border-none bg-transparent px-3 py-1 text-left cursor-pointer hover:bg-[#e8e8e8] focus:bg-[#e8e8e8] focus:outline-none dark:hover:bg-[#37373d] dark:focus:bg-[#37373d]';
-const NOTE_CLASS = 'px-3 py-1 text-[#6e6e6e] dark:text-[#9d9d9d]';
+const ITEM_CLASS = 'block w-full border-none bg-transparent px-3 py-1 text-left cursor-pointer hover:bg-hover focus:bg-hover focus:outline-none dark:hover:bg-[#37373d] dark:focus:bg-[#37373d]';
+const NOTE_CLASS = 'px-3 py-1 text-[#6e6e6e] dark:text-ink-dark-muted';
 
 export function UnifiedPanelGitOpenSubmenu({ source, onDone, onLayoutChange }: {
     source: UnifiedPanelGitOpenSource;
@@ -91,7 +91,7 @@ export function UnifiedPanelGitOpenSubmenu({ source, onDone, onLayoutChange }: {
                 onClick={() => open(chosen, null)}>
                 {tr('repoDetail.workspace')}
             </button>
-            <div role="separator" className="my-1 border-t border-[#e0e0e0] dark:border-[#3c3c3c]" />
+            <div role="separator" className="my-1 border-t border-line dark:border-line-dark" />
             {source.unavailable
                 ? <div role="status" className={NOTE_CLASS}>{source.unavailable}</div>
                 : recent.status === 'loading'
@@ -119,7 +119,7 @@ export function UnifiedPanelGitOpenSubmenu({ source, onDone, onLayoutChange }: {
                             ))}
             {!source.owner && (
                 <>
-                    <div role="separator" className="my-1 border-t border-[#e0e0e0] dark:border-[#3c3c3c]" />
+                    <div role="separator" className="my-1 border-t border-line dark:border-line-dark" />
                     <button type="button" role="menuitem" className={ITEM_CLASS}
                         onClick={() => { setChosen(null); setRefocus(true); }}>
                         {tr('repoDetail.chooseAnotherRepository')}

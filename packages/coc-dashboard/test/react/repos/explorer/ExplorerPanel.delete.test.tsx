@@ -74,7 +74,7 @@ describe('Explorer permanent deletion', () => {
         menu('a.ts');
         const items = screen.getAllByRole('menuitem');
         expect(items.at(-1)).toHaveTextContent('Delete');
-        expect(items.at(-1)?.className).toContain('text-[#d32f2f]');
+        expect(items.at(-1)?.className).toContain('text-danger');
         expect(items.at(-1)?.previousElementSibling).toHaveAttribute('role', 'separator');
     });
     it('focuses Cancel, identifies the exact path and cancels without any request', async () => {

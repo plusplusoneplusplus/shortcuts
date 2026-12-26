@@ -63,20 +63,20 @@ export function PromptsPanel({ onError }: PromptsPanelProps) {
             <GlobalSystemPromptEditor onError={onError} />
 
             <div>
-                <h2 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-1">{tr('admin.promptTemplates')}</h2>
-                <p className="text-xs text-[#616161] dark:text-[#9d9d9d]">
+                <h2 className="text-sm font-semibold text-ink dark:text-ink-dark mb-1">{tr('admin.promptTemplates')}</h2>
+                <p className="text-xs text-ink-soft dark:text-ink-dark-muted">
                     {tr('admin.builtInAiInstructionsUsedBy')}
                 </p>
             </div>
 
             {loading ? (
-                <div className="flex items-center gap-2 text-sm text-[#848484]" data-testid="prompts-loading">
+                <div className="flex items-center gap-2 text-sm text-ink-faint" data-testid="prompts-loading">
                     <Spinner size="sm" />{' '}{tr('common.loading')}
                 </div>
             ) : (
                 sortedGroups.map(([group, items]) => (
                     <div key={group} className="space-y-2">
-                        <h3 className="text-xs font-semibold text-[#616161] dark:text-[#999] uppercase tracking-wide">
+                        <h3 className="text-xs font-semibold text-ink-soft dark:text-ink-dark-faint uppercase tracking-wide">
                             {group}
                         </h3>
                         {items.map(p => (

@@ -15,8 +15,8 @@ import { tr } from '../../../../i18n';
 
 const VIEWPORT_MARGIN = 4;
 export const CLOSE_OTHER_LABEL = tr('repoDetail.closeOther');
-const MENU_CLASS = 'fixed z-50 min-w-[190px] rounded border border-[#e0e0e0] bg-white py-1 text-xs text-[#1e1e1e] shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#cccccc]';
-const ENABLED_ITEM_CLASS = 'cursor-pointer hover:bg-[#e8e8e8] focus:bg-[#e8e8e8] focus:outline-none dark:hover:bg-[#37373d] dark:focus:bg-[#37373d]';
+const MENU_CLASS = 'fixed z-50 min-w-[190px] rounded border border-line bg-white py-1 text-xs text-ink shadow-lg dark:border-line-dark dark:bg-panel-dark dark:text-ink-dark';
+const ENABLED_ITEM_CLASS = 'cursor-pointer hover:bg-hover focus:bg-hover focus:outline-none dark:hover:bg-[#37373d] dark:focus:bg-[#37373d]';
 const DISABLED_ITEM_CLASS = 'cursor-default text-[#a0a0a0] dark:text-[#666]';
 const ENABLED_ITEMS = '[role="menuitem"]:not([disabled])';
 /** Submenus may also hold radio items (the Switch repository list). */
@@ -140,11 +140,11 @@ function SubmenuRow({
                 className={[
                     'flex w-full items-center justify-between border-none bg-transparent px-3 py-1 text-left',
                     disabled ? DISABLED_ITEM_CLASS : ENABLED_ITEM_CLASS,
-                    open ? 'bg-[#e8e8e8] dark:bg-[#37373d]' : '',
+                    open ? 'bg-hover dark:bg-[#37373d]' : '',
                 ].join(' ')}
             >
                 <span>{label}</span>
-                <span aria-hidden="true" data-testid={`unified-panel-tab-menu-${id}-chevron`} className="ml-3 text-[10px] text-[#848484]">▶</span>
+                <span aria-hidden="true" data-testid={`unified-panel-tab-menu-${id}-chevron`} className="ml-3 text-[10px] text-ink-faint">▶</span>
             </button>
             {open && (
                 <div
@@ -288,7 +288,7 @@ export function UnifiedPanelTabContextMenu({
                         {separator && (
                             <div
                                 role="separator"
-                                className="my-1 border-t border-[#e0e0e0] dark:border-[#3c3c3c]"
+                                className="my-1 border-t border-line dark:border-line-dark"
                             />
                         )}
                         {row.kind === 'item' ? renderItem(row.item, () => setOpenSubmenu(null)) : (

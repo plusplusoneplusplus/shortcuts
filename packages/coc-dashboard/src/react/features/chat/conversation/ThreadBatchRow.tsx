@@ -14,7 +14,7 @@ import { tr } from '../../../../i18n';
 function StatusDot({ item, stacked }: { item: RelayItem; stacked?: boolean }) {
     const mark = item.waiting ? 'waiting' : item.error ? 'failed' : 'done';
     const color = mark === 'waiting' ? 'bg-[#d97706] dark:bg-[#f0a43a]'
-        : mark === 'failed' ? 'bg-[#c4314b] dark:bg-[#f48771]' : 'bg-[#2f9e5b] dark:bg-[#4cc27e]';
+        : mark === 'failed' ? 'bg-[#c4314b] dark:bg-danger-dark' : 'bg-[#2f9e5b] dark:bg-[#4cc27e]';
     return (
         <span className={`h-[7px] w-[7px] flex-shrink-0 rounded-full ${color} ${stacked ? '-ml-[2px] first:ml-0 ring-[1.5px] ring-white dark:ring-[#1e1e1e]' : ''}`}
             data-mark={mark} aria-hidden="true" />
@@ -36,7 +36,7 @@ export function ThreadsChip({ items }: { items: RelayItem[] }) {
     return (
         <span className="relative inline-flex" ref={menuRef as React.RefObject<HTMLSpanElement>}>
             <button type="button" ref={menuTriggerRef as React.RefObject<HTMLButtonElement>}
-                className="inline-flex items-center gap-1 rounded-md border border-[#d6d1f5] bg-[#f2f1fb] px-1.5 font-medium text-[#5b4bdb] hover:bg-[#e9e6fa] dark:border-[#44407a] dark:bg-[#2a2840] dark:text-[#a59bf8]"
+                className="inline-flex items-center gap-1 rounded-md border border-[#d6d1f5] bg-[#f2f1fb] px-1.5 font-medium text-accent hover:bg-[#e9e6fa] dark:border-[#44407a] dark:bg-[#2a2840] dark:text-[#a59bf8]"
                 aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(open => !open)}
                 data-testid="threads-chip">
                 {tr('chat.countThreads', { count: items.length })}
@@ -45,7 +45,7 @@ export function ThreadsChip({ items }: { items: RelayItem[] }) {
                 </svg>
             </button>
             {menuOpen && (
-                <div role="menu" className="absolute left-0 top-full z-30 mt-1 w-[320px] max-w-[80vw] rounded-lg border border-[#e3e3e3] bg-white p-1 shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526]"
+                <div role="menu" className="absolute left-0 top-full z-30 mt-1 w-[320px] max-w-[80vw] rounded-lg border border-[#e3e3e3] bg-white p-1 shadow-lg dark:border-line-dark dark:bg-panel-dark"
                     data-testid="threads-chip-menu">
                     {items.map(item => {
                         const title = relayTargetText(item.target);
@@ -54,11 +54,11 @@ export function ThreadsChip({ items }: { items: RelayItem[] }) {
                             <>
                                 <StatusDot item={item} />
                                 <span className="min-w-0 flex-1 truncate" title={title}>{title}</span>
-                                {detail && <span className={`flex-shrink-0 text-[12px] ${item.error ? 'text-[#c4314b] dark:text-[#f48771]'
+                                {detail && <span className={`flex-shrink-0 text-[12px] ${item.error ? 'text-[#c4314b] dark:text-danger-dark'
                                     : item.waiting ? 'text-[#b45309] dark:text-[#f0a43a]' : 'text-[#8a8a8a] dark:text-[#7d7d7d]'}`}>{detail}</span>}
                             </>
                         );
-                        const rowClass = 'flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-[#1e1e1e] dark:text-[#e0e0e0]';
+                        const rowClass = 'flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-ink dark:text-[#e0e0e0]';
                         return item.target.href ? (
                             <a key={item.key} role="menuitem" href={item.target.href} onClick={() => setMenuOpen(false)}
                                 className={`${rowClass} no-underline hover:bg-[#f2f1fb] dark:hover:bg-[#2a2840]`} data-testid="threads-chip-item">
@@ -83,7 +83,7 @@ export function ThreadBatchRow({ items, chipItems = items, wsId }: {
 }) {
     const [open, setOpen] = useState(false);
     return (
-        <div className={`relay-row py-1 text-[13px] ${open ? 'mb-2' : ''} text-[#616161] dark:text-[#9a9a9a]`} data-testid="thread-batch-row">
+        <div className={`relay-row py-1 text-[13px] ${open ? 'mb-2' : ''} text-ink-soft dark:text-[#9a9a9a]`} data-testid="thread-batch-row">
             <div className="flex max-w-full items-center gap-1.5">
                 <span className="inline-flex flex-shrink-0 items-center" aria-hidden="true">
                     {chipItems.slice(0, 5).map(item => <StatusDot key={item.key} item={item} stacked />)}
@@ -91,7 +91,7 @@ export function ThreadBatchRow({ items, chipItems = items, wsId }: {
                 <span className="flex-shrink-0">{tr('chat.resultsFrom')}</span>
                 <ThreadsChip items={chipItems} />
                 <button type="button" aria-expanded={open} aria-label={open ? tr('chat.hideResults') : tr('chat.showResults')}
-                    className="inline-flex bg-transparent p-0.5 text-inherit hover:text-[#1e1e1e] dark:hover:text-[#e0e0e0]"
+                    className="inline-flex bg-transparent p-0.5 text-inherit hover:text-ink dark:hover:text-[#e0e0e0]"
                     onClick={() => setOpen(value => !value)} data-testid="thread-batch-toggle">
                     <Chevron open={open} />
                 </button>

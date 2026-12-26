@@ -66,13 +66,13 @@ export function ArtifactStrip({ artifacts, onOpen, sourceOf }: {
     if (artifacts.length === 0) return null;
     return (
         <div className="flex-none px-2 pb-1" data-testid="projects-panel-artifacts">
-            <div className="px-2 pb-1 pt-1 text-[12px] text-[#616161] dark:text-[#a0a0a0]">{tr('projects.artifactsCount', { count: artifacts.length })}</div>
+            <div className="px-2 pb-1 pt-1 text-[12px] text-ink-soft dark:text-ink-dark-soft">{tr('projects.artifactsCount', { count: artifacts.length })}</div>
             <div className="flex gap-2 overflow-x-auto pb-1">
                 {artifacts.map(a => (
                     <button key={a.path} type="button" onClick={() => onOpen(a)} title={a.name} data-testid="projects-panel-artifact-card"
-                        className="flex w-[128px] flex-none flex-col gap-1 rounded-lg border border-[#e0e0e0] bg-white p-2 text-left hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:bg-[#252526]">
+                        className="flex w-[128px] flex-none flex-col gap-1 rounded-lg border border-line bg-white p-2 text-left hover:border-[#a0a0a0] dark:border-line-dark dark:bg-panel-dark">
                         <ArtifactThumbnail artifact={thumbnailArtifactOf(a, sourceOf?.(a))} width={110} height={56} fallback={artifactIcon(artifactKindOf(a))} />
-                        <span className="truncate text-[12.5px] font-medium leading-tight text-[#1e1e1e] dark:text-[#e0e0e0]">{a.name || tr('projects.untitled')}</span>
+                        <span className="truncate text-[12.5px] font-medium leading-tight text-ink dark:text-[#e0e0e0]">{a.name || tr('projects.untitled')}</span>
                         <span className="truncate text-[11px] text-[#8a8a8a]">{artifactKindLabel(a)}</span>
                     </button>
                 ))}

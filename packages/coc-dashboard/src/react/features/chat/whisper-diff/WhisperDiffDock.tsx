@@ -66,7 +66,7 @@ export function WhisperDiffDock({
             />
             <div
                 style={{ width: resize.width }}
-                className="hidden lg:block shrink-0 h-full border-l border-[#e0e0e0] dark:border-[#474749]"
+                className="hidden lg:block shrink-0 h-full border-l border-line dark:border-[#474749]"
                 data-testid="whisper-diff-column"
             >
                 <WhisperDiffPanel

@@ -92,7 +92,7 @@ export function ResolveContextDialog({
 
     const footer = (
         <div className="flex items-center justify-between w-full gap-2">
-            <label className="flex items-center gap-1.5 text-xs text-[#848484] select-none cursor-pointer">
+            <label className="flex items-center gap-1.5 text-xs text-ink-faint select-none cursor-pointer">
                 <input
                     type="checkbox"
                     checked={dontAskAgain}
@@ -105,7 +105,7 @@ export function ResolveContextDialog({
             <div className="flex gap-2">
                 <button
                     onClick={onClose}
-                    className="px-3 py-1.5 text-xs rounded border border-[#d1d5db] dark:border-[#555] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
+                    className="px-3 py-1.5 text-xs rounded border border-[#d1d5db] dark:border-line-dark-strong text-ink dark:text-ink-dark hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
                     data-testid="resolve-dialog-cancel"
                 >
                     {tr('common.cancel')}
@@ -131,7 +131,7 @@ export function ResolveContextDialog({
         >
             <div className="flex flex-col gap-3 p-4 min-w-[340px]">
                 <div className="relative">
-                    <label className="text-xs text-[#848484] mb-1 block">
+                    <label className="text-xs text-ink-faint mb-1 block">
                         {tr('shared.additionalContextOptional')}
                     </label>
                     <RichTextInput
@@ -151,7 +151,7 @@ export function ResolveContextDialog({
                         highlightIndex={slashCommands.highlightIndex}
                     />
                 </div>
-                <div className="text-xs text-[#848484]" data-testid="resolve-dialog-info">
+                <div className="text-xs text-ink-faint" data-testid="resolve-dialog-info">
                     {tr('shared.resolvingCountOpenComments', { count: commentCount })}
                 </div>
             </div>

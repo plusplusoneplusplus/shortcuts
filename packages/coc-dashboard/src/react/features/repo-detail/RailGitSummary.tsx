@@ -36,17 +36,17 @@ import type { PersistedGitView } from '../git/repoGitTab/types';
 import { tr } from '../../../i18n';
 
 const TONE_CLASS: Record<RailGitTone, string> = {
-    clean: 'text-[#16825d] dark:text-[#3fb950]',
+    clean: 'text-success dark:text-success-dark',
     changed: 'text-[#b45309] dark:text-[#e2c08d]',
-    conflict: 'text-[#b42318] dark:text-[#f48771]',
-    muted: 'text-[#656d76] dark:text-[#aaa]',
+    conflict: 'text-[#b42318] dark:text-danger-dark',
+    muted: 'text-gh-ink-soft dark:text-[#aaa]',
 };
-const TILE_CLASS = 'border-[#e5e5e5] bg-transparent hover:bg-[#e8e8e8] dark:border-[#3c3c3c] dark:hover:bg-[#2d2d2d]';
-const COMPACT_ACTION_CLASS = 'rounded border border-[#d0d7de] px-1.5 py-0.5 text-[10px] text-[#5b4bdb] hover:bg-[#f2f1fd] focus-visible:outline focus-visible:outline-[#5b4bdb] dark:border-[#3c3c3c] dark:text-[#8577f5] dark:hover:bg-[#2b2752]';
+const TILE_CLASS = 'border-[#e5e5e5] bg-transparent hover:bg-hover dark:border-line-dark dark:hover:bg-raised-dark';
+const COMPACT_ACTION_CLASS = 'rounded border border-gh-line px-1.5 py-0.5 text-[10px] text-accent hover:bg-[#f2f1fd] focus-visible:outline focus-visible:outline-accent dark:border-line-dark dark:text-accent-dark dark:hover:bg-[#2b2752]';
 const ACTION_CLASS = cn(COMPACT_ACTION_CLASS, 'mt-1.5 mr-1');
-const ROW_CLASS = 'border-b border-[#e5e5e5] px-3 py-2 text-[11px] last:border-0 dark:border-[#3c3c3c]';
-const GROUP_ROW_CLASS = 'border-b border-[#e5e5e5] px-2 py-1 text-[11px] last:border-0 dark:border-[#3c3c3c]';
-const META_CLASS = 'text-[10px] text-[#656d76] dark:text-[#aaa]';
+const ROW_CLASS = 'border-b border-[#e5e5e5] px-3 py-2 text-[11px] last:border-0 dark:border-line-dark';
+const GROUP_ROW_CLASS = 'border-b border-[#e5e5e5] px-2 py-1 text-[11px] last:border-0 dark:border-line-dark';
+const META_CLASS = 'text-[10px] text-gh-ink-soft dark:text-[#aaa]';
 /** Re-read on preview at most this often; hover alone can retrigger it. */
 const PREVIEW_REFRESH_MS = 5000;
 
@@ -84,7 +84,7 @@ function useRail(refresh: () => void): RailControls | null {
 }
 
 function StaleMark({ stale }: { stale: boolean }) {
-    return stale ? <span aria-hidden="true" className="absolute -right-1 -top-1 text-[8px] leading-none text-[#848484]">◷</span> : null;
+    return stale ? <span aria-hidden="true" className="absolute -right-1 -top-1 text-[8px] leading-none text-ink-faint">◷</span> : null;
 }
 
 function buildControls(tiles: Tiles, group: boolean, actions: Actions, body: (dismiss: () => void, syncPreview: boolean) => ReactNode): RailPreviewControl[] {
@@ -195,7 +195,7 @@ function RepoPreviewBody({ workspaceId, routingRef, client, canSwitch, input, ti
     const go = (action: () => void) => () => { dismiss(); action(); };
     return <>
         <li className={ROW_CLASS}>
-            <button ref={branchButton} type="button" className="w-full text-left break-all font-mono text-xs font-medium hover:text-[#5b4bdb] focus-visible:outline"
+            <button ref={branchButton} type="button" className="w-full text-left break-all font-mono text-xs font-medium hover:text-accent focus-visible:outline"
                 data-testid="rail-git-branch" aria-label={tr('repoDetail.switchBranchText', { text: tiles.branch.text })} aria-expanded={pickerOpen} aria-haspopup="dialog"
                 disabled={!canSwitch} onClick={() => setPickerOpen(open => !open)}>{tiles.branch.text} ▾</button>
             {pickerOpen && <BranchPickerModal workspaceId={workspaceId} client={client} currentBranch={input.info.data?.branch ?? ''}

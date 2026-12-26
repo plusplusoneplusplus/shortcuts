@@ -57,16 +57,16 @@ export function ScheduleTriggerPanel({
 
             {mode === 'interval' ? (
                 <div className="flex items-center gap-1.5 text-xs">
-                    <span className="text-[#616161] dark:text-[#999]">{tr('schedules.runEvery')}</span>
+                    <span className="text-ink-soft dark:text-ink-dark-faint">{tr('schedules.runEvery')}</span>
                     <input
                         type="number"
                         min="1"
-                        className="w-14 px-2 py-1 border border-[#d0d0d0] dark:border-[#555] rounded bg-white dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#ccc]"
+                        className="w-14 px-2 py-1 border border-line-strong dark:border-line-dark-strong rounded bg-white dark:bg-hover-dark-soft text-ink dark:text-ink-dark"
                         value={intervalValue}
                         onChange={e => onIntervalValueChange(e.target.value)}
                     />
                     <select
-                        className="px-2 py-1 border border-[#d0d0d0] dark:border-[#555] rounded bg-white dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#ccc]"
+                        className="px-2 py-1 border border-line-strong dark:border-line-dark-strong rounded bg-white dark:bg-hover-dark-soft text-ink dark:text-ink-dark"
                         value={intervalUnit}
                         onChange={e => onIntervalUnitChange(e.target.value)}
                     >
@@ -78,16 +78,16 @@ export function ScheduleTriggerPanel({
             ) : (
                 <div className="flex flex-col gap-1.5" data-testid="cron-hint-panel">
                     <input
-                        className="text-xs px-2 py-1.5 border border-[#d0d0d0] dark:border-[#555] rounded bg-white dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#ccc] font-mono"
+                        className="text-xs px-2 py-1.5 border border-line-strong dark:border-line-dark-strong rounded bg-white dark:bg-hover-dark-soft text-ink dark:text-ink-dark font-mono"
                         placeholder="0 9 * * *"
                         value={cron}
                         onChange={e => onCronChange(e.target.value)}
                     />
                     {/* Simplified field legend — single faded hint line instead of five badge chips */}
-                    <span className="text-[9px] text-[#848484] font-mono" data-testid="cron-field-legend">
+                    <span className="text-[9px] text-ink-faint font-mono" data-testid="cron-field-legend">
                         {tr('schedules.minHrDomMonDow')}
                     </span>
-                    <span className="text-[10px] text-[#616161] dark:text-[#999]" data-testid="cron-clock-note">{describeClockNote({ serverZone })}</span>
+                    <span className="text-[10px] text-ink-soft dark:text-ink-dark-faint" data-testid="cron-clock-note">{describeClockNote({ serverZone })}</span>
                     {check?.state === 'invalid' && (
                         <div className="text-[10px] text-red-500" role="alert" data-testid="cron-error">{check.error}</div>
                     )}
@@ -95,15 +95,15 @@ export function ScheduleTriggerPanel({
                         <div className="text-[10px] text-red-500" role="alert" data-testid="cron-error">{tr('schedules.cronCheckUnavailable')}</div>
                     )}
                     {check?.state === 'checking' && cron.trim() && (
-                        <div className="text-[10px] text-[#616161] dark:text-[#999]" data-testid="cron-checking">{tr('schedules.checkingCron')}</div>
+                        <div className="text-[10px] text-ink-soft dark:text-ink-dark-faint" data-testid="cron-checking">{tr('schedules.checkingCron')}</div>
                     )}
                     {cronDescription && (
-                        <div className="text-[10px] text-[#5b4bdb] dark:text-[#4fc3f7]" data-testid="cron-description">
+                        <div className="text-[10px] text-accent dark:text-[#4fc3f7]" data-testid="cron-description">
                             {cronDescription}
                         </div>
                     )}
                     {nextRun && (
-                        <div className="text-[10px] text-[#5b4bdb] dark:text-[#4fc3f7]" data-testid="cron-next-run"
+                        <div className="text-[10px] text-accent dark:text-[#4fc3f7]" data-testid="cron-next-run"
                             title={describeNextRun(check?.state === 'ok' ? check.nextRun : null, { serverZone: check?.state === 'ok' ? check.timeZone || serverZone : serverZone })}>
                             {tr('schedules.cronNextRunAt', { time: nextRun })}
                         </div>
@@ -113,7 +113,7 @@ export function ScheduleTriggerPanel({
                             <button
                                 key={ex.expr}
                                 type="button"
-                                className="text-[9px] px-1.5 py-0.5 rounded border border-[#d0d0d0] dark:border-[#555] bg-white dark:bg-[#2a2a2a] text-[#616161] dark:text-[#999] hover:bg-[#e8e8e8] dark:hover:bg-[#333] hover:text-[#1e1e1e] dark:hover:text-[#ccc] transition-colors"
+                                className="text-[9px] px-1.5 py-0.5 rounded border border-line-strong dark:border-line-dark-strong bg-white dark:bg-hover-dark-soft text-ink-soft dark:text-ink-dark-faint hover:bg-hover dark:hover:bg-[#333] hover:text-ink dark:hover:text-ink-dark transition-colors"
                                 onClick={() => onCronChange(ex.expr)}
                                 title={ex.expr}
                                 data-testid={`cron-example-${ex.expr.replace(/\s+/g, '-')}`}

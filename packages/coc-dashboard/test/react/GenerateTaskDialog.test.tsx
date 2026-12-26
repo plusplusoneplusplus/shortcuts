@@ -909,7 +909,7 @@ describe('GenerateTaskDialog', () => {
 
         // Medium is selected by default
         const mediumBtn = screen.getByTestId('effort-medium');
-        expect(mediumBtn.className).toContain('bg-[#5b4bdb]/10');
+        expect(mediumBtn.className).toContain('bg-accent/10');
     });
 
     it('switching to Advanced tab shows model/priority/depth selectors', async () => {
@@ -1149,10 +1149,10 @@ describe('GenerateTaskDialog', () => {
         await act(async () => { renderDialog(); });
 
         const highBtn = screen.getByTestId('effort-high');
-        expect(highBtn.className).toContain('bg-[#5b4bdb]/10');
+        expect(highBtn.className).toContain('bg-accent/10');
 
         const mediumBtn = screen.getByTestId('effort-medium');
-        expect(mediumBtn.className).not.toContain('bg-[#5b4bdb]/10');
+        expect(mediumBtn.className).not.toContain('bg-accent/10');
     });
 
     // ── attachment tests ─────────────────────────────────────────────────────

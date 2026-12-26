@@ -19,8 +19,8 @@ export interface SearchEditorPaneProps {
 export function SearchEditorPane({ query, text, onClose }: SearchEditorPaneProps) {
     return (
         <div className="flex flex-col w-full h-full" data-testid="search-editor-pane">
-            <div className="flex items-center gap-2 h-9 px-3 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526] flex-shrink-0">
-                <span className="text-xs text-[#616161] dark:text-[#cccccc] truncate flex-1">
+            <div className="flex items-center gap-2 h-9 px-3 border-b border-line dark:border-line-dark bg-panel dark:bg-panel-dark flex-shrink-0">
+                <span className="text-xs text-ink-soft dark:text-ink-dark truncate flex-1">
                     {tr('repoDetail.searchQuery2', { query })}
                 </span>
                 <button
@@ -28,14 +28,14 @@ export function SearchEditorPane({ query, text, onClose }: SearchEditorPaneProps
                     onClick={onClose}
                     title={tr('common.close')}
                     aria-label={tr('repoDetail.closeSearchEditor')}
-                    className="text-xs text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] bg-transparent border-none cursor-pointer"
+                    className="text-xs text-ink-faint hover:text-ink dark:hover:text-ink-dark bg-transparent border-none cursor-pointer"
                     data-testid="search-editor-close"
                 >
                     ✕
                 </button>
             </div>
             <pre
-                className="flex-1 min-h-0 overflow-auto m-0 px-3 py-2 text-xs font-mono whitespace-pre text-[#1e1e1e] dark:text-[#cccccc]"
+                className="flex-1 min-h-0 overflow-auto m-0 px-3 py-2 text-xs font-mono whitespace-pre text-ink dark:text-ink-dark"
                 data-testid="search-editor-text"
             >
                 {text}

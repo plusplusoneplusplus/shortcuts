@@ -53,8 +53,8 @@ export function Card({ className, children, onClick, onContextMenu, onMouseEnter
             onTouchMove={onTouchMove}
             onKeyDown={onClick ? (e) => e.key === 'Enter' && onClick(e as any) : undefined}
             className={cn(
-                'rounded-md border border-[#e0e0e0] bg-[#f3f3f3] dark:border-[#474749] dark:bg-[#2d2d30] overflow-hidden transition-colors',
-                onClick && 'cursor-pointer hover:border-[#5b4bdb] dark:hover:border-[#8577f5]',
+                'rounded-md border border-line bg-panel dark:border-[#474749] dark:bg-[#2d2d30] overflow-hidden transition-colors',
+                onClick && 'cursor-pointer hover:border-accent dark:hover:border-accent-dark',
                 className
             )}
         >

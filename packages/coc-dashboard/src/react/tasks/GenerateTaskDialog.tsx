@@ -271,7 +271,7 @@ export function GenerateTaskDialog({
     const dialogContent = (
         <div className="flex flex-col gap-4">
                 <div className="flex flex-col gap-1">
-                    <label className="text-xs text-[#616161] dark:text-[#999]">{tr('tasks.prompt')}</label>
+                    <label className="text-xs text-ink-soft dark:text-ink-dark-faint">{tr('tasks.prompt')}</label>
                     {/* Hidden file input for the attach button */}
                     <input
                         ref={fileInputRef}
@@ -288,12 +288,12 @@ export function GenerateTaskDialog({
                         }}
                     />
                     {attachmentError && (
-                        <div className="text-xs text-[#f14c4c] mb-1" data-testid="gen-task-attachment-error">{attachmentError}</div>
+                        <div className="text-xs text-danger-bright mb-1" data-testid="gen-task-attachment-error">{attachmentError}</div>
                     )}
                     <div
                         className={`relative rounded border-2 border-dashed transition-colors ${
                             isDragOver
-                                ? 'border-[#5b4bdb] bg-[#5b4bdb]/5 dark:bg-[#5b4bdb]/10'
+                                ? 'border-accent bg-accent/5 dark:bg-accent/10'
                                 : 'border-transparent'
                         }`}
                         onDragOver={handleDragOver}
@@ -302,14 +302,14 @@ export function GenerateTaskDialog({
                         data-testid="gen-task-drop-zone"
                     >
                         {isDragOver && (
-                            <div className="absolute inset-0 flex items-center justify-center bg-[#5b4bdb]/5 dark:bg-[#5b4bdb]/10 rounded pointer-events-none z-10" data-testid="gen-task-drop-zone-overlay">
-                                <span className="text-sm font-medium text-[#5b4bdb]">{tr('tasks.dropFilesHere')}</span>
+                            <div className="absolute inset-0 flex items-center justify-center bg-accent/5 dark:bg-accent/10 rounded pointer-events-none z-10" data-testid="gen-task-drop-zone-overlay">
+                                <span className="text-sm font-medium text-accent">{tr('tasks.dropFilesHere')}</span>
                             </div>
                         )}
                         <RichTextInput
                             ref={richTextRef}
                             id="gen-task-prompt"
-                            className="w-full px-2 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] min-h-[80px]"
+                            className="w-full px-2 py-1.5 text-sm rounded border border-line dark:border-line-dark bg-white dark:bg-line-dark text-ink dark:text-ink-dark min-h-[80px]"
                             onChange={(value) => setPrompt(value)}
                             onKeyDown={e => {
                                 if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && prompt.trim() && !isSubmitting && !isQueued) {
@@ -328,7 +328,7 @@ export function GenerateTaskDialog({
                             type="button"
                             disabled={isSubmitting || isQueued}
                             onClick={() => fileInputRef.current?.click()}
-                            className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#1f1f1f] text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#5b4bdb]/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                            className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded border border-line-strong dark:border-line-dark bg-white dark:bg-[#1f1f1f] text-ink-faint hover:text-ink dark:hover:text-ink-dark cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                             data-testid="gen-task-attach-btn"
                             aria-label={tr('tasks.attachImage')}
                             title={tr('tasks.attachImagesOrDragDrop')}
@@ -344,12 +344,12 @@ export function GenerateTaskDialog({
 
                 {/* Task name (optional) */}
                 <div className="flex flex-col gap-1">
-                    <label className="text-xs text-[#616161] dark:text-[#999]"><Tr k="tasks.taskNameOptional" tags={{ span: <span className="text-[#848484]" /> }} />
+                    <label className="text-xs text-ink-soft dark:text-ink-dark-faint"><Tr k="tasks.taskNameOptional" tags={{ span: <span className="text-ink-faint" /> }} />
                     </label>
                     <input
                         id="gen-task-name"
                         type="text"
-                        className="w-full px-2 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc]"
+                        className="w-full px-2 py-1.5 text-sm rounded border border-line dark:border-line-dark bg-white dark:bg-line-dark text-ink dark:text-ink-dark"
                         value={name}
                         onChange={e => setName(e.target.value)}
                         disabled={isSubmitting || isQueued}
@@ -359,11 +359,11 @@ export function GenerateTaskDialog({
 
                 {/* Target folder (optional) */}
                 <div className="flex flex-col gap-1">
-                    <label className="text-xs text-[#616161] dark:text-[#999]"><Tr k="tasks.targetFolderOptional" tags={{ span: <span className="text-[#848484]" /> }} />
+                    <label className="text-xs text-ink-soft dark:text-ink-dark-faint"><Tr k="tasks.targetFolderOptional" tags={{ span: <span className="text-ink-faint" /> }} />
                     </label>
                     <select
                         id="gen-task-folder"
-                        className="w-full px-2 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc]"
+                        className="w-full px-2 py-1.5 text-sm rounded border border-line dark:border-line-dark bg-white dark:bg-line-dark text-ink dark:text-ink-dark"
                         value={targetFolder}
                         onChange={e => {
                             setTargetFolder(e.target.value);
@@ -382,7 +382,7 @@ export function GenerateTaskDialog({
                             ))}
                     </select>
                     {targetFolder === AUTO_FOLDER_SENTINEL && (
-                        <p className="text-[10px] text-[#848484] mt-0.5">{tr('tasks.aiWillChooseAnExistingFolder')}</p>
+                        <p className="text-[10px] text-ink-faint mt-0.5">{tr('tasks.aiWillChooseAnExistingFolder')}</p>
                     )}
                 </div>
 
@@ -397,15 +397,15 @@ export function GenerateTaskDialog({
                         disabled={isSubmitting || isQueued}
                     />
                     <span className="flex flex-col">
-                        <span className="text-xs text-[#1e1e1e] dark:text-[#cccccc]">{tr('tasks.includeFolderContext')}</span>
-                        <span className="text-[10px] text-[#848484]">{tr('tasks.attachPlanMdSpecMdAnd')}</span>
+                        <span className="text-xs text-ink dark:text-ink-dark">{tr('tasks.includeFolderContext')}</span>
+                        <span className="text-[10px] text-ink-faint">{tr('tasks.attachPlanMdSpecMdAnd')}</span>
                     </span>
                 </label>
 
                 {/* ── Configuration tabs ─────────────────────────────────── */}
-                <div className="border-t border-[#e0e0e0] dark:border-[#3c3c3c] pt-3 mt-1">
+                <div className="border-t border-line dark:border-line-dark pt-3 mt-1">
                     <div className="flex flex-col gap-1 mb-3">
-                        <label className="text-xs text-[#616161] dark:text-[#999]">{tr('tasks.ai')}</label>
+                        <label className="text-xs text-ink-soft dark:text-ink-dark-faint">{tr('tasks.ai')}</label>
                         <ModalJobAiControls
                             selection={aiSelection}
                             disabled={isSubmitting || isQueued}
@@ -419,8 +419,8 @@ export function GenerateTaskDialog({
                             aria-selected={configTab === 'effort'}
                             className={`px-3 py-1 text-xs rounded-md font-medium transition-colors ${
                                 configTab === 'effort'
-                                    ? 'bg-[#5b4bdb] text-white'
-                                    : 'bg-[#f0f0f0] dark:bg-[#3c3c3c] text-[#616161] dark:text-[#999] hover:bg-[#e0e0e0] dark:hover:bg-[#4c4c4c]'
+                                    ? 'bg-accent text-white'
+                                    : 'bg-hover-soft dark:bg-line-dark text-ink-soft dark:text-ink-dark-faint hover:bg-line dark:hover:bg-[#4c4c4c]'
                             }`}
                             onClick={() => setConfigTab('effort')}
                             disabled={isSubmitting || isQueued}
@@ -433,8 +433,8 @@ export function GenerateTaskDialog({
                             aria-selected={configTab === 'advanced'}
                             className={`px-3 py-1 text-xs rounded-md font-medium transition-colors ${
                                 configTab === 'advanced'
-                                    ? 'bg-[#5b4bdb] text-white'
-                                    : 'bg-[#f0f0f0] dark:bg-[#3c3c3c] text-[#616161] dark:text-[#999] hover:bg-[#e0e0e0] dark:hover:bg-[#4c4c4c]'
+                                    ? 'bg-accent text-white'
+                                    : 'bg-hover-soft dark:bg-line-dark text-ink-soft dark:text-ink-dark-faint hover:bg-line dark:hover:bg-[#4c4c4c]'
                             }`}
                             onClick={() => setConfigTab('advanced')}
                             disabled={isSubmitting || isQueued}
@@ -451,8 +451,8 @@ export function GenerateTaskDialog({
                                     data-testid={`effort-${level}`}
                                     className={`flex-1 px-3 py-2 text-xs rounded-md font-medium border transition-colors ${
                                         effortLevel === level
-                                            ? 'border-[#5b4bdb] bg-[#5b4bdb]/10 text-[#5b4bdb] dark:text-[#8577f5]'
-                                            : 'border-[#e0e0e0] dark:border-[#3c3c3c] text-[#616161] dark:text-[#999] hover:border-[#5b4bdb]/50'
+                                            ? 'border-accent bg-accent/10 text-accent dark:text-accent-dark'
+                                            : 'border-line dark:border-line-dark text-ink-soft dark:text-ink-dark-faint hover:border-accent/50'
                                     }`}
                                     onClick={() => { setEffortLevel(level); persistEffort(level); }}
                                     disabled={isSubmitting || isQueued}
@@ -468,11 +468,11 @@ export function GenerateTaskDialog({
                         <div data-testid="advanced-panel" className="flex flex-col gap-4">
                             {/* Model (optional) */}
                             <div className="flex flex-col gap-1">
-                                <label className="text-xs text-[#616161] dark:text-[#999]"><Tr k="tasks.modelOptional" tags={{ span: <span className="text-[#848484]" /> }} />
+                                <label className="text-xs text-ink-soft dark:text-ink-dark-faint"><Tr k="tasks.modelOptional" tags={{ span: <span className="text-ink-faint" /> }} />
                                 </label>
                                 <select
                                     id="gen-task-model"
-                                    className="w-full px-2 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc]"
+                                    className="w-full px-2 py-1.5 text-sm rounded border border-line dark:border-line-dark bg-white dark:bg-line-dark text-ink dark:text-ink-dark"
                                     value={model}
                                     onChange={e => {
                                         setModel(e.target.value);
@@ -491,11 +491,11 @@ export function GenerateTaskDialog({
 
                             {/* Priority (optional) */}
                             <div className="flex flex-col gap-1">
-                                <label className="text-xs text-[#616161] dark:text-[#999]"><Tr k="tasks.priorityOptional" tags={{ span: <span className="text-[#848484]" /> }} />
+                                <label className="text-xs text-ink-soft dark:text-ink-dark-faint"><Tr k="tasks.priorityOptional" tags={{ span: <span className="text-ink-faint" /> }} />
                                 </label>
                                 <select
                                     id="gen-task-priority"
-                                    className="w-full px-2 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc]"
+                                    className="w-full px-2 py-1.5 text-sm rounded border border-line dark:border-line-dark bg-white dark:bg-line-dark text-ink dark:text-ink-dark"
                                     value={priority}
                                     onChange={e => setPriority(e.target.value as 'high' | 'normal' | 'low')}
                                     disabled={isSubmitting || isQueued}
@@ -508,11 +508,11 @@ export function GenerateTaskDialog({
 
                             {/* Depth (optional) */}
                             <div className="flex flex-col gap-1">
-                                <label className="text-xs text-[#616161] dark:text-[#999]"><Tr k="tasks.depthOptional" tags={{ span: <span className="text-[#848484]" /> }} />
+                                <label className="text-xs text-ink-soft dark:text-ink-dark-faint"><Tr k="tasks.depthOptional" tags={{ span: <span className="text-ink-faint" /> }} />
                                 </label>
                                 <select
                                     id="gen-task-depth"
-                                    className="w-full px-2 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc]"
+                                    className="w-full px-2 py-1.5 text-sm rounded border border-line dark:border-line-dark bg-white dark:bg-line-dark text-ink dark:text-ink-dark"
                                     value={depth}
                                     onChange={e => {
                                         setDepth(e.target.value as 'deep' | 'normal');

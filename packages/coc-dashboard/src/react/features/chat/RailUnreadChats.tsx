@@ -114,23 +114,23 @@ export function RailUnreadChats({ scopeKey, scopeLabel, rows, count = rows.lengt
         clickOpensPreview: true,
         closeLabel: tr('chat.closeUnreadPreview'),
         description: tr('chat.hoverFocusOrClickToPreview'),
-        className: 'border-[#d0d7de] bg-white text-[#5b4bdb] hover:bg-[#f2f1fd] dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#8577f5] dark:hover:bg-[#2b2752]',
-        badgeClassName: 'bg-[#5b4bdb] dark:bg-[#8577f5]',
+        className: 'border-gh-line bg-white text-accent hover:bg-[#f2f1fd] dark:border-line-dark dark:bg-panel-dark dark:text-accent-dark dark:hover:bg-[#2b2752]',
+        badgeClassName: 'bg-accent dark:bg-accent-dark',
         icon: <span aria-hidden="true">●</span>,
         headerActions: onMarkAllRead && <button type="button" onClick={() => { void markAllRead(); }}
             disabled={busy || count === 0 || !!markAllReadDisabledReason} aria-busy={busy}
             title={markAllReadDisabledReason}
-            className="rounded text-[10px] text-[#5b4bdb] hover:underline focus-visible:outline focus-visible:outline-[#5b4bdb] disabled:cursor-default disabled:opacity-50 dark:text-[#8577f5]">
+            className="rounded text-[10px] text-accent hover:underline focus-visible:outline focus-visible:outline-accent disabled:cursor-default disabled:opacity-50 dark:text-accent-dark">
             {busy ? tr('chat.marking') : tr('chat.markAllRead')}
         </button>,
         renderRows: dismiss => <>
             {failure?.scope === scopeKey && <li role="alert" className="px-3 py-2 text-xs text-red-600 dark:text-red-400">{failure.message}</li>}
-            {partial && <li role="status" className="px-3 py-2 text-xs text-[#848484]">{tr('chat.partialUnreadList')}</li>}
-            {rows.length === 0 && <li className="px-3 py-3 text-xs text-[#848484]">
+            {partial && <li role="status" className="px-3 py-2 text-xs text-ink-faint">{tr('chat.partialUnreadList')}</li>}
+            {rows.length === 0 && <li className="px-3 py-3 text-xs text-ink-faint">
                 {count > 0 || partial ? tr('chat.noUnreadConversationsInTheLoaded') : tr('chat.noUnreadConversations')}
             </li>}
-            {rows.map(row => <li key={row.key} className="flex items-start border-b border-[#e5e5e5] last:border-0 dark:border-[#3c3c3c]">
-                <a href={row.href} className="block min-w-0 flex-1 px-3 py-2 text-xs hover:bg-[#f2f1fd] focus-visible:outline focus-visible:outline-[#5b4bdb] dark:hover:bg-[#2b2752]"
+            {rows.map(row => <li key={row.key} className="flex items-start border-b border-[#e5e5e5] last:border-0 dark:border-line-dark">
+                <a href={row.href} className="block min-w-0 flex-1 px-3 py-2 text-xs hover:bg-[#f2f1fd] focus-visible:outline focus-visible:outline-accent dark:hover:bg-[#2b2752]"
                     onClick={event => {
                         if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
                         event.preventDefault();
@@ -138,12 +138,12 @@ export function RailUnreadChats({ scopeKey, scopeLabel, rows, count = rows.lengt
                         row.open();
                     }}>
                     <span className="line-clamp-2 break-words font-semibold">{row.title}</span>
-                    {row.meta && <span className="mt-1 block text-[10px] text-[#656d76] dark:text-[#aaa]">{row.meta}</span>}
+                    {row.meta && <span className="mt-1 block text-[10px] text-gh-ink-soft dark:text-[#aaa]">{row.meta}</span>}
                 </a>
                 {row.markRead && <button type="button" onClick={() => { void markRowRead(row); }}
                     disabled={pendingRows.has(row.key)} aria-busy={pendingRows.has(row.key)}
                     aria-label={tr('chat.markTitleRead', { title: row.title })} title={tr('chat.markRead')}
-                    className="mr-1 mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-xs text-[#656d76] hover:bg-[#f2f1fd] hover:text-[#5b4bdb] focus-visible:outline focus-visible:outline-[#5b4bdb] disabled:cursor-default disabled:opacity-50 dark:text-[#aaa] dark:hover:bg-[#2b2752] dark:hover:text-[#8577f5]">
+                    className="mr-1 mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-xs text-gh-ink-soft hover:bg-[#f2f1fd] hover:text-accent focus-visible:outline focus-visible:outline-accent disabled:cursor-default disabled:opacity-50 dark:text-[#aaa] dark:hover:bg-[#2b2752] dark:hover:text-accent-dark">
                     <span aria-hidden="true">{pendingRows.has(row.key) ? '…' : '✓'}</span>
                 </button>}
             </li>)}
