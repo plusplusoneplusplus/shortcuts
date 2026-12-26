@@ -911,8 +911,9 @@ impl ThreadReports {
         let mut sandbox = live.as_ref().and_then(|listing| listing.sandbox(&link.prop("sandboxId")).cloned());
         if server == LOCAL {
             let database = self.0.parts.chats.get().ok_or("the chat database is not open yet")?;
+            let folder = self.0.parts.chats.data_dir();
             let (project_id, process) = (project.to_owned(), text(&link.prop("processId")));
-            let runs = blocking(move || crate::thread_runs::local_pending(&database, &project_id, &process)).await?;
+            let runs = blocking(move || crate::thread_runs::local_pending(&database, &folder, &project_id, &process)).await?;
             for run in runs {
                 self.local_run_ended(project, run).await?;
             }

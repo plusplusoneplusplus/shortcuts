@@ -370,6 +370,9 @@ async fn events_and_listings_share_the_durable_ledger_across_a_receiver_restart(
 #[tokio::test]
 async fn local_listings_cannot_pass_two_runs_still_in_the_senders_outbox() {
     let server = start().await;
+    let group = server._data.path().join("repos/group-p");
+    std::fs::create_dir_all(&group).unwrap();
+    std::fs::write(group.join("group.json"), "{}").unwrap();
     let database = server.parts.chats.get().unwrap();
     let mut link: Value =
         serde_json::from_str(&server.threads.get("group-p", "rt1").unwrap().unwrap()).unwrap();
@@ -419,7 +422,7 @@ async fn local_listings_cannot_pass_two_runs_still_in_the_senders_outbox() {
     server.starts.reports().report().await;
     let reports = offered(&server, 2).await;
     // The sender and another listing find the same runs after reporting.
-    coc_server::thread_runs::drain(&stores).await.unwrap();
+    coc_server::thread_runs::Sender::new(stores).drain().await.unwrap();
     server.starts.reports().report().await;
     assert_eq!(reports.len(), 2, "{reports:?}");
     assert_eq!(reports[0]["summary"], "First local answer");
@@ -446,6 +449,65 @@ async fn an_event_after_the_listing_reported_the_run_cannot_report_it_again() {
     let link: Value =
         serde_json::from_str(&server.threads.get("group-p", "rt1").unwrap().unwrap()).unwrap();
     assert!(link["reportPendingRuns"].as_array().is_none_or(Vec::is_empty));
+    assert!(server
+        .front
+        .node_got()
+        .iter()
+        .all(|(path, _)| !path.ends_with("/query/sandbox-thread-report")));
+}
+
+/// Node still observes an end with no reply turn, then sees the next run start.
+/// Use its actual runSeen rule to make that delayed duplicate, whose reply is
+/// empty. It must neither overwrite Rust's reply nor enter the ledger again.
+#[tokio::test]
+async fn rust_results_and_nodes_late_duplicates_are_reported_once_in_order() {
+    use coc_native_core::ralph::json::Js;
+    use coc_server::services::sandbox_reads::rule;
+
+    fn node_duplicate(at: &str) -> Js {
+        let chat = Js::from_value(&json!({ "processId": "c1", "status": "failed", "endTime": at }));
+        let process =
+            Js::from_value(&json!({ "status": "failed", "endTime": at, "error": "boom" }));
+        let ended =
+            rule("threads.runSeen", Js::obj(vec![("chat", chat.clone()), ("process", process)]))
+                .unwrap();
+        assert!(!ended.prop("send").truthy(), "Node waits without a reply turn");
+        let running = Js::from_value(&json!({ "processId": "c1", "status": "running" }));
+        let next = rule(
+            "threads.runSeen",
+            Js::obj(vec![
+                ("kept", ended.prop("kept")),
+                ("chat", running.clone()),
+                ("process", running),
+            ]),
+        )
+        .unwrap();
+        let sent = next.prop("send");
+        assert!(sent.truthy(), "the next start sends the old run");
+        assert_eq!(sent.prop("result").prop("reply"), Js::str(""));
+        let sandbox =
+            Js::obj(vec![("id", Js::str("sb1")), ("chats", Js::Arr(vec![sent.prop("chat")]))]);
+        Js::obj(vec![("sandbox", sandbox), ("result", sent.prop("result"))])
+    }
+
+    let server = start().await;
+    server.listed().await;
+    server.front.node_got();
+    let receiver = ThreadReports::new(server.parts.clone());
+    let first = "2026-12-24T07:59:00.000Z";
+    receiver.run_ended("group-p", ended_payload(first, "One"), "there").await.unwrap();
+    receiver.run_ended("group-p", node_duplicate(first), "there").await.unwrap();
+    receiver.run_ended("group-p", ended_payload(ENDED, "Two"), "there").await.unwrap();
+    receiver.run_ended("group-p", node_duplicate(ENDED), "there").await.unwrap();
+    server.starts.reports().report().await;
+    let reports = offered(&server, 2).await;
+    assert_eq!(
+        reports.iter().map(|report| report["summary"].clone()).collect::<Vec<_>>(),
+        vec![json!("One"), json!("Two")]
+    );
+    receiver.run_ended("group-p", node_duplicate(first), "there").await.unwrap();
+    receiver.run_ended("group-p", node_duplicate(ENDED), "there").await.unwrap();
+    server.starts.reports().report().await;
     assert!(server
         .front
         .node_got()

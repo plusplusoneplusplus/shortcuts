@@ -932,13 +932,17 @@ impl Ending {
     async fn update(&self, fields: Vec<(&'static str, Js)>) -> Result<(), String> {
         let (json, keys) = ordered(fields);
         let id = self.process.clone();
-        blocking(&self.database, "store the chat", move |db| {
+        let captured = blocking(&self.database, "store the chat", move |db| {
             db.transaction(|| {
                 process_ops::update_process_json(db, &id, &json, &keys)?;
-                crate::thread_runs::capture(db, &id)
+                Ok(crate::thread_runs::capture_or_log(db, &id))
             })
         })
-        .await
+        .await?;
+        if captured {
+            self.live.thread_run_saved();
+        }
+        Ok(())
     }
 
     /// Stores what differs between `next` and the `metadata` it was made from:
