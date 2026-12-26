@@ -37,12 +37,19 @@ function findAdapters(): Array<{ path: string; source: string }> {
 describe('chat style — InitialChatComposerSubmission adapter audit', () => {
     const adapters = findAdapters();
 
-    it('finds the known adapter surfaces (Notes, commit, PR)', () => {
+    it('finds the known adapter surfaces (Notes, commit and PR reviews)', () => {
         const names = adapters.map(a => a.path.replace(REACT_ROOT, '')).sort();
-        expect(names.length).toBeGreaterThanOrEqual(3);
+        expect(names.length).toBeGreaterThanOrEqual(2);
         expect(names.some(n => n.includes('NoteChatPanel'))).toBe(true);
-        expect(names.some(n => n.includes('CommitChatPanel'))).toBe(true);
-        expect(names.some(n => n.includes('ChatPanel') && n.includes('pull-requests'))).toBe(true);
+        expect(names.some(n => n.includes('ReviewChatPanel'))).toBe(true);
+    });
+
+    it.each([
+        'features/git/commits/CommitChatPanel.tsx',
+        'features/git/commits/PrChatPanel.tsx',
+        'features/pull-requests/PullRequestChatPanel.tsx',
+    ])('%s goes through ReviewChatPanel', (path) => {
+        expect(readFileSync(join(REACT_ROOT, path), 'utf-8')).toContain('<ReviewChatPanel');
     });
 
     it.each(findAdapters().map(a => [a.path.replace(REACT_ROOT, ''), a.source] as const))(
