@@ -62,8 +62,9 @@ class Host {
     /** `extra` is added to the environment, and `config` to the settings. */
     constructor(readonly owner: 'server' | 'node', private readonly extra: Record<string, string> = {}, private readonly config = '') {}
 
-    async restart(): Promise<void> {
+    async restart(down = () => {}): Promise<void> {
         await this.front.kill();
+        down();
         await this.serve();
     }
 
@@ -161,6 +162,11 @@ require(${JSON.stringify(COC_ENTRY)});
 
     chat(id: string): Record<string, unknown> {
         return this.query('SELECT * FROM processes WHERE id = ?', id)[0];
+    }
+
+    /** As if the server had stopped before the provider's session was stored. */
+    forgetSession(id: string): void {
+        this.query('UPDATE processes SET sdk_session_id = NULL, active_provider_session = NULL WHERE id = ? RETURNING id', id);
     }
 
     turns(id: string): Record<string, unknown>[] {
@@ -813,6 +819,21 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
             // Two CLIs are asked for their models when the server starts.
         }, /^session\./);
         expect(seen[1][2][1]).toMatch(/^echo: Continue where you left off/);
+    }, 90_000);
+
+    it.each(['copilot', 'claude', 'codex'])('a %s chat that was cut off before its session was stored goes on with the next message', async provider => {
+        const host = hosts[1];
+        const id = await host.create('please wait', ChatMode.UNSPECIFIED, provider);
+        await host.reaches(id, () => expect(host.chat(id).sdk_session_id).toBeTruthy());
+        await host.restart(() => host.forgetSession(id));
+        await host.reaches(id, () => expect(host.chat(id).status).toBe('failed'));
+        const heard = host.listen(provider);
+        await host.send(id, 'still there?');
+        await host.reaches(id, () => expect(host.chat(id).status).toBe('completed'));
+        // The new session is told what was said before.
+        expect(heard()).toMatch(/please wait.*still there\?/);
+        expect(words(host, id).at(-1)).toEqual(['assistant', 'echo: still there?']);
+        expect(host.chat(id).sdk_session_id).toBeTruthy();
     }, 90_000);
 
     describe.each(['copilot', 'claude', 'codex'])('/goal in a %s chat', provider => {
