@@ -266,12 +266,18 @@ impl Setup {
 
     /// The next card on the live turn.
     async fn card(&self, lines: &mut mpsc::UnboundedReceiver<Line>) -> Value {
-        loop {
-            let Some(Line::Event { event, .. }) = lines.recv().await else { continue };
-            if event.prop("type").js_string() == "ask-user" {
-                return serde_json::from_str(&event.prop("askUser").stringify().unwrap()).unwrap();
+        let limit = std::time::Duration::from_secs(20);
+        let next = async {
+            loop {
+                let line = lines.recv().await.expect("the events end before a card is shown");
+                let Line::Event { event, .. } = line else { continue };
+                if event.prop("type").js_string() == "ask-user" {
+                    return serde_json::from_str(&event.prop("askUser").stringify().unwrap())
+                        .unwrap();
+                }
             }
-        }
+        };
+        tokio::time::timeout(limit, next).await.expect("a card is shown")
     }
 
     /// What becomes of a call that the user answers with `said`.
@@ -1049,7 +1055,9 @@ async fn the_setting_decides_while_the_server_runs() {
             };
             let context = Js::obj(vec![]);
             let run = coc_native_core::llm_tools::run("ask_user", &args, &context, &said);
-            let (said, ()) = tokio::join!(run, user);
+            let limit = std::time::Duration::from_secs(20);
+            let both = async { tokio::join!(run, user) };
+            let (said, ()) = tokio::time::timeout(limit, both).await.expect("the call ends");
             assert!(said.is_ok(), "round {round}");
         } else {
             let said = server.tool(&turn, &ask).await;
