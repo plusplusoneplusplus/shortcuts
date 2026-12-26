@@ -164,7 +164,7 @@ export interface RepoGroupFile {
     /**
      * True keeps member repos' chats in their repos. Absent: chats of a repo
      * that is in this project only belong to the project (see
-     * `project-chat-ownership.ts`), and turning this on moves them back.
+     * `project_upkeep.rs`), and turning this on moves them back.
      */
     memberChatsInRepos?: boolean;
     /**

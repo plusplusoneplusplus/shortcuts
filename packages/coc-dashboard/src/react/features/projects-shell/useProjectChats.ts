@@ -39,7 +39,7 @@ export interface ProjectChatsState {
 /**
  * Pass the project's selection id (routes remote projects to their server) and its raw workspace id (the server-side
  * filter). Null skips fetching. A project lists only its own chats: the server moves member repos' chats into the
- * project that owns the repo (`project-chat-ownership.ts`).
+ * project that owns the repo (`project_upkeep.rs`).
  */
 export function useProjectChats(selectionId: string | null, workspaceId: string | null, limit: number = PROJECT_CHATS_LIMIT): ProjectChatsState {
     // The list and the error carry the project they belong to, so the first

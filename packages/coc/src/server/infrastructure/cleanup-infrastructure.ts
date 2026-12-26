@@ -1,15 +1,10 @@
 /**
- * Creates and wires up the OutputPruner and StaleTaskDetector used by the
- * execution server.
+ * Creates and wires up the OutputPruner used by the execution server.
  */
 
-import { storeOwner } from '@plusplusoneplusplus/coc-native';
 import { OutputPruner } from '../processes/output-pruner';
-import { StaleTaskDetector } from '../processes/stale-task-detector';
-import type { TaskWork } from '../processes/end-force-failed';
 import { getServerLogger } from '../logging/server-logger';
-import type { BackgroundScheduler } from '../schedule/background-scheduler';
-import type { ProcessStore, TaskQueueManager } from '@plusplusoneplusplus/forge';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
 
 // ============================================================================
 // Types
@@ -17,7 +12,6 @@ import type { ProcessStore, TaskQueueManager } from '@plusplusoneplusplus/forge'
 
 export interface CleanupInfrastructure {
     outputPruner: OutputPruner;
-    staleDetector: StaleTaskDetector;
 }
 
 // ============================================================================
@@ -30,15 +24,8 @@ export interface CleanupInfrastructure {
 export function createCleanupInfrastructure(
     store: ProcessStore,
     dataDir: string,
-    queueFacade: TaskQueueManager,
-    scheduler: BackgroundScheduler,
-    work: TaskWork,
 ): CleanupInfrastructure {
     const outputPruner = new OutputPruner(store, dataDir);
-
-    const staleDetector = new StaleTaskDetector(queueFacade, store, { work });
-    // coc-server looks for tasks that hang itself.
-    if (storeOwner('running_work') === 'node') {staleDetector.start(scheduler);}
 
     outputPruner.startListening();
     outputPruner.cleanupOrphans().catch((err) => {
@@ -48,5 +35,5 @@ export function createCleanupInfrastructure(
         getServerLogger().warn({ err }, '[OutputPruner] stale queue cleanup failed');
     });
 
-    return { outputPruner, staleDetector };
+    return { outputPruner };
 }

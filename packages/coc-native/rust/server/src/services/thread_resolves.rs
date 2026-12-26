@@ -1,10 +1,9 @@
 //! Project threads that asked to be resolved (`set_thread_resolved`): once a
 //! minute each request is looked at, and its thread is resolved when its turn
-//! has ended, nothing waits on the user and its pull requests have merged. For
-//! `node` it is coc's `server/processes/thread-auto-resolve.ts`; the rules and
-//! the requests are `coc_native_core`'s, the ones Node uses. Node drops a
-//! request when the user writes, resolves or reopens the thread, and hears of
-//! each thread resolved here (`chat-changed`).
+//! has ended, nothing waits on the user and its pull requests have merged. The
+//! rules and the requests are `coc_native_core`'s. Node drops a request when the
+//! user writes, resolves or reopens the thread, and hears of each thread
+//! resolved here (`chat-changed`).
 
 use std::collections::HashMap;
 use std::error::Error;

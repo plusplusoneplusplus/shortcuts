@@ -1,7 +1,6 @@
 /**
- * Repo chats move into their project and back the same way whoever does it:
- * coc-server (`COC_STORE_OWNER_PROJECTS=server`) or Node. The other two jobs
- * run on a clock; `packages/coc-native/rust/server/tests/projects.rs` covers them.
+ * Repo chats move into their project and back. The other jobs run on a clock;
+ * `packages/coc-native/rust/server/tests/projects.rs` covers them.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
@@ -18,7 +17,7 @@ import { rustFrontUnavailable, startRustFront, type RustFront } from './targets'
 
 const why = rustFrontUnavailable();
 
-describe.skipIf(why !== undefined).each(['node', 'server'])(`project upkeep by %s${why ? ` [skipped: ${why}]` : ''}`, owner => {
+describe.skipIf(why !== undefined)(`project upkeep${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let front: RustFront;
     let store: SqliteProcessStore;
@@ -28,7 +27,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`project upkeep by %
 
     beforeAll(async () => {
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-project-upkeep-')));
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_PROJECTS: owner });
+        front = await startRustFront('127.0.0.1', {});
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         await projects().createRepo({ id: 'ws-a', rootPath: dir, name: 'a' });
         for (const id of ['idle', 'bot']) {
@@ -67,6 +66,6 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`project upkeep by %
         }, { timeout: 15_000, interval: 50 });
         expect(fs.existsSync(notes('ws-a'))).toBe(true);
         expect((await store.getProcess('idle'))?.metadata).not.toHaveProperty('migratedFromWorkspaceId');
-        expect(front.log().includes('[coc-server] moved 1 chat(s) into projects')).toBe(owner === 'server');
+        expect(front.log().includes('[coc-server] moved 1 chat(s) into projects')).toBe(true);
     }, 60_000);
 });

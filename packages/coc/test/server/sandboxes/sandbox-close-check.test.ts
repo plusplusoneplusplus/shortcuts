@@ -66,7 +66,7 @@ describe('sandbox close check', () => {
             git: runner,
             cancelChat: async processId => {
                 cancelled.push(processId);
-                backgroundCommandsTracker.set(processId, []);
+                backgroundCommandsTracker.show(processId, []);
                 await store.updateProcess(processId, { status: 'cancelled' } as never);
             },
         });
@@ -155,7 +155,7 @@ describe('sandbox close check', () => {
         const sandbox = await make([URL_APP]);
         await chat('c1', sandbox.workspaceId);
         terminalOpen = true;
-        backgroundCommandsTracker.set('c1', [{ id: 'command', pid: process.pid }]);
+        backgroundCommandsTracker.show('c1', [{ id: 'command', pid: process.pid }]);
 
         const parked = await service.park(sandbox.id, { stopChats: true });
         expect(cancelled).toEqual(['c1']);
@@ -167,7 +167,7 @@ describe('sandbox close check', () => {
         const sandbox = await make([URL_APP]);
         await chat('c1', sandbox.workspaceId);
         terminalOpen = true;
-        backgroundCommandsTracker.set('c1', [{ id: 'command', pid: process.pid }]);
+        backgroundCommandsTracker.show('c1', [{ id: 'command', pid: process.pid }]);
 
         expect((await service.park(sandbox.id)).status).toBe('parked');
         expect(backgroundCommandsTracker.get('c1')).toHaveLength(1);
