@@ -1262,7 +1262,8 @@ async fn stopping_the_server_settles_a_pending_secret_and_no_card_survives() {
     // A late answer is refused, and a new question is cancelled with no card.
     let late = json!({ "receipt": { "ok": true, "count": 1 }, "questionId": first["questionId"] });
     assert_eq!(server.refused(&first["batchId"], late).await, 404);
-    let again = tokio::time::timeout(limit, server.tool("t", &json!([secret_question()])));
+    let once_more = json!([secret_question()]);
+    let again = tokio::time::timeout(limit, server.tool("t", &once_more));
     assert_eq!(again.await.unwrap().unwrap()[0]["reason"], "cancelled");
     assert!(open_questions(&server).is_empty());
 
