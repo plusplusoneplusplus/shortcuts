@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 use bytes::Bytes;
 use coc_base::exec::{exec_file, ExecOptions};
 use coc_base::logging::hostname;
+use coc_base::paths::is_wsl_unc_path;
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::llm_tools::{Host, HostFuture, ToolError, ToolResult};
 use coc_native_core::ralph::json::Js;
@@ -45,6 +46,7 @@ use crate::own_peers::SANDBOXES_CHANGED;
 use crate::pull_request_opener::Opener;
 use crate::rpc::Upstream;
 use crate::sandbox_setup;
+use crate::sandbox_wsl::SandboxWsl;
 use crate::sandboxes::{EngineHost, Sandboxes, RECORDS_KEY};
 use crate::services::chat_service::DELETE_CHAT;
 use crate::services::opened_pull_requests::{opened_by, reason};
@@ -57,6 +59,7 @@ use crate::services::{Answer, Code, Codec, Registry};
 use crate::stores::Stores;
 use crate::transforms::Transforms;
 use crate::turn_end::to_value;
+use crate::wsl_agent::WslAgents;
 
 const SANDBOX_PREFIX: &str = "sandbox-";
 /// The server that runs the threads of this server's own projects here.
@@ -97,6 +100,7 @@ struct Inner {
     identity: String,
     opener: Opener,
     changes: Arc<OwnChanges>,
+    wsl: SandboxWsl,
     signed_in: Mutex<HashMap<String, (Instant, Js)>>,
     /// By pull request, when its state was read last; `None` while it is read.
     pull_requests: Mutex<HashMap<String, Option<Instant>>>,
@@ -131,6 +135,18 @@ fn writable_without_pull_request(record: &Js) -> bool {
         .any(|repo| !repo.prop("readOnly").truthy() && !repo.prop("pullRequest").truthy())
 }
 
+/// Free space for `folder`. A WSL distribution's disk is a file of this
+/// computer that grows, so the smaller of the two counts.
+fn free_bytes(folder: &str) -> Result<Option<f64>, String> {
+    let free = disk_free_bytes(folder).map_err(|error| error.to_string())?;
+    let home = coc_base::paths::home_dir().filter(|_| is_wsl_unc_path(folder));
+    let host = home.and_then(|home| disk_free_bytes(&home.to_string_lossy()).ok().flatten());
+    Ok(match (free, host) {
+        (Some(free), Some(host)) => Some(free.min(host)),
+        (free, host) => free.or(host),
+    })
+}
+
 impl OwnSandboxes {
     /// `None` unless this process owns the sandboxes.
     pub fn new(
@@ -147,6 +163,7 @@ impl OwnSandboxes {
             identity,
             opener: Opener::default(),
             changes,
+            wsl: SandboxWsl::new(WslAgents::for_process()),
             signed_in: Mutex::default(),
             pull_requests: Mutex::default(),
             noted: Mutex::default(),
@@ -329,7 +346,7 @@ impl Inner {
     }
 
     /// `sandbox-host`: one operation as the engine asks for it, as text.
-    async fn engine_asks(&self, request: &str) -> Result<Value, String> {
+    async fn engine_asks(self: &Arc<Self>, request: &str) -> Result<Value, String> {
         let request = Js::parse(request).ok_or("the request is not JSON")?;
         let args = match request.prop("args") {
             Js::Arr(args) => args,
@@ -343,13 +360,13 @@ impl Inner {
     }
 
     /// `sandboxEngineHost` in coc's `native-sandbox-manager.ts`.
-    async fn operation(&self, op: &str, args: Vec<Js>) -> Result<Js, String> {
+    async fn operation(self: &Arc<Self>, op: &str, args: Vec<Js>) -> Result<Js, String> {
         let mut args = args.into_iter();
         let mut next = || args.next().unwrap_or(Js::Undef);
         let done = |()| Js::Undef;
         match op {
             "settings" => self.settings(),
-            "prepareLocation" => self.check_location().map(done),
+            "prepareLocation" => self.wsl.prepare(&self.sandboxes_config()?).await.map(done),
             "now" => Ok(Js::Str(iso_from_millis(now_millis()))),
             "isBusy" => Ok(Js::Bool(!self.running(&next()).await?.is_empty())),
             "isAutoBusy" => self.is_auto_busy(&next()).await.map(Js::Bool),
@@ -363,7 +380,7 @@ impl Inner {
             "checkCredential" => self.sign_in(&next().js_string()).await,
             "freeBytes" => {
                 let folder = next().js_string();
-                let free = blocking(move || disk_free_bytes(&folder).map_err(|e| e.to_string()));
+                let free = blocking(move || free_bytes(&folder));
                 Ok(Js::opt_num(free.await?))
             }
             "machine" => Ok(sandbox_setup::machine()),
@@ -382,10 +399,11 @@ impl Inner {
     }
 
     fn settings(&self) -> Result<Js, String> {
-        let config = self.config()?.prop("sandboxes");
+        let config = self.sandboxes_config()?;
+        let location = self.wsl.location(&config).map(Js::Str);
         let bytes = |key: &str| Js::Num(config.prop(key).to_number() * GB);
         Ok(Js::obj(vec![
-            ("location", config.prop("location")),
+            ("location", location.unwrap_or_else(|| config.prop("location"))),
             ("maxSandboxes", config.prop("maxSandboxes")),
             ("maxPerRepo", config.prop("maxPerRepo")),
             ("repoLimits", config.prop("repoLimits")),
@@ -398,14 +416,10 @@ impl Inner {
         ]))
     }
 
-    /// The engine doesn't reach into WSL, so no sandbox is made elsewhere
-    /// while the settings ask for WSL.
-    fn check_location(&self) -> Result<(), String> {
-        let wsl = self.config()?.prop("sandboxes").prop("wslEnabled").truthy();
-        match cfg!(windows) && wsl {
-            true => Err("coc-server cannot make sandboxes in WSL yet. Turn off Make sandboxes in WSL in the settings to use them.".into()),
-            false => Ok(()),
-        }
+    /// The `sandboxes` section; only Windows has WSL.
+    fn sandboxes_config(&self) -> Result<Js, String> {
+        let config = self.config()?.prop("sandboxes");
+        Ok(if cfg!(windows) { config } else { config.spread(vec![("wslEnabled", Js::Undef)]) })
     }
 
     // ── What the chats do ────────────────────────────────────────────────
@@ -524,7 +538,8 @@ impl Inner {
 
     // ── What the engine has done around it ───────────────────────────────
 
-    async fn run_setup(&self, command: Js, cwd: Js, record: Js) -> Result<Js, String> {
+    async fn run_setup(self: &Arc<Self>, command: Js, cwd: Js, record: Js) -> Result<Js, String> {
+        let (own, runtime) = (self.clone(), tokio::runtime::Handle::current());
         let (data_dir, environment) = (self.data_dir.clone(), record.prop("environmentId"));
         let (ok, output) = blocking(move || {
             let mut env = Vec::new();
@@ -536,7 +551,9 @@ impl Inner {
                 env.extend(entries.map(|(name, value)| (name, value.js_string())));
             }
             let (command, cwd) = (command.js_string(), cwd.js_string());
-            Ok(sandbox_setup::run(&command, &cwd, &env, sandbox_setup::LIMIT))
+            let limit = sandbox_setup::LIMIT;
+            let there = own.wsl.run_setup(&command, &cwd, &env, limit, &runtime);
+            there.unwrap_or_else(|| Ok(sandbox_setup::run(&command, &cwd, &env, limit)))
         })
         .await?;
         Ok(Js::obj(vec![("ok", Js::Bool(ok)), ("output", Js::Str(output))]))

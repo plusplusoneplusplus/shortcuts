@@ -114,7 +114,8 @@ test("a pull request runs monaco-kit only when it or the dependencies change, of
 
 test("a pull request runs the WSL suites only when it changes what they cover, and never as a draft", () => {
     for (const file of ["packages/coc/src/agents/wsl/wsl-agent.ts", "packages/coc/src/agents/codex-sdk-service.ts", "packages/coc/src/server/sandboxes/sandbox-manager.ts",
-        "packages/coc-native/rust/base/src/workspace.rs", "packages/coc-native/rust/core/src/sandbox_manager.rs", "packages/coc-native/rust/server/src/wsl_agent.rs", "package-lock.json", ".github/workflows/ci.yml"]) {
+        "packages/coc-native/rust/base/src/workspace.rs", "packages/coc-native/rust/core/src/sandbox_manager.rs", "packages/coc-native/rust/server/src/wsl_agent.rs",
+        "packages/coc-native/rust/core/src/sandboxes/engine.rs", "packages/coc-native/rust/server/src/sandbox_setup.rs", "packages/coc/test/conformance/rust-front-wsl-sandboxes.conformance.test.ts", "package-lock.json", ".github/workflows/ci.yml"]) {
         const out = decide("pull_request", ["packages/coc/src/a.ts", file]);
         assert.equal(out.wsl, "true", file);
         assert.ok(!JSON.parse(out.skippable).includes("wsl-sandbox-test"), file);

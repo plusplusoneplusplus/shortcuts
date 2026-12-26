@@ -899,3 +899,47 @@ async fn a_computer_that_slept_for_hours_writes_one_missed_entry() {
     assert_eq!(runs[0].started_at, "2026-01-01T10:00:00.000Z");
     assert!(server.tasks().is_empty());
 }
+
+/// Runs the schedule once, as a person would, and answers the task it queued.
+async fn queued_task_of(server: &Server, schedule: &str) -> Value {
+    let id = automation_id("ws", schedule);
+    let run = server.front.rpc("AutomationService/RunAutomation", json!({ "id": id }));
+    let work = async {
+        server.until("a task", || !server.tasks().is_empty()).await;
+        let task = server.tasks().remove(0);
+        server.end(&task, "markCompleted", json!([task["id"], null])).await;
+        task
+    };
+    tokio::join!(run, work).1
+}
+
+/// The schedule's own model is its choice: the stored task carries it without
+/// the default marker, so the turn refuses it when the agent can't run it.
+#[tokio::test]
+async fn a_stored_schedule_queues_its_own_model_as_a_choice() {
+    for (provider, model) in [
+        ("claude", "no-such-model-xyz"),
+        ("codex", "claude-sonnet-4.6"),
+        ("copilot", "claude-provider-default"),
+    ] {
+        let server = start(answers(), now_ms).await;
+        let schedule = server.schedule(json!({ "provider": provider, "model": model })).await;
+        let task = queued_task_of(&server, &schedule).await;
+        assert_eq!(task["config"], json!({ "model": model }), "{provider}");
+        assert_eq!(task["payload"]["provider"], provider);
+    }
+}
+
+/// The repo's default model is no choice of the schedule's agent.
+#[tokio::test]
+async fn the_repos_default_model_is_queued_as_a_default() {
+    let server = start(answers(), now_ms).await;
+    let folder = server.data.path().join("repos/ws");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("preferences.json"), r#"{"defaultModel":"claude-sonnet-4.6"}"#)
+        .unwrap();
+    let schedule = server.schedule(json!({ "provider": "codex" })).await;
+    let task = queued_task_of(&server, &schedule).await;
+    assert_eq!(task["config"]["model"], "claude-sonnet-4.6");
+    assert_eq!(task["config"]["modelIsDefault"], true);
+}

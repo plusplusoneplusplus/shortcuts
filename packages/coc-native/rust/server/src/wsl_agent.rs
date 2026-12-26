@@ -276,7 +276,7 @@ impl WslAgents {
             return Ok(None);
         };
         let Some(version) = version.await? else { return Ok(None) };
-        let distro = self.0.distros.get(name.clone(), self.probe(&name)).await?;
+        let distro = self.distro(&name).await?;
         let program = self.program(provider, &version, &distro).await?;
         Ok(Some(Arc::new(WslAgent {
             agents: self.clone(),
@@ -288,6 +288,28 @@ impl WslAgents {
             run_id: uuid::Uuid::new_v4().to_string(),
             stopped: OnceCell::new(),
         })))
+    }
+
+    /// What is known of the distribution `name`, checked first. The error says
+    /// what to fix.
+    pub(crate) async fn distro(&self, name: &str) -> Result<Js, String> {
+        self.0.distros.get(name.to_owned(), self.probe(name)).await
+    }
+
+    /// How to run a shell `script` in the distribution with the `PATH` of the
+    /// user's login shell, and the id to stop it by ([`Self::stop_run`]).
+    pub(crate) fn login_shell(
+        &self,
+        distro: &str,
+        script: &str,
+        cwd: &str,
+        env: &[(String, String)],
+    ) -> Result<(Launch, String), String> {
+        let run_id = uuid::Uuid::new_v4().to_string();
+        let shell = ["/bin/sh", "-c"];
+        let argv = [&shell[..], &[LOGIN_PATH_SCRIPT, "coc-setup"], &shell, &[script]].concat();
+        let env = env_object(env.iter().map(|(name, value)| (name, value)));
+        Ok((self.command(distro, &argv, cwd, env, &run_id)?, run_id))
     }
 
     fn system_root(&self) -> Option<&str> {
@@ -355,7 +377,7 @@ impl WslAgents {
     }
 
     /// End every process of a run, including those that detached from it.
-    async fn stop_run(&self, distro: &str, run_id: &str) {
+    pub(crate) async fn stop_run(&self, distro: &str, run_id: &str) {
         let argv = ["/bin/sh", "-c", STOP_SCRIPT, "coc-stop", run_id];
         // A run of its own, or it would stop itself.
         let own = uuid::Uuid::new_v4().to_string();

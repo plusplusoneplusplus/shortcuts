@@ -601,3 +601,85 @@ async fn a_schedule_takes_only_the_triggers_it_knows() {
         assert_eq!(refused["message"], format!("unsupported schedule trigger kind: {kind}"));
     }
 }
+
+fn with_model(provider: &str, model: &str) -> Value {
+    let mut form = wanted();
+    form["action"] = json!({ "prompt": "go", "provider": provider, "model": model });
+    form
+}
+
+fn schedule_files(dir: &tempfile::TempDir) -> Vec<(std::path::PathBuf, String)> {
+    let found = std::fs::read_dir(dir.path().join("repos/ws/schedules"));
+    let mut files: Vec<_> = found
+        .into_iter()
+        .flatten()
+        .map(|entry| entry.unwrap().path())
+        .map(|path| (path.clone(), std::fs::read_to_string(path).unwrap()))
+        .collect();
+    files.sort();
+    files
+}
+
+/// A schedule whose agent can't run its model is refused with both names, and
+/// nothing is stored or announced.
+#[tokio::test]
+async fn a_schedule_whose_agent_cannot_run_its_model_is_refused_and_not_stored() {
+    let front = front().await;
+    let dir = tempfile::tempdir().unwrap();
+    open(&front, &dir).await;
+    for (provider, agent, model) in [
+        ("claude", "Claude", "no-such-model-xyz"),
+        ("codex", "Codex", "claude-sonnet-4.6"),
+        ("copilot", "Copilot", "claude-provider-default"),
+    ] {
+        let create = json!({ "repoId": "ws", "automation": with_model(provider, model) });
+        let refused = front.rpc("AutomationService/CreateAutomation", create).await;
+        assert_eq!(refused["code"], "invalid_argument", "{provider}: {refused}");
+        let text = format!(
+            "The model {model} can't be used with {agent}. Pick one of {agent}'s models, or leave the model out."
+        );
+        assert_eq!(refused["message"], json!(text), "{provider}");
+    }
+    assert_eq!(schedule_files(&dir), []);
+    let listed = front.rpc("AutomationService/ListAutomations", json!({ "repoId": "ws" })).await;
+    assert_eq!(listed, json!({}));
+    assert_eq!(told(&front), [] as [&str; 0]);
+
+    // A name of the agent's family goes on, and so does no model.
+    for model in ["claude-something-new", "default", ""] {
+        let create = json!({ "repoId": "ws", "automation": with_model("claude", model) });
+        let created = front.rpc("AutomationService/CreateAutomation", create).await;
+        assert!(created["automation"]["id"].is_string(), "{model}: {created}");
+    }
+}
+
+/// An update that would pair the schedule with a model its agent can't run is
+/// refused, and the stored schedule stays as it was.
+#[tokio::test]
+async fn an_update_to_a_model_the_agent_cannot_run_leaves_the_schedule_as_it_was() {
+    let front = front().await;
+    let dir = tempfile::tempdir().unwrap();
+    open(&front, &dir).await;
+    let create = json!({ "repoId": "ws", "automation": with_model("claude", "opus") });
+    let created = front.rpc("AutomationService/CreateAutomation", create).await;
+    let id = created["automation"]["id"].as_str().unwrap().to_owned();
+    told(&front);
+    let before = schedule_files(&dir);
+    assert_eq!(before.len(), 1);
+
+    let update = json!({
+        "automation": { "id": id, "action": with_model("codex", "no-such-model-xyz")["action"] },
+        "updateMask": "action",
+    });
+    let refused = front.rpc("AutomationService/UpdateAutomation", update).await;
+    assert_eq!(refused["code"], "invalid_argument", "{refused}");
+    assert_eq!(
+        refused["message"],
+        "The model no-such-model-xyz can't be used with Codex. Pick one of Codex's models, or leave the model out."
+    );
+    assert_eq!(schedule_files(&dir), before);
+    let got = front.rpc("AutomationService/GetAutomation", json!({ "id": id })).await;
+    assert_eq!(got["automation"]["action"]["model"], "opus");
+    assert_eq!(got["automation"]["action"]["provider"], "claude");
+    assert_eq!(told(&front), [] as [&str; 0]);
+}

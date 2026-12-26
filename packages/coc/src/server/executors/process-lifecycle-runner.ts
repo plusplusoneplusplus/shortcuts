@@ -78,6 +78,7 @@ import {
 import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChatPayload, ChatProvider } from '../tasks/task-types';
 import { availableEffortTier } from '../tasks/available-effort-tier';
+import { modelMismatchText } from '../tasks/model-mismatch';
 import { isAutoProviderRoutingRequested } from '../tasks/auto-provider-routing';
 import { rehydrateImagesIfNeeded } from './image-store';
 import { cleanupChatAttachmentTempDir } from './chat-image-policy';
@@ -625,12 +626,15 @@ export class ProcessLifecycleRunner extends BaseExecutor {
         await applyEffortTierForProvider(task, taskProvider, opts);
         const providerModel = resolveModelForProvider(taskProvider, task.config.model);
         if (providerModel.coerced) {
-            if (isChatPayload(task.payload) && isAutoProviderRoutingRequested(task.payload.context)) {
-                throw new Error(`Model '${providerModel.requestedModel}' is not compatible with Auto-selected provider '${taskProvider}'.`);
+            // A tier's or the repo's model is a default nobody chose; any other is refused.
+            const cfg = task.config as { modelIsDefault?: boolean; effortTier?: unknown; customModelEffort?: boolean };
+            const isDefault = cfg.modelIsDefault === true || (!!cfg.effortTier && cfg.customModelEffort !== true);
+            if (!isDefault || (isChatPayload(task.payload) && isAutoProviderRoutingRequested(task.payload.context))) {
+                throw new Error(modelMismatchText(taskProvider, providerModel.requestedModel ?? ''));
             }
             logger.warn(
                 LogCategory.AI,
-                `[QueueExecutor] Dropping model '${providerModel.requestedModel}' for task ${task.id} because provider '${taskProvider}' does not support it; using provider default.`,
+                `[QueueExecutor] Dropping default model '${providerModel.requestedModel}' for task ${task.id} because provider '${taskProvider}' does not support it; using provider default.`,
             );
         }
         const processModel = providerModel.model;

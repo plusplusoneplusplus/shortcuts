@@ -18,9 +18,9 @@ describe('native sandbox lifecycle routing', () => {
     });
 
     it('ignores an untracked directory only when it contains another worktree', () => {
-        expect(sandboxWorktreeHasUncommittedChanges('?? nested/\n', '/sandbox/app', ['/sandbox/app', '/sandbox/app/nested'])).toBe(false);
-        expect(sandboxWorktreeHasUncommittedChanges('?? other/\n', '/sandbox/app', ['/sandbox/app', '/sandbox/app/nested'])).toBe(true);
-        expect(sandboxWorktreeHasUncommittedChanges(' M README.md\n', '/sandbox/app', ['/sandbox/app', '/sandbox/app/nested'])).toBe(true);
+        expect(sandboxWorktreeHasUncommittedChanges('?? nested/\0', '/sandbox/app', ['/sandbox/app', '/sandbox/app/nested'])).toBe(false);
+        expect(sandboxWorktreeHasUncommittedChanges('?? other/\0', '/sandbox/app', ['/sandbox/app', '/sandbox/app/nested'])).toBe(true);
+        expect(sandboxWorktreeHasUncommittedChanges(' M README.md\0', '/sandbox/app', ['/sandbox/app', '/sandbox/app/nested'])).toBe(true);
     });
 
     it('routes ensure-ready based on record status and root presence', () => {

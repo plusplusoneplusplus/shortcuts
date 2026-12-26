@@ -6,6 +6,7 @@ use regex::Regex;
 
 use super::{list, text, trimmed};
 use crate::ralph::json::Js;
+use crate::schedules::js_trim;
 
 /// Known context windows, used until the provider reports the live one. The
 /// GPT-5.x numbers come from Codex's own model catalog.
@@ -177,6 +178,38 @@ pub fn resolve_for_provider(provider: &Js, requested: &Js) -> Result<Js, String>
     answer(runs, !runs)
 }
 
+/// The refusal for a model somebody chose that `provider` cannot run, `None`
+/// when it can (or is no model).
+pub fn mismatch(provider: &str, requested: &str) -> Option<String> {
+    let answer = resolve_for_provider(&Js::str(provider), &Js::str(requested)).ok()?;
+    if answer.prop("coerced") != Js::Bool(true) {
+        return None;
+    }
+    let agent = match provider {
+        "claude" => "Claude",
+        "codex" => "Codex",
+        "copilot" => "Copilot",
+        _ => "Freehand",
+    };
+    let model = js_trim(requested);
+    Some(format!(
+        "The model {model} can't be used with {agent}. Pick one of {agent}'s models, or leave the model out."
+    ))
+}
+
+/// [`resolve_for_provider`] for a model that somebody chose: one `provider`
+/// cannot run is an error, not a drop.
+pub fn resolve_chosen(provider: &Js, requested: &Js) -> Result<Js, String> {
+    let answer = resolve_for_provider(provider, requested)?;
+    if answer.prop("coerced") == Js::Bool(true) {
+        let model = answer.prop("requestedModel");
+        let refusal =
+            mismatch(text(provider).unwrap_or_default(), text(&model).unwrap_or_default());
+        return Err(refusal.unwrap_or_default());
+    }
+    Ok(answer)
+}
+
 /// The long-context window a Copilot model's tiered billing advertises, in the
 /// SDK's camelCase or the runtime's snake_case names. Asking for that tier on
 /// any other model leaves the session on normal limits.
@@ -213,5 +246,30 @@ mod tests {
         assert_eq!(window(Js::str("sonnet[1m]")), 1_000_000.0);
         assert_eq!(window(Js::str("opus")), 200_000.0);
         assert_eq!(window(Js::Undef), 200_000.0);
+    }
+
+    #[test]
+    fn a_chosen_model_that_does_not_fit_names_both() {
+        let refused =
+            |provider: &str, model: &str| resolve_chosen(&Js::str(provider), &Js::str(model));
+        assert_eq!(
+            refused("claude", "no-such-model-xyz").unwrap_err(),
+            "The model no-such-model-xyz can't be used with Claude. Pick one of Claude's models, or leave the model out."
+        );
+        assert!(refused("codex", "claude-sonnet-4.6").unwrap_err().contains("with Codex"));
+        assert!(refused("copilot", "claude-provider-default")
+            .unwrap_err()
+            .contains("with Copilot"));
+        for (provider, model) in [
+            ("claude", "claude-something-new"),
+            ("claude", "sonnet"),
+            ("codex", "gpt-9-new"),
+            ("copilot", "no-such-model-xyz"),
+            ("claude", "default"),
+            ("codex", "provider-default"),
+            ("copilot", ""),
+        ] {
+            assert!(refused(provider, model).is_ok(), "{provider} {model}");
+        }
     }
 }
