@@ -235,6 +235,7 @@ describe('api-process-routes fallback enqueue — workspaceId propagation', () =
         const input: CreateTaskInput = enqueueMock.mock.calls[0][0];
         expect(input.payload.model).toBe('claude-sonnet-4.6');
         expect(input.payload.reasoningEffort).toBe('high');
+        expect(input.config).toEqual({ reasoningEffort: 'high' });
     });
 
     it('refuses a model override that does not fit the chat agent and buffers nothing', async () => {
@@ -284,7 +285,14 @@ describe('api-process-routes fallback enqueue — workspaceId propagation', () =
         expect(res.status).toBe(202);
         expect(enqueueMock).not.toHaveBeenCalled();
         const pendingMessage = store.processes.get('proc-claude-running-valid')?.pendingMessages?.[0] as any;
-        expect(pendingMessage).toEqual(expect.objectContaining({ content: 'queued follow-up', reasoningEffort: 'high' }));
+        expect(pendingMessage).toEqual(expect.objectContaining({
+            content: 'queued follow-up',
+            // displayContent is what the bubble renders, so it also carries the
+            // mode directive this turn will be sent with.
+            displayContent: expect.stringContaining('queued follow-up'),
+            reasoningEffort: 'high',
+        }));
+        expect(pendingMessage.displayContent).toContain('<coc-read-only-mode>');
         expect(pendingMessage.model).toBe('claude-sonnet-4.6');
     });
 });
