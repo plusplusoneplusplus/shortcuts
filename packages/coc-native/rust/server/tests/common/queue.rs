@@ -1,11 +1,12 @@
 //! The queue that Node sends to this process.
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use coc_server::internal::Registry;
 use coc_server::services::pull_request_cache::now_ms;
 use coc_server::task_queues::TaskQueues;
 use serde_json::{json, Value};
+use tokio::sync::Mutex;
 
 /// What Node's queue of the workspace `w1` sends here.
 #[derive(Clone)]
@@ -19,13 +20,11 @@ impl Queue {
     }
 
     pub async fn change(&self, op: &str, args: Value) {
-        let seq = {
-            let mut seq = self.0 .1.lock().unwrap();
-            *seq += 1;
-            *seq
-        };
+        // Held until it is applied: Node sends one change after the other.
+        let mut seq = self.0 .1.lock().await;
+        *seq += 1;
         let op = json!({
-            "queue": 1, "seq": seq, "repoId": "w1", "rootPath": "/w1", "op": op,
+            "queue": 1, "seq": *seq, "repoId": "w1", "rootPath": "/w1", "op": op,
             "args": args.to_string(), "made": "made", "now": now_ms(),
         });
         let apply = self.0 .0.get("queue", "apply").unwrap();
