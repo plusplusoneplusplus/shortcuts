@@ -9,6 +9,7 @@ import { RequestRunner } from '../../../src/agents/request-runner';
 import { SessionManager } from '../../../src/agents/session-manager';
 import { findCopilotSdkRuntimePath } from '../../../src/agents/sdk-client-factory';
 import { CopilotCliClient } from '../../../src/agents';
+import { safeRm } from '../../helpers/safe-rm';
 import { startCanvasExtensions, type RunningCanvasExtensions } from '../../helpers/canvas-extensions';
 import { CANVAS_EXTENSION_LLM_TOOL_NAMES } from '../../../src/server/llm-tools/llm-tool-registry';
 import recorded from '../../fixtures/canvas-extensions/copilot-cli-1.0.78-tools.json';
@@ -70,7 +71,8 @@ describe('Copilot native canvas loader ownership', () => {
         } finally {
             vi.restoreAllMocks();
             vi.unstubAllEnvs();
-            fs.rmSync(root, { recursive: true, force: true });
+            // Windows lets go of a stopped CLI's folder a moment after it exits.
+            await safeRm(root);
         }
     });
 

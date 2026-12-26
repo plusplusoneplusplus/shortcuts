@@ -74,6 +74,8 @@ struct Shared {
     started: OnceLock<()>,
     startup: watch::Sender<Startup>,
     starting: tokio::sync::Mutex<()>,
+    /// Held while a sync of My Work's copy runs: one at a time.
+    syncing: tokio::sync::Mutex<()>,
     commits: Mutex<Commits>,
     mirror: Mutex<Mirror>,
 }
@@ -114,7 +116,6 @@ pub struct LastCommit {
 struct Mirror {
     /// coc's `SyncStatus`.
     status: Map<String, Value>,
-    syncing: bool,
     remote: String,
     interval_minutes: f64,
     /// Of the timer that runs: an older one stops.
@@ -163,7 +164,7 @@ impl Default for Mirror {
             "lastResolution": null,
         });
         let Value::Object(status) = status else { unreachable!("an object") };
-        Self { status, syncing: false, remote: String::new(), interval_minutes: 0.0, timer: 0 }
+        Self { status, remote: String::new(), interval_minutes: 0.0, timer: 0 }
     }
 }
 
@@ -212,6 +213,7 @@ impl NotesSync {
             started: OnceLock::new(),
             startup: watch::channel(Startup::Starting).0,
             starting: tokio::sync::Mutex::new(()),
+            syncing: tokio::sync::Mutex::new(()),
             commits: Mutex::default(),
             mirror: Mutex::default(),
         }))
@@ -501,7 +503,10 @@ impl NotesSync {
         self.wait_until_ready().await?;
         let remote = self.0.place.get().map(|place| mirror_settings(&place.data_dir).0);
         let remote = remote.filter(|remote| !remote.is_empty());
-        self.sync_with(remote.ok_or("Sync is not configured")?).await;
+        // One that already runs may have started before what is asked for
+        // now: wait for it, then sync.
+        let running = self.0.syncing.lock().await;
+        self.sync_with(remote.ok_or("Sync is not configured")?, running).await;
         Ok(self.mirror())
     }
 
@@ -535,7 +540,7 @@ impl NotesSync {
     }
 
     async fn sync_regularly(self, number: u64, remote: String, minutes: f64) {
-        self.sync_with(remote).await;
+        self.sync_unless_running(remote).await;
         let every = Duration::from_secs_f64((minutes * 60.0).max(1.0));
         let mut pause = every;
         loop {
@@ -548,7 +553,7 @@ impl NotesSync {
                 }
                 mirror.remote.clone()
             };
-            self.sync_with(remote).await;
+            self.sync_unless_running(remote).await;
             let mirror = lock(&self.0.mirror);
             if !current(&mirror) {
                 return;
@@ -557,18 +562,20 @@ impl NotesSync {
         }
     }
 
-    /// Run one sync, unless one runs. Its outcome is in the status.
-    async fn sync_with(&self, remote: String) {
-        let Some(Place { node, data_dir }) = self.0.place.get() else { return };
-        let push_pending = {
-            let mut mirror = lock(&self.0.mirror);
-            if mirror.syncing {
-                eprintln!("[sync] Sync already in progress, skipping");
-                return;
-            }
-            mirror.syncing = true;
-            mirror.status["pushPending"] == true
+    /// A regular sync: none when one already runs.
+    async fn sync_unless_running(&self, remote: String) {
+        let Ok(running) = self.0.syncing.try_lock() else {
+            eprintln!("[sync] Sync already in progress, skipping");
+            return;
         };
+        self.sync_with(remote, running).await;
+    }
+
+    /// Run one sync, while `_running` keeps any other from starting. Its
+    /// outcome is in the status.
+    async fn sync_with(&self, remote: String, _running: tokio::sync::MutexGuard<'_, ()>) {
+        let Some(Place { node, data_dir }) = self.0.place.get() else { return };
+        let push_pending = lock(&self.0.mirror).status["pushPending"] == true;
         let folder = mirror_dir(data_dir);
         let root = folder.to_string_lossy().into_owned();
         let job = SyncJob {
@@ -587,7 +594,6 @@ impl NotesSync {
         });
         let done = done.await;
         let mut mirror = lock(&self.0.mirror);
-        mirror.syncing = false;
         if let Err(error) = done {
             eprintln!("[sync] Sync failed: {error}");
             mirror.status.insert("lastError".into(), json!(error.to_string()));
@@ -843,6 +849,30 @@ mod tests {
         tokio::task::yield_now().await;
         notes.0.startup.send_replace(Startup::Stopped);
         assert_eq!(manual.await.unwrap().unwrap_err(), "Notes sync stopped");
+    }
+
+    #[tokio::test]
+    async fn sync_now_waits_for_a_running_sync_then_runs_its_own() {
+        let data = tempfile::tempdir().unwrap();
+        // A remote that isn't there: the sync fails, and says so in the status.
+        let remote = data.path().join("missing.git");
+        write_preferences(data.path(), MY_WORK, json!({"sync": {"gitRemote": remote}}));
+        let notes = NotesSync::new(Transforms::default());
+        let (node, _, _) = node(data.path().to_owned()).await;
+        let data_dir = data.path().to_string_lossy().into_owned();
+        assert!(notes.0.place.set(Place { node, data_dir }).is_ok());
+        notes.0.startup.send_replace(Startup::Ready);
+        // The sync at the start runs.
+        let running = notes.0.syncing.lock().await;
+        let waiting = notes.clone();
+        let manual = tokio::spawn(async move { waiting.sync_mirror().await });
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(!manual.is_finished(), "sync now answered while another sync ran");
+        drop(running);
+        let status =
+            tokio::time::timeout(Duration::from_secs(30), manual).await.unwrap().unwrap().unwrap();
+        assert_eq!(status["inProgress"], false);
+        assert!(!status["lastError"].is_null(), "sync now ran no sync of its own: {status}");
     }
 
     #[test]

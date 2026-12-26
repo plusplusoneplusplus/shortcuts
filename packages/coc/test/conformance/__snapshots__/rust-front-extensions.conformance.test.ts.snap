@@ -38,7 +38,7 @@ exports[`Rust front extensions > serve editors the same, whichever server lets t
         "documentUri": "coc-file://repo/c.fixture",
         "languageId": "fixture",
         "requestId": "r",
-        "sessionKey": "repo|tab|fixture|%2Ftmp%2Fdir%2Frepo",
+        "sessionKey": "repo|tab|fixture|TMP%2Fdir%2Frepo",
         "state": {
           "definitionId": "fixture",
           "displayName": "Fixture",
