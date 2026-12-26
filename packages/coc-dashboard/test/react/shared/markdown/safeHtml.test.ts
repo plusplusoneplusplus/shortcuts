@@ -42,15 +42,23 @@ describe('sanitizeHtmlFragment', () => {
             .toBe('<source srcset="/img?path=a.png 1x, https://e.com/b.png 2x">');
     });
 
-    it('runs link and image URLs through an extra filter when given one', () => {
-        const filterUrl = (url: string, kind: 'href' | 'src') => (/^https:/.test(url) ? url : kind === 'href' && url === '#a' ? url : null);
-        expect(sanitizeHtmlFragment('<a href="https://e.com">x</a>', { filterUrl }))
+    it('lets a URL policy replace the built-in URL checks', () => {
+        const urlPolicy = (url: string, kind: 'href' | 'src') => {
+            const trimmed = url.trim();
+            if (kind === 'href' && /^mailto:/i.test(trimmed)) return null;
+            return /^(?:https:\/\/|\/)/.test(trimmed) ? trimmed : '#';
+        };
+        expect(sanitizeHtmlFragment('<a href="https://e.com">x</a>', { urlPolicy }))
             .toBe('<a href="https://e.com" target="_blank" rel="noopener noreferrer">x</a>');
-        expect(sanitizeHtmlFragment('<a href="docs/a.md">x</a><a href="#a">y</a>', { filterUrl })).toBe('<a>x</a><a href="#a">y</a>');
-        expect(sanitizeHtmlFragment('<img src="data:image/png;base64,AA" alt="d">', { filterUrl })).toBe('d');
-        expect(sanitizeHtmlFragment('<source srcset="data:image/png;base64,AA 1x, https://e.com/b.png 2x">', { filterUrl }))
+        expect(sanitizeHtmlFragment('<a href="//cdn.e.com/x">x</a>', { urlPolicy })).toBe('<a href="//cdn.e.com/x">x</a>');
+        expect(sanitizeHtmlFragment('<a href="java&#x09;script:x()">x</a>', { urlPolicy })).toBe('<a href="#">x</a>');
+        expect(sanitizeHtmlFragment('<a href="&#109;ailto:a@b.c">m</a>', { urlPolicy })).toBe('<a>m</a>');
+        expect(sanitizeHtmlFragment('<img src="/a.png" alt="a">', { urlPolicy, resolveImage: () => '/never' }))
+            .toBe('<img src="/a.png" alt="a" loading="lazy">');
+        expect(sanitizeHtmlFragment('<img src="data:image/png;base64,AA" alt="d">', { urlPolicy }))
+            .toBe('<img src="#" alt="d" loading="lazy">');
+        expect(sanitizeHtmlFragment('<source srcset="javascript:x 1x, https://e.com/b.png 2x">', { urlPolicy }))
             .toBe('<source srcset="https://e.com/b.png 2x">');
-        expect(sanitizeHtmlFragment('<a href="javascript:x()">x</a>', { filterUrl: url => url })).toBe('<a>x</a>');
     });
 
     it('escapes stray markup characters in text but keeps entities', () => {

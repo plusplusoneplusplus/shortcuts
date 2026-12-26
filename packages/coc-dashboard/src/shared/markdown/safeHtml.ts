@@ -19,10 +19,11 @@ export type ResolveImageSrc = (src: string) => string | null;
 export interface SanitizeHtmlOptions {
     resolveImage?: ResolveImageSrc;
     /**
-     * A second check on every link `href` and image `src` / `srcset` URL that passed the built-in one. Returns the
-     * URL to use, or null to drop it: a link then keeps only its text, an image only its alt text.
+     * Replaces the built-in URL checks (and `resolveImage`): every link `href` and image `src` URL, entities decoded,
+     * goes through it. Returns the URL to write, or null to drop the attribute (a link then keeps only its text, an
+     * image only its alt text). A `srcset` keeps only the candidates it returns unchanged.
      */
-    filterUrl?: (url: string, kind: 'href' | 'src') => string | null;
+    urlPolicy?: (url: string, kind: 'href' | 'src') => string | null;
 }
 
 const ALLOWED_TAGS = new Set([
@@ -79,26 +80,27 @@ function escapeText(text: string): string {
 }
 
 function safeHref(value: string, options: SanitizeHtmlOptions): string | null {
+    if (options.urlPolicy) return options.urlPolicy(value, 'href');
     // Strip control characters and whitespace browsers ignore inside schemes.
     const href = value.replace(/[\u0000- \u007f]+/g, '');
-    if (!href || !SAFE_HREF_RE.test(href)) return null;
-    return options.filterUrl ? options.filterUrl(value.trim(), 'href') : value.trim();
+    return href && SAFE_HREF_RE.test(href) ? value.trim() : null;
 }
 
 function imageSrc(value: string, options: SanitizeHtmlOptions): string | null {
+    if (options.urlPolicy) return options.urlPolicy(value, 'src');
     const src = value.trim();
     if (!src || src.startsWith('//')) return null;
-    let out: string | null;
-    if (REMOTE_IMAGE_RE.test(src)) out = src;
-    else if (/^[a-z][a-z0-9+.-]*:/i.test(src)) out = null;
-    else out = options.resolveImage ? options.resolveImage(src) : null;
-    return out !== null && options.filterUrl ? options.filterUrl(out, 'src') : out;
+    if (REMOTE_IMAGE_RE.test(src)) return src;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(src)) return null;
+    return options.resolveImage ? options.resolveImage(src) : null;
 }
 
 function srcsetValue(value: string, options: SanitizeHtmlOptions): string | null {
     const candidates = value.split(',').map(part => part.trim()).filter(Boolean).flatMap(part => {
         const [url, ...descriptor] = part.split(/\s+/);
-        const resolved = imageSrc(url, options);
+        const resolved = options.urlPolicy
+            ? (options.urlPolicy(url, 'src') === url ? url : null)
+            : imageSrc(url, options);
         return resolved ? [[resolved, ...descriptor].join(' ')] : [];
     });
     return candidates.length ? candidates.join(', ') : null;

@@ -6,9 +6,9 @@
  *    GitHub renders with HTML) it goes through the document sanitizer in safeHtml.ts instead: only allowed tags are
  *    rebuilt, with allowed attributes only (no event handlers, no `style`); scripts, styles and frames go with their
  *    content; forms, inputs and other tags go but keep their text; comments go.
- *  - Link and image URLs with schemes other than http(s), mailto, anchors and relative paths are neutralized, so
- *    `javascript:`, `data:` and `vbscript:` cannot run. URLs in HTML tags follow the same rule; one it would neutralize
- *    is dropped, so the link keeps its text and the image its alt text.
+ *  - Link and image URLs with schemes other than http(s), mailto, anchors and relative paths are neutralized to `#`, so
+ *    `javascript:`, `data:` and `vbscript:` cannot run. URLs in HTML tags go through the very same rule (after their
+ *    entities are decoded), so `<a href>` and `<img src>` end exactly like `[text](url)` and `![alt](url)`.
  *  - External links open in a new tab with rel="noopener noreferrer"; with `mailtoAsText`, `mailto:` links are text.
  *  - Math renders through the shared KaTeX extension.
  */

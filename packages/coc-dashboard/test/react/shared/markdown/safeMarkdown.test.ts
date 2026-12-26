@@ -68,7 +68,7 @@ describe('safeMarkdown', () => {
         expect(html).toContain('<details>');
         expect(html).toContain('<summary>More</summary>');
         expect(html).toContain('<a href="https://e.com" target="_blank" rel="noopener noreferrer">e</a>');
-        expect(html).toContain('<a>x</a>');
+        expect(html).toContain('<a href="#">x</a>');
         expect(html).not.toContain('script');
         expect(html).not.toContain('alert');
     });

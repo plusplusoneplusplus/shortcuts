@@ -167,21 +167,20 @@ function dropHiddenContent(children: Token[] | undefined): void {
 }
 
 /**
- * Options for raw HTML under `safeHtml`. With `safeUrls`, a URL in an HTML tag must also pass the rule a Markdown link
- * or image would get, so writing a link as HTML never gets past it: a URL the Markdown rule would neutralize is dropped
- * (the link keeps its text, the image its alt text), and with `mailtoAsText` a `mailto:` link keeps only its text.
+ * The `safeUrls` rule for one link `href` or image `src`, used by Markdown links and images and by raw HTML tags under
+ * `safeHtml`, so both spellings of a link or image end the same way. Returns the URL to write (`#` once neutralized),
+ * or null when a link shows only its text (`mailto:` under `mailtoAsText`).
  */
+function safeUrl(flavor: MarkdownFlavor, href: string, kind: 'href' | 'src'): string | null {
+    const url = href.trim();
+    if (kind === 'href' && flavor.mailtoAsText && /^mailto:/i.test(url)) return null;
+    return sanitizeMarkdownUrl(url);
+}
+
+/** Options for raw HTML under `safeHtml`. With `safeUrls`, HTML link and image URLs follow the Markdown rule exactly. */
 function htmlOptions(flavor: MarkdownFlavor): SanitizeHtmlOptions {
     if (!flavor.safeUrls) return { resolveImage: flavor.resolveImage };
-    return {
-        resolveImage: flavor.resolveImage,
-        filterUrl: (url, kind) => {
-            if (kind === 'href' && flavor.mailtoAsText && /^mailto:/i.test(url)) return null;
-            // `//host` (also `/\host`, `/<tab>/host`) is an external link that would skip the new-tab rule.
-            if (/^[\\/]{2}/.test(url.replace(/[\u0000-\u0020\u007f]+/g, ''))) return null;
-            return sanitizeMarkdownUrl(url) === url ? url : null;
-        },
-    };
+    return { urlPolicy: (url, kind) => safeUrl(flavor, url, kind) };
 }
 
 /** A `marked` instance for one flavor. */
@@ -245,8 +244,11 @@ export function createMarkdown(flavor: MarkdownFlavor): Marked {
                     return `<span class="sentinel-target-token" style="border-radius:4px;background:rgba(20,184,166,.16);padding:1px 3px" title="Target context only">${text}</span>`;
                 }
                 if (inert) return `${text} (${escapeHtml(url)})`;
-                if (flavor.mailtoAsText && /^mailto:/i.test(url)) return `<span>${text}</span>`;
-                if (flavor.safeUrls) url = sanitizeMarkdownUrl(url);
+                if (flavor.safeUrls) {
+                    const safe = safeUrl(flavor, url, 'href');
+                    if (safe === null) return `<span>${text}</span>`;
+                    url = safe;
+                } else if (flavor.mailtoAsText && /^mailto:/i.test(url)) return `<span>${text}</span>`;
                 else if (SCRIPT_URL_RE.test(url)) return text;
                 if (flavor.headingIds && url.startsWith('#') && url.length > 1) {
                     return `<a href="${escapeAttr(url)}" class="md-anchor-link" data-anchor="${escapeAttr(url.slice(1))}"${titleAttr}>${text}</a>`;
@@ -279,7 +281,7 @@ export function createMarkdown(flavor: MarkdownFlavor): Marked {
                 if (inert) return escapeHtml(text || title || 'Image');
                 const titleAttr = title ? ` title="${escapeAttr(title)}"` : '';
                 if (flavor.safeUrls) {
-                    return `<img src="${escapeAttr(sanitizeMarkdownUrl(url))}" alt="${escapeAttr(text || title || '')}"${titleAttr} loading="lazy">`;
+                    return `<img src="${escapeAttr(safeUrl(flavor, url, 'src') ?? '#')}" alt="${escapeAttr(text || title || '')}"${titleAttr} loading="lazy">`;
                 }
                 if (flavor.htmlEmbeds && isEmbeddableHtmlPath(url)) {
                     return `<div class="md-html-embed" data-html-path="${escapeAttr(url)}" data-embed-height="${DEFAULT_HTML_EMBED_HEIGHT}"></div>`;
