@@ -118,7 +118,10 @@ fn as_given(given: &Given, questions: &[Js]) -> Value {
     let is = |question: &&Js| text(question, "questionId") == given.question_id;
     let of = questions.iter().find(is);
     let mut answer = json!({ "questionId": given.question_id });
-    if !given.skipped && !given.deferred && given.receipt.is_none() {
+    // A secret's card takes no value: one sent with its receipt or skip stays
+    // in the answer, for the card to refuse.
+    let secret = of.is_some_and(|question| text(question, "type") == "sensitive-input");
+    if secret || (!given.skipped && !given.deferred && given.receipt.is_none()) {
         let takes_many = of.is_some_and(|question| text(question, "type") == "multi-select");
         let value = match (given.yes, &given.options[..]) {
             (Some(yes), _) => json!(yes),
@@ -435,7 +438,8 @@ mod tests {
         let questions = r#"[
             {"questionId":"sure","batchId":"one","type":"yes-no"},
             {"questionId":"which","batchId":"one","type":"select","options":[{"label":"Red","value":"r"},{"label":"Blue","value":"b"}]},
-            {"questionId":"all","batchId":"two","type":"multi-select","options":[{"label":"Red","value":"r"}]}
+            {"questionId":"all","batchId":"two","type":"multi-select","options":[{"label":"Red","value":"r"}]},
+            {"questionId":"key","batchId":"three","type":"sensitive-input","sink":"browser.cookies"}
         ]"#;
         let Some(Js::Arr(questions)) = Js::parse(questions) else { panic!("not an array") };
         questions
@@ -507,5 +511,52 @@ mod tests {
             answer(Given { receipt, ..given("key", &[], "") }),
             json!({ "questionId": "key", "receipt": { "ok": true, "count": 2 } })
         );
+    }
+
+    #[test]
+    fn a_value_sent_for_a_secret_stays_in_the_answer_for_the_card_to_refuse() {
+        let answer = |given: Given| as_given(&given, &questions());
+        let receipt = || Some(SensitiveInputReceipt { ok: true, count: 1, ..Default::default() });
+        let with_text = Given { receipt: receipt(), ..given("key", &[], "made-up-cookie-1") };
+        assert_eq!(answer(with_text)["answer"], json!("made-up-cookie-1"));
+        let with_option = Given { receipt: receipt(), ..given("key", &["made-up-cookie-1"], "") };
+        assert_eq!(answer(with_option)["answer"], json!("made-up-cookie-1"));
+        let skipped = Given { skipped: true, ..given("key", &["made-up-cookie-1"], "") };
+        assert_eq!(answer(skipped)["answer"], json!("made-up-cookie-1"));
+        let skipped_text = Given { skipped: true, ..given("key", &[], "made-up-cookie-1") };
+        assert_eq!(answer(skipped_text)["answer"], json!("made-up-cookie-1"));
+
+        // Plain ones are as before.
+        let plain = Given { receipt: receipt(), ..given("key", &[], "") };
+        let expected = json!({ "questionId": "key", "receipt": { "ok": true, "count": 1 } });
+        assert_eq!(answer(plain), expected);
+        let skip = Given { skipped: true, ..given("key", &[], "") };
+        assert_eq!(answer(skip), json!({ "questionId": "key", "skipped": true }));
+
+        // Other types do not keep a value beside a skip or a receipt.
+        let skip = Given { skipped: true, ..given("which", &["Red"], "made-up-text-1") };
+        assert_eq!(answer(skip), json!({ "questionId": "which", "skipped": true }));
+        let with_receipt = Given { receipt: receipt(), ..given("which", &["Red"], "") };
+        let only = answer(with_receipt);
+        assert!(only.get("answer").is_none(), "{only}");
+    }
+
+    #[test]
+    fn a_text_for_a_secret_without_a_batch_reaches_the_card_and_is_not_repeated() {
+        let (batch, answers) = told(&[given("key", &[], "made-up-cookie-1")]).unwrap();
+        assert_eq!(batch, "three");
+        assert_eq!(answers, json!([{ "questionId": "key", "answer": "made-up-cookie-1" }]));
+        let tries = [
+            told(&[given("key", &[], "made-up-cookie-1"), given("sure", &["no"], "")]),
+            told(&[given("key", &["made-up-cookie-1"], ""), given("gone", &[], "made-up-cookie-1")]),
+            told(&[given("sure", &["no"], "made-up-cookie-1")]),
+        ];
+        for tried in tries {
+            if let Err(message) = tried {
+                assert!(!message.contains("made-up-cookie-1"), "{message}");
+            }
+        }
+        let empty = told(&[given("key", &[], "")]);
+        assert_eq!(empty, Err("question key needs an answer".into()));
     }
 }
