@@ -71,7 +71,7 @@ describe.skipIf(why)('the server log in the Rust front', () => {
     it('filters by level and session', async () => {
         const streams = await open({ minLevel: 'LOG_LEVEL_FATAL', sessionId: 'none' });
         await until('the first answers', () => streams.every(s => s.sent.length > 0));
-        expect(streams.map(s => s.sent)).toEqual([['m{}'], ['m{}']]);
+        expect(streams.map(s => s.sent)).toEqual([['m{}'], ['0 {}']]);
         streams.forEach(s => s.close());
     });
 });

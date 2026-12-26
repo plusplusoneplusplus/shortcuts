@@ -44,8 +44,9 @@ function unpacked({ headers, body }: Answer): Buffer {
 function shown(answer: Answer) {
     const { 'content-type': type, 'cache-control': cache, 'content-encoding': encoding, vary, etag, ...other } = answer.headers;
     const body = unpacked(answer);
-    const file = body.length > 0 && fs.readdirSync(DASHBOARD_DIST_DIR, { withFileTypes: true })
-        .find(entry => entry.isFile() && fs.readFileSync(path.join(DASHBOARD_DIST_DIR, entry.name)).equals(body))?.name;
+    const file = body.length > 0 && fs.readdirSync(DASHBOARD_DIST_DIR, { withFileTypes: true, recursive: true })
+        .filter(entry => entry.isFile()).map(entry => path.join(entry.parentPath, entry.name))
+        .find(name => fs.readFileSync(name).equals(body));
     const headers = {
         type, cache, encoding, vary, etag: etag && 'a tag',
         policy: other['content-security-policy'], frame: other['x-frame-options'], sniff: other['x-content-type-options'],
@@ -53,7 +54,7 @@ function shown(answer: Answer) {
     };
     return {
         status: answer.status, ...Object.fromEntries(Object.entries(headers).filter(([, value]) => value !== undefined)),
-        body: file ? `the file ${file}` : other['x-frame-options'] && body.length > 0 ? 'the page' : body.toString(),
+        body: file ? `the file ${path.relative(DASHBOARD_DIST_DIR, file).replaceAll(path.sep, '/')}` : other['x-frame-options'] && body.length > 0 ? 'the page' : body.toString(),
     };
 }
 
