@@ -212,11 +212,11 @@ describe('messages between projects on two servers', () => {
         } catch (error) {
             mark(`arm rows ${JSON.stringify(arm.rows())}`);
             mark(`home rows ${JSON.stringify(home.rows())}`);
-            console.log(`PM-DIAG timeline\n${timeline.join('\n')}\nPM-DIAG home log\n${home.log().slice(-6000)}\nPM-DIAG arm log\n${arm.log().slice(-6000)}`);
+            fs.appendFileSync(path.join(os.tmpdir(), 'pm-diag.log'), `PM-DIAG timeline\n${timeline.join('\n')}\nPM-DIAG home log\n${home.log().slice(-6000)}\nPM-DIAG arm log\n${arm.log().slice(-6000)}\n`);
             throw error;
         } finally {
             clearInterval(watch);
-            console.log(`PM-DIAG final timeline\n${timeline.join('\n')}`);
+            fs.appendFileSync(path.join(os.tmpdir(), 'pm-diag.log'), `PM-DIAG final timeline\n${timeline.join('\n')}\n`);
         }
         expect(results[0].terminal!.result).toMatchObject({ outcome: 'failed', reason: 'The chat is archived.' });
         expect(arm.rows()).toEqual([]);

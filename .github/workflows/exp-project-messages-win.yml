@@ -56,3 +56,4 @@ jobs:
             Get-Content "$env:RUNNER_TEMP\run.log" | Select-String -Pattern 'PM-DIAG|FAIL ' -Context 0,200
           }
           Write-Output "failures: $fails of $n"
+          Get-Content (Join-Path ([IO.Path]::GetTempPath()) pm-diag.log)
