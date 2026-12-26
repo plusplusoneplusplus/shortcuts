@@ -152,18 +152,19 @@ function dropHiddenInlineContent(token: Token): void {
 
 function dropHiddenContent(children: Token[] | undefined): void {
     if (!children?.some(child => child.type === 'html')) return;
+    // Compact in place in one pass: a splice per dropped token made thousands of `<svg>` tags quadratic.
     let closing: RegExp | null = null;
-    for (let i = 0; i < children.length; i++) {
-        const child = children[i];
+    let kept = 0;
+    for (const child of children) {
         if (closing) {
-            const done = child.type === 'html' && closing.test(child.raw.trim());
-            children.splice(i--, 1);
-            if (done) closing = null;
+            if (child.type === 'html' && closing.test(child.raw.trim())) closing = null;
             continue;
         }
+        children[kept++] = child;
         const open = child.type === 'html' ? /^<([a-z][\w-]*)\b[^>]*?(\/?)>$/i.exec(child.raw.trim()) : null;
         if (open && !open[2] && isHiddenContentTag(open[1])) closing = new RegExp(`^</${open[1]}\\s*>$`, 'i');
     }
+    children.length = kept;
 }
 
 /**

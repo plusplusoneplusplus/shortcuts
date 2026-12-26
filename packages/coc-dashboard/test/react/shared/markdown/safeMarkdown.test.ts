@@ -89,6 +89,42 @@ describe('safeMarkdown', () => {
         expect(inline.textContent).toBe('<b>bold</b> <img src="https://e.com/a.png">');
     });
 
+    it('renders out-of-range numeric references in HTML without throwing', () => {
+        const pr = { breaks: true, mailtoAsText: true, html: true };
+        expect(renderSafeMarkdown('<a href="&#x110000;">x</a>', pr)).toBe('<p><a href="#">x</a></p>\n');
+        expect(renderSafeMarkdown('<p title="&#99999999;">x</p>', pr)).toBe('<p title="\uFFFD">x</p>');
+        expect(renderSafeMarkdown('<img alt="&#xFFFFFFFFFF;" src="https://a/b">', pr)).toBe('<img alt="\uFFFD" src="https://a/b" loading="lazy">');
+        expect(renderSafeMarkdown('<p title="&#0;&#xD800;">x</p>', pr)).toBe('<p title="\uFFFD\uFFFD">x</p>');
+    });
+
+    describe('time grows linearly with HTML-like input', () => {
+        const pr = { breaks: true, mailtoAsText: true, html: true };
+        /** Fastest of three runs, so a GC pause or a slow machine does not decide the result. */
+        function fastest(src: string): number {
+            let best = Infinity;
+            for (let i = 0; i < 3; i++) {
+                const start = performance.now();
+                renderSafeMarkdown(src, pr);
+                best = Math.min(best, performance.now() - start);
+            }
+            return best;
+        }
+        function text(prefix: string, unit: string, length: number): string {
+            return prefix + unit.repeat(Math.ceil(length / unit.length)).slice(0, length);
+        }
+
+        // Plain, the text is a paragraph of inline tokens; after `<div ` it is one HTML block that reaches the cleaner whole.
+        const cases = ['<a ', '<a b=', '<a b="', '<!--', '<svg>', '&#'].flatMap(unit => [['', unit], ['<div ', unit]]);
+        it.each(cases)('%s%s × 65,000 characters, then twice as long', (prefix, unit) => {
+            fastest(text(prefix, unit, 2_000)); // warm up
+            const short = fastest(text(prefix, unit, 65_000));
+            const long = fastest(text(prefix, unit, 130_000));
+            // Linear time doubles; the old tag scan quadrupled and took seconds (`<div <a ` × 65,000: 6 s, then 24 s).
+            // marked's own lexer grows about 3.3 times on plain `<svg>`; the slack covers that and tiny timings.
+            expect(long).toBeLessThan(3.5 * short + 150);
+        });
+    });
+
     it('allows only safe URL schemes', () => {
         expect(sanitizeMarkdownUrl('https://a.b')).toBe('https://a.b');
         expect(sanitizeMarkdownUrl('mailto:x@y.z')).toBe('mailto:x@y.z');

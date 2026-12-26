@@ -61,6 +61,23 @@ describe('sanitizeHtmlFragment', () => {
             .toBe('<source srcset="https://e.com/b.png 2x">');
     });
 
+    it('reads numeric references like a browser instead of throwing', () => {
+        expect(sanitizeHtmlFragment('<a href="&#x110000;">x</a>')).toBe('<a href="\uFFFD">x</a>');
+        expect(sanitizeHtmlFragment('<p title="&#99999999;">x</p>')).toBe('<p title="\uFFFD">x</p>');
+        expect(sanitizeHtmlFragment('<img alt="&#xFFFFFFFFFF;" src="https://a/b">'))
+            .toBe('<img alt="\uFFFD" src="https://a/b" loading="lazy">');
+        expect(sanitizeHtmlFragment('<p title="a&#0;b&#x0;c&#00000;">x</p>')).toBe('<p title="a\uFFFDb\uFFFDc\uFFFD">x</p>');
+        expect(sanitizeHtmlFragment('<p title="&#xD800;&#55296;&#xDFFF;&#57343;">x</p>')).toBe('<p title="\uFFFD\uFFFD\uFFFD\uFFFD">x</p>');
+        expect(sanitizeHtmlFragment('<p title="&#x1F600;&#65;&#x10FFFF;&#xD7FF;&#xE000;">x</p>'))
+            .toBe('<p title="\u{1F600}A\u{10FFFF}\uD7FF\uE000">x</p>');
+    });
+
+    it('stops an unfinished tag at the next <', () => {
+        expect(sanitizeHtmlFragment('<div <a <b>x</b>')).toBe('&lt;div &lt;a <b>x</b>');
+        expect(sanitizeHtmlFragment('<a b=<i>x</i>')).toBe('&lt;a b=<i>x</i>');
+        expect(sanitizeHtmlFragment('<p title="a<b>c">x</p>')).toBe('<p title="a&lt;b&gt;c">x</p>');
+    });
+
     it('escapes stray markup characters in text but keeps entities', () => {
         expect(sanitizeHtmlFragment('1 < 2 &amp; 3 > 2 & &copy;')).toBe('1 &lt; 2 &amp; 3 &gt; 2 &amp; &copy;');
     });

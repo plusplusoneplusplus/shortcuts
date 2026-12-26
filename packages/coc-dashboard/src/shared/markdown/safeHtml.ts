@@ -64,13 +64,22 @@ const NUMBER_RE = /^\d{1,4}$/;
 const REMOTE_IMAGE_RE = /^(?:https?:\/\/|data:image\/(?:png|gif|jpe?g|webp|avif|bmp);)/i;
 const SAFE_HREF_RE = /^(?:https?:|mailto:|#|\/(?!\/)|\.{0,2}\/|[^:/?#]+(?:[/?#]|$))/i;
 
-const TAG_RE = /<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<![^>]*>?|<\?[^>]*>?|<(\/?)([a-zA-Z][\w-]*)((?:\s+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*(\/?)>/g;
-const ATTR_RE = /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+/**
+ * An attribute name or unquoted value never holds `<`, so an unfinished tag stops at the next `<` instead of reading
+ * on to the end of the text for each `<` (which took seconds on `<div <a <a <a …`).
+ */
+const TAG_RE = /<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<![^>]*>?|<\?[^>]*>?|<(\/?)([a-zA-Z][\w-]*)((?:\s+[^\s"'<>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*(\/?)>/g;
+const ATTR_RE = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+
+/** A numeric character reference as browsers read it: 0, surrogates and anything past U+10FFFF become U+FFFD. */
+function charFromCode(code: number): string {
+    return code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff) ? String.fromCodePoint(code) : '\uFFFD';
+}
 
 function decodeEntities(value: string): string {
     return value
-        .replace(/&#x([0-9a-f]+);?/gi, (_m, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
-        .replace(/&#(\d+);?/g, (_m, dec: string) => String.fromCodePoint(Number(dec)))
+        .replace(/&#x([0-9a-f]+);?/gi, (_m, hex: string) => charFromCode(parseInt(hex, 16)))
+        .replace(/&#(\d+);?/g, (_m, dec: string) => charFromCode(Number(dec)))
         .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>')
         .replace(/&amp;/g, '&');
 }
