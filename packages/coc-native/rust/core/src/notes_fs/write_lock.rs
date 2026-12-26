@@ -139,7 +139,7 @@ mod tests {
                         let _guard = lock_note_paths(&[Path::new(path)]);
                         let now = running.fetch_add(1, Ordering::SeqCst) + 1;
                         most.fetch_max(now, Ordering::SeqCst);
-                        std::thread::sleep(Duration::from_millis(50));
+                        std::thread::sleep(Duration::from_millis(100));
                         running.fetch_sub(1, Ordering::SeqCst);
                     })
                 })
@@ -152,7 +152,12 @@ mod tests {
         let same = "/write-lock-test/same/a.md";
         assert_eq!(most_at_once([same; 4]), 1);
         assert_eq!(most_at_once(["/write-lock-test/f", same, same, "/write-lock-test/f/x.md"]), 2);
-        let apart = ["/write-lock-test/1.md", "/write-lock-test/2.md"];
-        assert_eq!(most_at_once([apart[0], apart[1], "/write-lock-test/3.md", "/write-lock-test/4.md"]), 4);
+        let apart = [
+            "/write-lock-test/1.md",
+            "/write-lock-test/2.md",
+            "/write-lock-test/3.md",
+            "/write-lock-test/4.md",
+        ];
+        assert_eq!(most_at_once(apart), 4);
     }
 }
