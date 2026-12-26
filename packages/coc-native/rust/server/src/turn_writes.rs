@@ -37,7 +37,7 @@
 //! - `flush` `{processId, streaming}`: store the reply's row now
 //!   (`streaming: false` settles it, as Node's safety net did).
 //! - `finish` `{processId, turnJson, updatesJson?, updateKeys?, filterStreaming,
-//!   headJson?}` → `{turnIndex, allTurns}`, or `null` for a missing chat:
+//!   headJson?}` → `{turnIndex}`, or `null` for a missing chat:
 //!   append the final turn (its `turnIndex` set here) with the process updates
 //!   in one transaction, as forge's `appendConversationTurn`. Only an
 //!   assistant turn. Updates Node made from the chat's head (forge's
@@ -519,10 +519,9 @@ pub fn write_failed(what: &str, error: impl std::fmt::Display) -> String {
     format!("coc-server could not {what} ({SWITCH}): {error}")
 }
 
-/// The final turn as stored, and every turn of the chat.
+/// The index of the stored final turn.
 pub struct Finished {
     pub turn_index: i64,
-    pub all_turns: String,
 }
 
 /// What [`LiveTurn::finish`] did.
@@ -1128,8 +1127,7 @@ impl LiveTurn {
                     process_ops::update_process_json(&database, &process, updates, keys)?;
                 }
                 let captured = crate::thread_runs::capture_or_log(&database, &process);
-                let all_turns = process_ops::get_turns_json(&database, &process)?;
-                Ok((Finish::Stored(Finished { turn_index: index, all_turns }), captured))
+                Ok((Finish::Stored(Finished { turn_index: index }), captured))
             })
         })
         .await;
@@ -1374,7 +1372,7 @@ impl TurnWrites {
                     .map_err(|error| ChannelError::new(ErrorCode::Internal, error))?;
                 Ok(match finished {
                     Finish::Stored(finished) => {
-                        json!({ "turnIndex": finished.turn_index, "allTurns": finished.all_turns })
+                        json!({ "turnIndex": finished.turn_index })
                     }
                     Finish::Gone => Value::Null,
                     Finish::HeadChanged(head) => json!({ "head": head }),

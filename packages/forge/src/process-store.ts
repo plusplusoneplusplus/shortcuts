@@ -660,7 +660,7 @@ export interface ProcessStore {
      * @param options.filterStreaming - If true, removes assistant streaming turns before appending.
      * @param options.additionalUpdates - Extra field updates applied atomically with the turn append.
      *   May be a plain object or a function receiving the current process for dynamic computation.
-     * @returns The new turn and the full updated turns array, or undefined if process not found.
+     * @returns The new turn, or undefined if process not found. Read history separately when needed.
      */
     appendConversationTurn(
         processId: string,
@@ -671,7 +671,7 @@ export interface ProcessStore {
                 | Partial<Omit<AIProcess, 'conversationTurns'>>
                 | ((current: AIProcess) => Partial<Omit<AIProcess, 'conversationTurns'>>);
         }
-    ): Promise<{ turn: ConversationTurn; allTurns: ConversationTurn[] } | undefined>;
+    ): Promise<{ turn: ConversationTurn } | undefined>;
 
     /**
      * Atomically append a pending follow-up message inside the write queue.

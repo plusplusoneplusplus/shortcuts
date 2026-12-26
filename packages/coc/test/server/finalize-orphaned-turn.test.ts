@@ -8,7 +8,7 @@ import { createMockProcessStore } from './helpers/mock-process-store';
 import type { ConversationTurn } from '@plusplusoneplusplus/forge';
 
 function asMock(store: ReturnType<typeof createMockProcessStore>) {
-    // The mock store's appendConversationTurn returns { turn, allTurns }; we
+    // The mock store's appendConversationTurn returns { turn }; we
     // also patch in a getConversationTurns helper that the production helper
     // expects to find.
     (store as any).getConversationTurns = vi.fn(async (id: string) => {

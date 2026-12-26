@@ -1370,7 +1370,13 @@ impl Ending {
         let Some(usage) = usage else { return Ok(()) };
         let usage = js(usage);
         let head = self.head().await?;
-        let turns = Js::parse(&finished.all_turns).unwrap_or(Js::Undef);
+        // Cost is computed only for a usage event, after finish committed.
+        let id = self.process.clone();
+        let turns = blocking(&self.database, "read turns for cost", move |db| {
+            process_ops::get_turns_json(db, &id)
+        })
+        .await?;
+        let turns = Js::parse(&turns).unwrap_or(Js::Undef);
         let mut fields = vec![
             ("type", Js::str("token-usage")),
             ("turnIndex", Js::Num(finished.turn_index as f64)),
