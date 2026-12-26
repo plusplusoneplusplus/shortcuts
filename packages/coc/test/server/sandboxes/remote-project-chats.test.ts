@@ -68,7 +68,7 @@ function httpPeers(fetchImpl: typeof fetch = remoteFetch): Pick<PeerChannel, 're
 let remoteBase = '';
 
 async function listen(routes: Route[], mcp?: (req: http.IncomingMessage, res: http.ServerResponse) => boolean): Promise<{ server: http.Server; url: string }> {
-    const router = createRouter({ routes, spaHtml: '' });
+    const router = createRouter({ routes });
     const server = http.createServer((req, res) => { if (!mcp?.(req, res)) router(req, res); });
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', () => resolve()));
     return { server, url: `http://127.0.0.1:${(server.address() as { port: number }).port}` };

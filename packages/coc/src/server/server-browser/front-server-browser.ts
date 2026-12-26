@@ -8,23 +8,16 @@ import type { AppPreviewArgs, BrowserCommand, BrowserCommandResult } from '@plus
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { FrontRegistration } from '../front-events';
 import { askFront } from '../shared/front-ask';
-import { createFrontSockets } from '../shared/front-sockets';
 
 /** One line of `browser-updates`: whether the browser may run, sign-ins may be shared with it, and chats may run their app. */
 export interface ServerBrowserSettings { enabled: boolean; sharing: boolean; apps: boolean }
 
-type Channel = Pick<InternalChannelClient, 'call' | 'stream' | 'upgrade'>;
+type Channel = Pick<InternalChannelClient, 'call' | 'stream'>;
 
 export class FrontServerBrowser {
-    private readonly sockets;
     private readonly listeners = new Set<(settings: ServerBrowserSettings) => void>();
-    readonly handleUpgrade;
-    readonly closeAll;
 
-    constructor(readonly settings: () => ServerBrowserSettings, private readonly channel: Channel = internalChannel()) {
-        this.sockets = createFrontSockets('browser', channel);
-        ({ handleUpgrade: this.handleUpgrade, closeAll: this.closeAll } = this.sockets);
-    }
+    constructor(readonly settings: () => ServerBrowserSettings, private readonly channel: Channel = internalChannel()) {}
 
     /** Runs an agent's command on its chat's own tabs; whether it may is decided before. */
     execute(workspaceId: string, processId: string, command: BrowserCommand, selectedTab?: string, signal?: AbortSignal): Promise<BrowserCommandResult> {

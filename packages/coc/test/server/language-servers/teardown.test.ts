@@ -18,7 +18,6 @@ import * as http from 'http';
 import { AddressInfo } from 'net';
 import { WebSocket } from 'ws';
 import { LanguageServerWebSocketServer, HEARTBEAT_INTERVAL_MS } from '../../helpers/language-server-sockets';
-import { attachWebSocketUpgradeHandler, ProcessWebSocketServer } from '../../../src/server/streaming/websocket';
 import { echoDefinition as fixtureDefinition, FIXTURE_SERVER, HostHarness, waitFor, type HostClient, type Message } from './host-harness';
 import { safeRm } from '../../helpers/safe-rm';
 import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest } from '../../helpers/rust-server';
@@ -208,7 +207,7 @@ describe('LanguageServerWebSocketServer teardown', () => {
             host,
         );
         const server = http.createServer();
-        attachWebSocketUpgradeHandler(server, new ProcessWebSocketServer(), undefined, bridge);
+        bridge.attach(server);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
         const port = (server.address() as AddressInfo).port;
         cleanups.push(async () => {

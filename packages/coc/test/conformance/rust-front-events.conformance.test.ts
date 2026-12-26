@@ -1,9 +1,9 @@
 /**
  * EventService.Watch, which only coc-server answers, over HTTP in both
  * encodings and over the dashboard's WebSocket, also after a reconnect. Each
- * check opens the same stream twice, once with `?node`, as a phone or another
- * computer reaches it: through Node, which passes it on. Both must send the
- * same, byte for byte and in the same order.
+ * check opens the same stream twice, over HTTP once with `?node`, through Node,
+ * which passes it on. Both must send the same, byte for byte and in the same
+ * order.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
@@ -111,22 +111,21 @@ describe.skipIf(why)('EventService.Watch in the Rust front', () => {
         expectLogged(log);
     }, 30_000);
 
-    it('treats what the socket is asked like Node', async () => {
+    it('answers whatever the socket is asked', async () => {
         const log: Record<string, string[]> = {};
         for (const first of [
             '{', '{}', '[]', '{"method":7}', '{"method":"no.Such/Method"}', '{"method":"/coc.v1.EventService/Watch"}',
             '{"method":"coc.v1.EventService/Watch","request":{"subscriptions":7}}', '{"method":"coc.v1.EventService/Watch","request":"x"}',
             '{"method":"coc.v1.ServerService/GetServer","request":{}}', '{"method":"coc.v1.ServerService/BatchReads","request":{"reads":[]}}',
         ]) {
-            const streams = await Promise.all([false, true].map(node => overSocket(front.url, first, node)));
-            await Promise.all(streams.map(s => s.ended));
-            expect(streams[0].sent, first).toEqual(streams[1].sent);
-            log[first] = loggedUpdates(streams[0].sent);
+            const stream = await overSocket(front.url, first);
+            await stream.ended;
+            log[first] = loggedUpdates(stream.sent);
         }
         expectLogged(log);
     }, 30_000);
 
-    it('leaves a page of another origin to Node, which refuses it', async () => {
+    it('refuses a page of another origin', async () => {
         const ws = new WebSocket(`${front.url.replace('http', 'ws')}/ws/rpc`, { origin: 'http://example.com' });
         await expect(new Promise((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); })).rejects.toThrow();
     });

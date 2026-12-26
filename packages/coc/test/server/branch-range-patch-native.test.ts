@@ -51,7 +51,7 @@ it('uses Rust truncation and literal range paths across workspaces, retaining fu
         { id: 'one', name: 'One', rootPath: one.root }, { id: 'two', name: 'Two', rootPath: two.root },
     ] });
     registerGitRestRoutes(routes, { store });
-    server = http.createServer(createRouter({ routes, spaHtml: '<html></html>' }));
+    server = http.createServer(createRouter({ routes }));
     await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
     const address = server.address();
     if (!address || typeof address === 'string') throw new Error('Missing test server address');

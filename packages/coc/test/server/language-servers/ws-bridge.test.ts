@@ -18,7 +18,6 @@ import { AddressInfo } from 'net';
 import { pathToFileURL } from 'url';
 import { WebSocket } from 'ws';
 import { LanguageServerWebSocketServer } from '../../helpers/language-server-sockets';
-import { attachWebSocketUpgradeHandler, ProcessWebSocketServer } from '../../../src/server/streaming/websocket';
 import { safeRm } from '../../helpers/safe-rm';
 import { browserDocumentUri, echoDefinition, FIXTURE_SERVER, parseExternalResourceUri, type Message } from './host-harness';
 
@@ -181,7 +180,7 @@ async function createHarness(
     }, host);
 
     const server = http.createServer();
-    attachWebSocketUpgradeHandler(server, new ProcessWebSocketServer(), undefined, bridge);
+    bridge.attach(server);
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const port = (server.address() as AddressInfo).port;
 

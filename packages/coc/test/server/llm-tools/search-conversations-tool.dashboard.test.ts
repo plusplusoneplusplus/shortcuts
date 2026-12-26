@@ -3,7 +3,7 @@ import type { DashboardChatSearchResult, DashboardDiscoveryRuntime } from '@plus
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { createSearchConversationsTool } from '../../../src/server/llm-tools/search-conversations-tool';
 import { buildChatToolBundle } from '../../../src/server/executors/chat-tool-builder';
-import { DashboardDiscoveryRelay } from '../../../src/server/streaming/dashboard-discovery-relay';
+import { DashboardDiscoveryRelay } from '../../helpers/live-dashboard-relay';
 
 const target = { serverIdentity: 'installation-a', workspaceId: 'shared-workspace' };
 const args = { source: 'dashboard' as const, target, title: ' release ' };

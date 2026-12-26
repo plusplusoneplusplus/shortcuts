@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as http from 'node:http';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { WebSocket } from 'ws';
 import { RepoQueueRegistry, SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
 import type { BotControlSource } from '@plusplusoneplusplus/forge/ai';
 import { createWebSocketInfrastructure } from '../../src/server/infrastructure/websocket-infrastructure';
@@ -12,30 +10,18 @@ import { toProcessSummary, type ProcessWebSocketServer, type ServerMessage } fro
 import { MultiRepoQueueRouter } from '../../src/server/queue/multi-repo-queue-router';
 import { createBotControlMetadata } from '../../src/server/messaging/bot-control-metadata';
 import { readRepoQueueSnapshot } from '../../src/server/routes/queue-stats';
-import { createRouter } from '../../src/server/shared/router';
+import { FrontPageSockets } from '../../src/server/streaming/front-page-sockets';
 
 describe('bot control realtime read boundary', () => {
     let dir: string;
     let store: SqliteProcessStore;
     let bridge: MultiRepoQueueRouter;
     let enabled: boolean;
-    let baseUrl: string;
     let ws: ProcessWebSocketServer;
-    const servers: http.Server[] = [];
-    const sockets: ProcessWebSocketServer[] = [];
     let events: ServerMessage[];
 
-    async function serve(getEnabled?: () => boolean) {
-        const server = http.createServer(createRouter({ routes: [], spaHtml: '' }));
-        const socket = createWebSocketInfrastructure(server, store, bridge, bridge.registry,
-            undefined, undefined, getEnabled);
-        servers.push(server);
-        sockets.push(socket);
-        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-        const address = server.address();
-        if (!address || typeof address === 'string') throw new Error('Missing test server address');
-        return { url: `http://127.0.0.1:${address.port}`, socket };
-    }
+    const serve = (getEnabled?: () => boolean, pages = new FrontPageSockets('data')) =>
+        createWebSocketInfrastructure(pages, store, bridge, bridge.registry, getEnabled);
 
     beforeEach(async () => {
         dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-bot-realtime-'));
@@ -49,19 +35,14 @@ describe('bot control realtime read boundary', () => {
         }
         enabled = true;
         events = [];
-        const owner = await serve(() => enabled);
-        baseUrl = owner.url;
-        ws = owner.socket;
+        ws = serve(() => enabled);
         // Every published event, as the change feed sees it (serialized like the old /ws broadcast).
         ws.onProcessEvent(message => {
             events.push(JSON.parse(JSON.stringify(message)));
         });
     });
 
-    afterEach(async () => {
-        sockets.splice(0).forEach(socket => socket.closeAll());
-        await Promise.all(servers.splice(0).map(server => new Promise<void>((resolve, reject) =>
-            server.close(error => error ? reject(error) : resolve()))));
+    afterEach(() => {
         bridge.dispose();
         store.close();
         fs.rmSync(dir, { recursive: true, force: true });
@@ -121,11 +102,11 @@ describe('bot control realtime read boundary', () => {
     it('uses the live owning-server gate, also with independent sockets', async () => {
         const proc = await add('teams');
         const ownerObserver = store.onProcessChange;
-        const other = await serve();
+        const other = serve();
         const otherObserver = store.onProcessChange;
         store.onProcessChange = event => { ownerObserver?.(event); otherObserver?.(event); };
         const otherEvents: ServerMessage[] = [];
-        other.socket.onProcessEvent(message => otherEvents.push(JSON.parse(JSON.stringify(message))));
+        other.onProcessEvent(message => otherEvents.push(JSON.parse(JSON.stringify(message))));
         for (const gate of [false, true, false]) {
             enabled = gate;
             await store.updateProcess('topic', { title: `Gate ${gate}` });
@@ -238,26 +219,17 @@ describe('bot control realtime read boundary', () => {
         expect(read).not.toHaveBeenCalled();
     });
 
-    it('sends safe managed process updates over an actual WebSocket (its browser-control relay)', async () => {
-        const socket = new WebSocket(baseUrl.replace('http:', 'ws:') + '/ws');
-        const messages: ServerMessage[] = [];
-        socket.on('message', data => messages.push(JSON.parse(data.toString())));
-        try {
-            await new Promise<void>((resolve, reject) => { socket.once('open', resolve); socket.once('error', reject); });
-            socket.send(JSON.stringify({ type: 'ping' }));
-            await vi.waitFor(() => expect(messages.some(message => message.type === 'pong')).toBe(true));
-            await add('teams');
-            await store.updateProcess('topic', { title: 'Updated title' });
-            await vi.waitFor(() => expect(messages.some(message => message.type === 'process-updated')).toBe(true));
-            // Only process-updated rides /ws; every other event reaches clients through EventService.Watch.
-            expect(messages.some(message => message.type === 'process-added')).toBe(false);
-            expect(messages.filter(message => message.type === 'process-updated')).toContainEqual(
-                expect.objectContaining({ process: expect.objectContaining({ id: 'topic', botControl: presentation('teams') }) }),
-            );
-            expect(JSON.stringify(messages)).not.toMatch(/controllerKey|externalThreadUrl/);
-        } finally {
-            socket.close();
-            await new Promise<void>(resolve => socket.once('close', resolve));
-        }
+    it('sends safe managed process updates to the pages (their browser-control relay)', async () => {
+        const pages = new FrontPageSockets('data');
+        const sent: string[] = [];
+        pages.listen(update => { if ('all' in update) {sent.push(update.all);} });
+        serve(() => enabled, pages);
+        await add('teams');
+        await store.updateProcess('topic', { title: 'Updated title' });
+        // Only process-updated goes to the pages; every other event reaches clients through EventService.Watch.
+        expect(sent.map(text => JSON.parse(text))).toEqual([
+            expect.objectContaining({ type: 'process-updated', process: expect.objectContaining({ id: 'topic', botControl: presentation('teams') }) }),
+        ]);
+        expect(sent.join()).not.toMatch(/controllerKey|externalThreadUrl/);
     });
 });

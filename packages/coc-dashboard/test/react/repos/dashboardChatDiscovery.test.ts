@@ -6,7 +6,7 @@ import { _resetDashboardChatCacheMemory } from '../../../src/react/shared/dashbo
 import { searchDashboardChats } from '../../../src/react/shared/dashboard-discovery/chat-search';
 import { isRemoteWorkspace, tagRemoteWorkspaces } from '../../../src/react/repos/remoteWorkspaceAggregation';
 import { buildRemoteCloneKey } from '../../../src/react/repos/cloneIdentity';
-import { DashboardDiscoveryRelay } from '../../../../coc/src/server/streaming/dashboard-discovery-relay';
+import { DashboardDiscoveryRelay } from '../../../../coc/test/helpers/live-dashboard-relay';
 import type { DashboardChatQuery, WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 
 const owner = { id: 'owner', name: 'Owner' } as WorkspaceInfo;

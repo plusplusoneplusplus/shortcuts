@@ -2,12 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import * as http from 'node:http';
 import { RepoQueueRegistry, SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
 import { projectQueueJobModes } from '../../src/server/shared/queue-job-mode';
 import { MultiRepoQueueRouter } from '../../src/server/queue/multi-repo-queue-router';
 import { readRepoQueueSnapshot } from '../../src/server/routes/queue-stats';
 import { createWebSocketInfrastructure } from '../../src/server/infrastructure/websocket-infrastructure';
+import { FrontPageSockets } from '../../src/server/streaming/front-page-sockets';
 
 describe('sidebar job execution-mode projection', () => {
     let dir: string;
@@ -88,8 +88,7 @@ describe('sidebar job execution-mode projection', () => {
         const id = manager.enqueue({ type: 'chat', repoId: workspaceId, priority: 'normal',
             payload: { kind: 'chat', workspaceId, mode: 'ask' }, config: {} });
         const value = await process(`queue_${id}`, 'ask');
-        const server = http.createServer();
-        const ws = createWebSocketInfrastructure(server, store, bridge, bridge.registry);
+        const ws = createWebSocketInfrastructure(new FrontPageSockets('data'), store, bridge, bridge.registry);
         const broadcast = vi.spyOn(ws, 'broadcastProcessEvent');
         await store.updateProcess(value.id, { metadata: { ...value.metadata, mode: 'autopilot' } });
         const updates = broadcast.mock.calls.map(([event]) => event).filter(event => event.type === 'queue-updated');
@@ -102,7 +101,5 @@ describe('sidebar job execution-mode projection', () => {
         broadcast.mockClear();
         await store.updateProcess(value.id, { title: 'Renamed' });
         expect(broadcast.mock.calls.some(([event]) => event.type === 'queue-updated')).toBe(false);
-        ws.closeAll();
-        server.close();
     });
 });

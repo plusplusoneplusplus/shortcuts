@@ -1,7 +1,7 @@
 'use strict';
 
 // Only the provider and process persistence are deterministic stand-ins. Every browser
-// command crosses the production WebSocket relay, SPA handler, preload, main and CDP.
+// command crosses the relay of coc-native, SPA handler, preload, main and CDP.
 const { app, BrowserWindow, Menu, nativeImage } = require('electron');
 const { buildSync } = require('esbuild');
 const { createServer } = require('node:http');
@@ -66,7 +66,7 @@ if (frameWorkflow) {
     app.commandLine.appendSwitch('host-resolver-rules', 'MAP localhost 127.0.0.1');
 }
 const { registerBrowserViewIpc, registerBrowserEmbedder, disposeBrowserViews } = require('../../dist/browser-view-host');
-const { ProcessWebSocketServer } = require('../../../coc/dist/server/streaming/websocket');
+const { PageSockets } = require('./load-page-sockets.cjs');
 const { buildChatTurnContext } = require('../../../coc/dist/server/executors/chat-turn-context-builder');
 const { BrowserToolStateStore } = require('../../../coc/dist/server/llm-tools/browser-tools');
 const { CocToolRuntime } = require('@plusplusoneplusplus/coc/agents');
@@ -126,7 +126,7 @@ const server = createServer((req, res) => {
             cancellations.push({ processId, workspaceId });
             turnControllers.get(processId)?.abort(new Error('Fixture conversation turn cancelled'));
             ws.browserControl.finishProcess(workspaceId, processId);
-            ws.broadcastProcessEvent({ type: 'process-updated', process: { id: processId, workspaceId, status: 'cancelled' } });
+            ws.tell({ type: 'process-updated', process: { id: processId, workspaceId, status: 'cancelled' } });
             res.setHeader('content-type', 'application/json');
             res.end(JSON.stringify({ chat: { id: processId, state: 'CHAT_STATE_IDLE' } }));
         });
@@ -141,9 +141,8 @@ const server = createServer((req, res) => {
         : req.url.startsWith('/large') ? largePage : req.url.startsWith('/page') ? page
             : `<!doctype html><link rel="stylesheet" href="/style.css"><script>window.__DASHBOARD_CONFIG__={features:{browserControlEnabled:true},apiBasePath:"/api"}</script><div id="root"></div><script src="/renderer.js"></script>`);
 });
-const ws = new ProcessWebSocketServer();
+const ws = new PageSockets(server);
 ws.browserControl.setEnabledGetter(() => fixtureConfig.browserControl.enabled);
-ws.attach(server);
 const browserState = new BrowserToolStateStore(path.join(data, 'coc-data'));
 let lastBrowserResult;
 let runningCommands = 0;

@@ -4,9 +4,10 @@
  * from the lines coc-server keeps, so both must show the same ones. Runs with
  * COC_CONFORMANCE_TARGET=rust-front.
  */
+import type { JsonValue } from '@bufbuild/protobuf';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ServerService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
-import { overSocket, until, type Stream } from './front-streams';
+import { overHttp, overSocket, until, type Stream } from './front-streams';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();
@@ -18,12 +19,16 @@ describe.skipIf(why)('the server log in the Rust front', () => {
     }, 90_000);
     afterAll(() => front?.close());
 
-    /** coc-server's own answer, and Node's. */
-    const open = (request: object) => Promise.all([false, true].map(node =>
-        overSocket(front.url, JSON.stringify({ method: 'coc.v1.ServerService/WatchLogs', request }), node)));
+    const WATCH = 'coc.v1.ServerService/WatchLogs';
+    /** Over the dashboard's WebSocket, and over HTTP through Node. */
+    const open = (request: object) => Promise.all([
+        overSocket(front.url, JSON.stringify({ method: WATCH, request })),
+        overHttp(front.url, 'json', request as JsonValue, true, WATCH),
+    ]);
     const entries = (stream: Stream): object[] => stream.sent.flatMap(message => {
-        expect(message[0], message).toBe('m');
-        return (JSON.parse(message.slice(1)) as { entries?: object[] }).entries ?? [];
+        const body = /^(?:m|0 )(.*)$/s.exec(message)?.[1];
+        expect(body, message).toBeDefined();
+        return (JSON.parse(body!) as { entries?: object[] }).entries ?? [];
     });
 
     it('shows the lines so far, then new ones, from either server', async () => {
@@ -66,7 +71,7 @@ describe.skipIf(why)('the server log in the Rust front', () => {
     it('filters by level and session', async () => {
         const streams = await open({ minLevel: 'LOG_LEVEL_FATAL', sessionId: 'none' });
         await until('the first answers', () => streams.every(s => s.sent.length > 0));
-        expect(streams.map(s => s.sent)).toEqual([['m{}'], ['m{}']]);
+        expect(streams.map(s => s.sent)).toEqual([['m{}'], ['0 {}']]);
         streams.forEach(s => s.close());
     });
 });

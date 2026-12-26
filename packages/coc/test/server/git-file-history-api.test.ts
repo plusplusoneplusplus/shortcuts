@@ -81,7 +81,7 @@ describe('GET /api/workspaces/:id/git/file-history', () => {
         const routes: Route[] = [];
         registerApiRoutes(routes, store);
         registerGitRestRoutes(routes, { store: store });
-        server = http.createServer(createRouter({ routes, spaHtml: '<html></html>' }));
+        server = http.createServer(createRouter({ routes }));
         await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     });

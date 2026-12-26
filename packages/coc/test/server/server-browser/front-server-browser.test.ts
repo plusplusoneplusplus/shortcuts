@@ -6,7 +6,7 @@ import { ServerBrowserRuntime } from '../../../src/server/server-browser/server-
 function browser(answer: object = {}) {
     const settings = { enabled: true, sharing: false, apps: false };
     const channel = {
-        call: vi.fn(async () => null), upgrade: vi.fn(),
+        call: vi.fn(async () => null),
         stream: vi.fn(async (_store: string, _op: string, _body: unknown, onLine: (line: unknown) => void) => { onLine(answer); }),
     };
     return { settings, channel, front: new FrontServerBrowser(() => ({ ...settings }), channel as never) };

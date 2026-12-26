@@ -74,7 +74,7 @@ describe('POST /api/processes/:id/message — deliveryMode', () => {
         const routes: Route[] = [];
         registerApiTestRoutes(routes, store, bridge);
 
-        const handler = createRouter({ routes, spaHtml: '<html></html>' });
+        const handler = createRouter({ routes });
         server = http.createServer(handler);
         await new Promise<void>((resolve) => {
             server.listen(0, '127.0.0.1', () => resolve());

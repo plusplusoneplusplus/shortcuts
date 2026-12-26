@@ -1,6 +1,6 @@
-//! The reverse proxy: every request and WebSocket upgrade on the public port
-//! goes to the Node server on its loopback port, bodies streamed both ways,
-//! except the calls this front answers itself (`services`).
+//! The reverse proxy: every request on the public port goes to the Node server
+//! on its loopback port, bodies streamed both ways, except the calls, pages and
+//! WebSockets this front answers itself (`services`).
 
 use std::convert::Infallible;
 use std::net::SocketAddr;
@@ -21,7 +21,7 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::live_config::LiveConfig;
-use crate::node_connections::{self, NodeConnector};
+use crate::node_connections::NodeConnector;
 use crate::phone_ports::Gate;
 use crate::rpc::{with_causes, Upstream};
 use crate::services::{Caller, Route};
@@ -234,8 +234,14 @@ async fn handle(
             let node = Upstream { addr: upstream, secret: shared.secret.clone() };
             return websocket::accept(local.clone(), node, req);
         }
-
-        return upgrade(shared, upstream, req, peer).await;
+        // Every socket is opened here, and Node opens none.
+        let may_open = caller.may_open_with_origins(req.headers(), &allowed);
+        drain_refused(req).await;
+        return if may_open {
+            local_error(StatusCode::NOT_FOUND, "there is no such connection")
+        } else {
+            local_error(StatusCode::FORBIDDEN, "this page may not connect")
+        };
     }
     let preflight = shared
         .local
@@ -412,66 +418,6 @@ async fn forward(
             local_error(StatusCode::BAD_GATEWAY, "the CoC server is not reachable")
         }
     }
-}
-
-/// A WebSocket (or any HTTP/1.1 Upgrade) request: its own upstream connection,
-/// the upstream's answer passed back, and on `101` the two upgraded streams
-/// copied into each other until either side closes.
-async fn upgrade(
-    shared: &Shared,
-    upstream: SocketAddr,
-    mut req: Request<Incoming>,
-    peer: SocketAddr,
-) -> Response<ProxyBody> {
-    let downstream_upgrade = hyper::upgrade::on(&mut req);
-    let (mut parts, _body) = req.into_parts();
-    let protocol = parts.headers.get(header::UPGRADE).cloned();
-    let original_host = parts.headers.get(header::HOST).cloned();
-    strip_hop_by_hop(&mut parts.headers);
-    add_forwarded(&mut parts.headers, peer, original_host, &shared.secret);
-    restore_upgrade(&mut parts.headers, protocol);
-    parts.uri = match parts.uri.path_and_query() {
-        Some(pq) => pq.as_str().parse().unwrap_or_else(|_| hyper::Uri::from_static("/")),
-        None => hyper::Uri::from_static("/"),
-    };
-    let request = Request::from_parts(parts, http_body_util::Empty::<Bytes>::new());
-
-    let stream = match node_connections::connect(upstream).await {
-        Ok(stream) => stream,
-        Err(error) => {
-            eprintln!("[coc-server] upstream connect failed: {error}");
-            return local_error(StatusCode::BAD_GATEWAY, "the CoC server is not reachable");
-        }
-    };
-    let (mut sender, conn) = match hyper::client::conn::http1::handshake(stream).await {
-        Ok(pair) => pair,
-        Err(_) => return local_error(StatusCode::BAD_GATEWAY, "the CoC server is not reachable"),
-    };
-    tokio::spawn(conn.with_upgrades());
-    let mut res = match sender.send_request(request).await {
-        Ok(res) => res,
-        Err(error) => {
-            eprintln!("[coc-server] upstream upgrade failed: {}", with_causes(&error));
-            return local_error(StatusCode::BAD_GATEWAY, "the CoC server is not reachable");
-        }
-    };
-    if res.status() != StatusCode::SWITCHING_PROTOCOLS {
-        let (mut parts, body) = res.into_parts();
-        strip_hop_by_hop(&mut parts.headers);
-        return Response::from_parts(parts, body.boxed());
-    }
-    let upstream_upgrade = hyper::upgrade::on(&mut res);
-    let (mut parts, _) = res.into_parts();
-    let protocol = parts.headers.get(header::UPGRADE).cloned();
-    strip_hop_by_hop(&mut parts.headers);
-    restore_upgrade(&mut parts.headers, protocol);
-    tokio::spawn(async move {
-        let (Ok(down), Ok(up)) = tokio::join!(downstream_upgrade, upstream_upgrade) else {
-            return;
-        };
-        let _ = tokio::io::copy_bidirectional(&mut TokioIo::new(down), &mut TokioIo::new(up)).await;
-    });
-    Response::from_parts(parts, empty())
 }
 
 async fn wait_ready(mut ready: watch::Receiver<Readiness>) -> Readiness {

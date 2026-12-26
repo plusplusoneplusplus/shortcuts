@@ -23,7 +23,7 @@ import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { AIProcess, QueuedTask } from '@plusplusoneplusplus/forge';
 import { ProcessLifecycleRunner } from '../../src/server/executors/process-lifecycle-runner';
 import { buildChatModeDisplayBlock, executorPromptConstants } from '@plusplusoneplusplus/coc-native';
-import { createRequestHandler, generateDashboardHtml } from '../../src/server/index';
+import { createRequestHandler } from '../../src/server/index';
 import { registerApiTestRoutes } from '../helpers/api-routes-with-messages';
 import type { QueueExecutorBridge } from '../../src/server/queue/queue-executor-bridge';
 import type { Route } from '@plusplusoneplusplus/coc-server';
@@ -158,7 +158,7 @@ describe('mode directive disclosure on follow-up turns', () => {
             kustoEnabled: false,
         }));
 
-        const handler = createRequestHandler({ routes, spaHtml: generateDashboardHtml(), store });
+        const handler = createRequestHandler({ routes, store });
         server = http.createServer(handler);
         await new Promise<void>((resolve, reject) => {
             server!.on('error', reject);

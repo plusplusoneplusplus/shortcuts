@@ -35,7 +35,7 @@ describe('GitService.Run stage/unstage with several paths', () => {
         const routes: Route[] = [];
         registerApiRoutes(routes, store);
 
-        server = http.createServer(withGitRpc(createRouter({ routes, spaHtml: '<html></html>' }), { store }));
+        server = http.createServer(withGitRpc(createRouter({ routes }), { store }));
         await new Promise<void>((resolve) => {
             server.listen(0, '127.0.0.1', () => resolve());
         });
