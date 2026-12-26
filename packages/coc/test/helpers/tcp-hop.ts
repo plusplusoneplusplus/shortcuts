@@ -7,18 +7,12 @@ export async function tcpHop(target: string | (() => string)): Promise<{ url: st
     let port = 0;
     const listen = async () => {
         server = net.createServer(client => {
-            const upPort = Number(new URL(typeof target === 'string' ? target : target()).port);
-            const upstream = net.connect(upPort, '127.0.0.1');
-            const t0 = Date.now();
-            const log = (what: string) => require('fs').appendFileSync(require('path').join(require('os').tmpdir(), 'pm-diag.log'), `HOP ${new Date().toISOString()} client ${client.remotePort} up ${upPort}: ${what} (+${Date.now() - t0}ms)\n`);
-            log('accepted');
-            upstream.on('connect', () => log(`upstream connected from ${upstream.localPort}`));
-            for (const [name, s] of [['client', client], ['upstream', upstream]] as const) {
-                for (const ev of ['end', 'close', 'finish']) s.on(ev, () => log(`${name} ${ev}`));
-                s.on('error', (e: Error) => log(`${name} error ${e.message}`));
-            }
+            const upstream = net.connect(Number(new URL(typeof target === 'string' ? target : target()).port), '127.0.0.1');
             for (const s of [client, upstream]) { sockets.add(s); s.on('close', () => sockets.delete(s)); s.on('error', () => {}); }
             client.pipe(upstream).pipe(client);
+            // A pipe passes on an end, not a lost or refused connection.
+            client.on('close', () => upstream.destroy());
+            upstream.on('close', () => client.destroy());
         });
         await new Promise<void>(resolve => server!.listen(port, '127.0.0.1', resolve));
         port = (server!.address() as net.AddressInfo).port;
