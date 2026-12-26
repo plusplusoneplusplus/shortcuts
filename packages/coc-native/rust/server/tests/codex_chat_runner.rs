@@ -393,14 +393,21 @@ impl Setup {
         }
     }
 
-    /// The turn was told to end, once, and the person's messages do not show it.
+    /// The turn was told to end, once, and no message of the person shows it.
+    /// The fake's reply repeats what steered it.
     fn told_once(&self) {
         let end = self.end();
         assert_eq!(end["outcome"], "done", "{end}");
         assert_eq!(end["response"], format!("steered: {END_TURN}"), "{end}");
         assert_eq!(self.steers(), 1, "{}", self.log());
-        let shown = serde_json::to_string(&self.turns()).unwrap();
-        assert!(!shown.contains("End your turn now"), "{shown}");
+        let turns = self.turns();
+        let reply = turns.last().unwrap();
+        assert_eq!(reply["role"], "assistant", "{turns:?}");
+        assert!(reply["content"].as_str().unwrap().ends_with(END_TURN), "{reply}");
+        let person = turns.iter().filter(|turn| turn["role"] == "user");
+        let shown: Vec<&Value> =
+            person.filter(|turn| turn.to_string().contains(END_TURN)).collect();
+        assert!(shown.is_empty(), "{shown:?}");
     }
 }
 
