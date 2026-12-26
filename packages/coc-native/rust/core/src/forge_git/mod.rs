@@ -53,7 +53,18 @@ pub fn check_commit(value: &str) -> Result<(), String> {
     if is_valid_commit_hash(value) {
         return Ok(());
     }
+    if value.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err("A commit can't contain spaces, line breaks or control characters".to_owned());
+    }
     check_ref("commit", value)
+}
+
+/// A commit id as text for a prompt: 4 to 40 hex digits and nothing else.
+pub fn check_commit_id(value: &str) -> Result<(), String> {
+    match is_valid_commit_hash(value) {
+        true => Ok(()),
+        false => Err("A commit id must be 4 to 40 hex digits".to_owned()),
+    }
 }
 
 /// A remote must be one the repo has; the name then can't be an option.
